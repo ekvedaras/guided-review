@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use crate::app::components::markdown_view::{InlineMarkdown, MarkdownView, PreparedMarkdown};
-use crate::app::components::palette::{CARD_RADIUS, Colors, Tone};
+use crate::app::components::palette::{Colors, Tone};
 use crate::issue::IssueLink;
 use crate::viewer::{IssueDetails, IssueState};
 
@@ -50,7 +50,7 @@ fn state_tone(state: IssueState) -> Tone {
 fn pill(colors: &Colors, text: &str) -> Div {
     div()
         .px_2()
-        .rounded_full()
+        .rounded(px(colors.radii.pill))
         .border_1()
         .border_color(colors.border)
         .text_xs()
@@ -77,7 +77,7 @@ pub fn issue_card(
         .bg(colors.overlay)
         .border_1()
         .border_color(colors.border)
-        .rounded(px(CARD_RADIUS))
+        .rounded(px(colors.radii.card))
         .shadow(colors.overlay_shadow());
     let Some(details) = details else {
         return card.child(
@@ -90,7 +90,7 @@ pub fn issue_card(
     let tone = colors.tone(state_tone(details.state));
     let state = div()
         .px_2()
-        .rounded_full()
+        .rounded(px(colors.radii.pill))
         .border_1()
         .border_color(tone.border)
         .bg(tone.background)

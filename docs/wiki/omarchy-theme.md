@@ -11,4 +11,13 @@
 - **The theme's red and green are taken only when they are a red and a green, and only together.** Several themes call grey, blue or amber by those names (stock ones: white, vantablack, lumon, matte-black), and the app's diff would not tell added from removed. Then both are the app's own. Warning falls back the same way, alone.
 - `tests/it/contrast.rs` holds invented palettes of each kind.
 
-Not followed: Omarchy's font and Hyprland's corner rounding. Radii are constants and fonts are picked once per process.
+## Corners
+
+2026-11-29. The app's corners follow Hyprland's `decoration:rounding`, which a theme, the corner toggle or the reader's own config sets; Omarchy's shell mirrors the same option. Code: `src/platform/linux/hyprland.rs`, `Radii::of_windows`.
+
+- **Asked over Hyprland's socket at each look**, so no `hyprctl` is started twice a second. No theme file holds the value. Without `HYPRLAND_INSTANCE_SIGNATURE` the app keeps its own radii.
+- **A radius is the window's, but no rounder than fits**: cards up to 16, controls and pill labels up to 8, what sits inside a control up to 6, check boxes and inline code up to 4. Rounding 0 makes all of them square.
+- **Discs, dots, meters and avatars stay round.**
+- `Colors` carries the radii, since everything that paints a surface already takes its `Colors`.
+
+Not followed: Omarchy's font, since fonts are picked once per process.

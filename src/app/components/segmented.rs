@@ -7,7 +7,7 @@ use gpui::{
 
 use super::icon::{Icon, sized_icon};
 use super::motion::glide_to;
-use super::palette::{CONTROL_RADIUS, Colors, INNER_RADIUS, Tone};
+use super::palette::{Colors, Tone};
 
 type OnPick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -133,7 +133,7 @@ impl RenderOnce for Segmented {
         let thumb = self.picked.map(|picked| {
             let thumb = div()
                 .absolute()
-                .rounded(px(INNER_RADIUS))
+                .rounded(px(colors.radii.inner))
                 .border_1()
                 .border_color(thumb_border)
                 .bg(thumb_ground)
@@ -179,7 +179,7 @@ impl RenderOnce for Segmented {
                     .gap_2()
                     .when(is_compact, |segment| segment.px_2().text_xs())
                     .when(!is_compact, Styled::px_3)
-                    .rounded(px(INNER_RADIUS))
+                    .rounded(px(colors.radii.inner))
                     .cursor_pointer()
                     .whitespace_nowrap()
                     .text_color(text)
@@ -210,7 +210,7 @@ impl RenderOnce for Segmented {
             } else {
                 TRACK_PADDING
             })
-            .rounded(px(CONTROL_RADIUS))
+            .rounded(px(colors.radii.control))
             .border_1()
             .border_color(if self.is_invalid {
                 colors.danger

@@ -9,7 +9,7 @@ use gpui::{
 use super::super::button::{ButtonKind, ButtonSize, icon_button, icon_label_button};
 use super::super::icon::{Icon, sized_icon};
 use super::super::motion::pop_when_shown;
-use super::super::palette::{CODE_FONT, CONTROL_RADIUS, Colors, INNER_RADIUS};
+use super::super::palette::{CODE_FONT, Colors};
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{ClonePart, Editing, SettingsPanel, Slot, rising, setting_row};
 use crate::ide::{IdeChoice, IdeTemplate};
@@ -246,7 +246,7 @@ impl SettingsPanel {
                 .flex_col()
                 .items_center()
                 .gap_3()
-                .rounded(px(CONTROL_RADIUS))
+                .rounded(px(colors.radii.control))
                 .border_1()
                 .border_dashed()
                 .border_color(colors.border)
@@ -391,7 +391,7 @@ impl SettingsPanel {
                 div()
                     .flex()
                     .flex_col()
-                    .rounded(px(CONTROL_RADIUS))
+                    .rounded(px(colors.radii.control))
                     .border_1()
                     .border_color(colors.subtle_border)
                     .bg(colors.background)
@@ -414,7 +414,7 @@ fn note_row(colors: &Colors, icon: Icon) -> gpui::Div {
         .gap_2()
         .px_3()
         .py_2()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .bg(colors.inset)
         .text_sm()
         .text_color(colors.muted_text)
@@ -441,7 +441,7 @@ fn ide_tile(
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(INNER_RADIUS))
+        .rounded(px(colors.radii.inner))
         .border_1()
         .text_xs()
         .font_weight(FontWeight::BOLD)
@@ -474,7 +474,7 @@ fn ide_tile(
         .flex_col()
         .gap_2p5()
         .p_3()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .border_1()
         .cursor_pointer()
         .map(|tile| {

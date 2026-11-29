@@ -38,7 +38,7 @@ use crate::app::components::loading_screen::LoadingScreen;
 use crate::app::components::markdown_view::PreparedMarkdown;
 use crate::app::components::motion::{Edge, SCREEN, SCREEN_SLIDE, slide_in};
 use crate::app::components::new_commits_banner::NewCommitsBanner;
-use crate::app::components::palette::{CARD_RADIUS, CODE_FONT, Colors, TEXT_FONT, Tone};
+use crate::app::components::palette::{CODE_FONT, Colors, TEXT_FONT, Tone};
 use crate::app::components::picture_zoom::{PictureZoom, use_picture_zoom};
 use crate::app::components::pr_switcher::{
     DropShownReview, PrSwitcherView, PrSwitching, SwitcherPlace,
@@ -1507,7 +1507,7 @@ impl Render for OneStepLayout {
                     .flex()
                     .flex_col()
                     .bg(colors.background)
-                    .rounded_l(px(CARD_RADIUS))
+                    .rounded_l(px(colors.radii.card))
                     .when(!is_writing_tour, |page| {
                         page.border_l_1()
                             .border_color(colors.subtle_border)

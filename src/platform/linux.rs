@@ -1,4 +1,5 @@
 pub mod desktop_file;
+pub mod hyprland;
 pub mod omarchy;
 
 use std::sync::Arc;

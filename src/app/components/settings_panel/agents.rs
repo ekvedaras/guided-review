@@ -8,7 +8,7 @@ use gpui::{
 use super::super::button::{ButtonKind, ButtonSize, icon_label_button, toggle_button};
 use super::super::chip::chip;
 use super::super::icon::{Icon, sized_icon};
-use super::super::palette::{CODE_FONT, CONTROL_RADIUS, Colors, Tone};
+use super::super::palette::{CODE_FONT, Colors, Tone};
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{Editing, SettingsPanel, Slot, rising};
 use crate::instructions::{InstructionsChoice, InstructionsKind};
@@ -266,7 +266,7 @@ fn file_row(colors: &Colors, path: SharedString, is_invalid: bool) -> gpui::Div 
         .pl_3()
         .pr_1p5()
         .py_1p5()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .border_1()
         .border_color(if is_invalid {
             colors.danger

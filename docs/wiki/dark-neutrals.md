@@ -12,5 +12,5 @@ The 30 percent figure is one number from one script run, judged by the maintaine
 
 The Ask panel was removed on 2026-11-27 ([agent-threads.md](agent-threads.md)); `ask_panel.rs` is gone. Two rules from its look still apply to any panel that sits beside the page:
 
-- It lies on the page as the page lies on the sidebar (38a3dd5): rounded corners on the side that faces the page (`CARD_RADIUS`), a hairline `subtle_border` and the leftwards `page_shadow`, one shadow for every such layer. Because gpui clips children to a rectangle, a wrapper with the page's `background` goes under the rounded corners, so they cut into the page and not into the sidebar's ground.
+- It lies on the page as the page lies on the sidebar (38a3dd5): rounded corners on the side that faces the page (`radii.card`), a hairline `subtle_border` and the leftwards `page_shadow`, one shadow for every such layer. Because gpui clips children to a rectangle, a wrapper with the page's `background` goes under the rounded corners, so they cut into the page and not into the sidebar's ground.
 - Rejected: letting the page run under the panel with a negative margin. It hides the page's right edge, scrollbars included.

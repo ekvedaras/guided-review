@@ -10,7 +10,7 @@ use gpui::{
 use crate::viewer::{Closing, Motion, Presence, Shown};
 
 use super::motion::{OVERLAY_RISE, STATE, along, fade_in, fade_out, panel_level, scrim_level};
-use super::palette::{CARD_RADIUS, CONTROL_RADIUS, Colors, TEXT_FONT, inside_edge};
+use super::palette::{Colors, TEXT_FONT, inside_edge};
 use super::sidebar_row::RowPlace;
 
 /// The layer a modal overlay sits in: it covers the window, takes every click, and fades its
@@ -213,7 +213,7 @@ pub fn overlay_panel(colors: &Colors) -> Div {
         .bg(colors.overlay)
         .border_1()
         .border_color(colors.border)
-        .rounded(px(CARD_RADIUS))
+        .rounded(px(colors.radii.card))
         .shadow(colors.overlay_shadow())
         .font_family(*TEXT_FONT)
         .text_sm()
@@ -268,7 +268,7 @@ pub fn picker_row_at(
         .flex()
         .items_center()
         .gap_3()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .border_1()
         .overflow_hidden()
         .cursor_pointer()
@@ -297,7 +297,7 @@ pub fn picker_row_at(
 /// The strip under a picker's rows that names its keys, at the foot of an `overlay_panel`.
 pub fn picker_footer(colors: &Colors) -> Div {
     div()
-        .rounded_b(px(inside_edge(CARD_RADIUS)))
+        .rounded_b(px(inside_edge(colors.radii.card)))
         .px_4()
         .py_2()
         .flex()

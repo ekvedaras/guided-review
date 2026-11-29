@@ -12,7 +12,7 @@ use crate::viewer::{Chord, Command, KeyProblem, ShortcutGroup, in_group};
 use super::super::button::{ButtonKind, ButtonSize, button};
 use super::super::icon::{Icon, sized_icon};
 use super::super::key_cap::{CapGround, chord_caps};
-use super::super::palette::{CONTROL_RADIUS, Colors};
+use super::super::palette::Colors;
 use super::super::step_notes::note_label;
 use super::{Editing, SettingsPanel};
 
@@ -82,7 +82,7 @@ impl SettingsPanel {
                     div()
                         .flex()
                         .flex_col()
-                        .rounded(px(CONTROL_RADIUS))
+                        .rounded(px(colors.radii.control))
                         .border_1()
                         .border_color(colors.subtle_border)
                         .bg(colors.background)

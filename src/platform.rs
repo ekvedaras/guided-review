@@ -17,6 +17,7 @@ mod linux;
 mod macos;
 
 pub use desktop_entry::{APP_ID, DesktopEntry, EntryPlaced, IN_LOGIN_SHELL, Relaunch};
+pub use linux::hyprland::{Hyprland, WindowRounding};
 pub use linux::omarchy::{OmarchyPalette, OmarchyTheme, ThemeColor};
 pub use macos::app_bundle::info_plist;
 

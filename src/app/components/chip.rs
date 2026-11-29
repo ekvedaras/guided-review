@@ -3,7 +3,7 @@ use crate::update::running_build;
 use gpui::{AnimationElement, Div, ElementId, ParentElement, Styled, div, phi, px};
 
 use super::motion::{BANNER_DROP, Edge, STATE, slide_in};
-use super::palette::{CARD_RADIUS, Colors, INNER_RADIUS, Tone};
+use super::palette::{Colors, Tone};
 
 /// A small mark of a state beside a name: "Resolved", "draft", "changed since your read".
 pub fn chip(colors: &Colors, tone: Tone) -> Div {
@@ -14,7 +14,7 @@ pub fn chip(colors: &Colors, tone: Tone) -> Div {
         .items_center()
         .gap_1()
         .px_1p5()
-        .rounded(px(INNER_RADIUS))
+        .rounded(px(colors.radii.inner))
         .border_1()
         .border_color(tone.border)
         .bg(tone.background)
@@ -69,7 +69,7 @@ pub fn callout(colors: &Colors, tone: Tone) -> Div {
     div()
         .px_4()
         .py_3()
-        .rounded(px(CARD_RADIUS))
+        .rounded(px(colors.radii.card))
         .border_1()
         .border_color(tone.border)
         .bg(tone.background)

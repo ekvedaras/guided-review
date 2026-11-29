@@ -15,7 +15,7 @@ use super::button::{ButtonKind, ButtonSize, icon_label_button};
 use super::chip::chip;
 use super::diff_view::OnImageComment;
 use super::icon::Icon;
-use super::palette::{CONTROL_RADIUS, Colors, Tone};
+use super::palette::{Colors, Tone};
 use super::svg_picture;
 
 const PICTURE_BOX: (f32, f32) = (460., 360.);
@@ -223,7 +223,7 @@ fn drawn(picture: &Picture, path: &SharedString, label: &str, colors: &Colors) -
         .relative()
         .w(px(width))
         .h(px(height))
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .overflow_hidden()
         .border_1()
         .border_color(colors.subtle_border)

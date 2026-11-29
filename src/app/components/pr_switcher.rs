@@ -31,7 +31,7 @@ use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
-use super::palette::{CODE_FONT, Colors, INNER_RADIUS, Tone};
+use super::palette::{CODE_FONT, Colors, Tone};
 use super::scrollbar::{ScrollbarDrag, TRACK_WIDTH, drag_listener, scrollbar};
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
@@ -590,7 +590,7 @@ impl PrSwitcherView {
             Lead::LocalFolder => div()
                 .flex_none()
                 .size(px(LEAD_SIZE))
-                .rounded(px(INNER_RADIUS))
+                .rounded(px(colors.radii.inner))
                 .bg(colors.inset)
                 .border_1()
                 .border_color(colors.subtle_border)

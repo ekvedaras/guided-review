@@ -360,7 +360,7 @@ impl FilesSheet {
             .flex()
             .items_center()
             .gap_2()
-            .rounded(px(6.))
+            .rounded(px(colors.radii.inner))
             .cursor_pointer()
             .hover(|row| row.bg(colors.hover))
             .when(place.is_current, |row| row.bg(colors.current))
