@@ -1,13 +1,13 @@
-//! The one scrollbar look: a thumb on the right edge of what scrolls, that shows where the view is.
-//! The page, the PR switcher and the issue card all draw it here, so they look the same.
+//! The one scrollbar look: a thumb on the edge of what scrolls, that shows where the view is. The page,
+//! the PR switcher, the issue card and the Definition card all draw it here, so they look the same.
 
 use gpui::prelude::FluentBuilder;
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, Context, DispatchPhase, Div, ElementId, InteractiveElement, IntoElement, ListState,
-    MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, ScrollHandle,
-    Stateful, Styled, WeakEntity, canvas, div, point, px,
+    Along, Axis, Bounds, Context, DispatchPhase, Div, ElementId, InteractiveElement, IntoElement,
+    ListState, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
+    ScrollHandle, Stateful, Styled, WeakEntity, canvas, div, point, px,
 };
 
 use super::palette::Colors;
@@ -16,40 +16,46 @@ use super::palette::Colors;
 pub const TRACK_WIDTH: Pixels = px(12.);
 const THUMB_WIDTH: Pixels = px(6.);
 
-/// The track and its thumb, quiet at rest and brighter under the pointer or while dragged. The
-/// caller places the track (its top and bottom, which must span the `track` the thumb was made for)
-/// and adds a drag when it has one.
+/// The track of `source` and its thumb, quiet at rest and brighter under the pointer or while dragged,
+/// at the right edge or, for what scrolls sideways, at the bottom; none when there is nothing to scroll.
+/// The caller places where the track starts and adds the press that begins a drag.
 pub fn scrollbar(
     colors: &Colors,
     id: impl Into<ElementId>,
-    thumb: ScrollThumb,
-    is_dragging: bool,
-) -> Stateful<Div> {
+    source: &impl ScrollSource,
+    drag: &ScrollbarDrag,
+) -> Option<Stateful<Div>> {
+    let thumb = ScrollbarDrag::thumb(source)?;
+    let track = source.track().length;
     let id = id.into();
     let group = gpui::SharedString::from(format!("{id}"));
-    div()
-        .id(id)
-        .group(group.clone())
+    let bar = div().id(id).group(group.clone()).absolute();
+    let mark = div()
         .absolute()
-        .right_0()
-        .w(TRACK_WIDTH)
-        .child(
-            div()
-                .absolute()
-                .top(thumb.top)
-                .right((TRACK_WIDTH - THUMB_WIDTH) / 2.)
+        .rounded_full()
+        .bg(colors.muted_text.opacity(0.3))
+        .when(drag.is_dragging(), |mark| {
+            mark.bg(colors.muted_text.opacity(0.6))
+        })
+        .group_hover(group, |mark| mark.bg(colors.muted_text.opacity(0.6)));
+    let aside = (TRACK_WIDTH - THUMB_WIDTH) / 2.;
+    Some(match source.axis() {
+        Axis::Vertical => bar.right_0().w(TRACK_WIDTH).h(track).child(
+            mark.top(thumb.start)
+                .right(aside)
                 .w(THUMB_WIDTH)
-                .h(thumb.height)
-                .rounded_full()
-                .bg(colors.muted_text.opacity(0.3))
-                .when(is_dragging, |thumb| {
-                    thumb.bg(colors.muted_text.opacity(0.6))
-                })
-                .group_hover(group, |thumb| thumb.bg(colors.muted_text.opacity(0.6))),
-        )
+                .h(thumb.length),
+        ),
+        Axis::Horizontal => bar.bottom_0().h(TRACK_WIDTH).w(track).child(
+            mark.left(thumb.start)
+                .bottom(aside)
+                .h(THUMB_WIDTH)
+                .w(thumb.length),
+        ),
+    })
 }
 
-const MIN_THUMB_HEIGHT: Pixels = px(24.);
+const MIN_THUMB_LENGTH: Pixels = px(24.);
 
 /// While a scrollbar is dragged: every pointer move and the let-go, wherever in the window the pointer
 /// is. An element hears a move only while the pointer is over it, and a card floating above its owner
@@ -93,13 +99,34 @@ pub fn drag_listener<V: 'static>(
     .size_full()
 }
 
-/// What a scrollbar scrolls: gpui's list (the page, the PR switcher) or a scrolling box (the issue card).
+/// Where a scrollbar lies in the window along the way it scrolls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Track {
+    pub start: Pixels,
+    pub length: Pixels,
+}
+
+impl Track {
+    /// Beside `viewport`, short of the corner where the bar of the other way ends when there is one.
+    fn beside(viewport: Bounds<Pixels>, axis: Axis, crossed: bool) -> Self {
+        let corner = if crossed { TRACK_WIDTH } else { Pixels::ZERO };
+        Self {
+            start: viewport.origin.along(axis),
+            length: viewport.size.along(axis) - corner,
+        }
+    }
+}
+
+/// What a scrollbar scrolls one way: gpui's list (the page, the PR switcher), a scrolling box down
+/// (the issue card, the code pane) or the same box `Sideways`.
 pub trait ScrollSource {
-    /// The part on screen, in window pixels; the track runs beside it, top to bottom.
-    fn viewport(&self) -> Bounds<Pixels>;
-    /// How far it is scrolled down.
+    fn axis(&self) -> Axis {
+        Axis::Vertical
+    }
+    fn track(&self) -> Track;
+    /// How far it is scrolled.
     fn scrolled(&self) -> Pixels;
-    /// How far it can scroll down.
+    /// How far it can scroll.
     fn scrollable(&self) -> Pixels;
     fn scroll_to(&self, scrolled: Pixels);
     fn drag_started(&self) {}
@@ -107,8 +134,8 @@ pub trait ScrollSource {
 }
 
 impl ScrollSource for ListState {
-    fn viewport(&self) -> Bounds<Pixels> {
-        self.viewport_bounds()
+    fn track(&self) -> Track {
+        Track::beside(self.viewport_bounds(), Axis::Vertical, false)
     }
 
     fn scrolled(&self) -> Pixels {
@@ -133,8 +160,9 @@ impl ScrollSource for ListState {
 }
 
 impl ScrollSource for ScrollHandle {
-    fn viewport(&self) -> Bounds<Pixels> {
-        self.bounds()
+    fn track(&self) -> Track {
+        let crossed = self.max_offset().x > Pixels::ZERO;
+        Track::beside(self.bounds(), Axis::Vertical, crossed)
     }
 
     fn scrolled(&self) -> Pixels {
@@ -150,6 +178,32 @@ impl ScrollSource for ScrollHandle {
     }
 }
 
+/// A scrolling box the way its long lines run.
+pub struct Sideways<'a>(pub &'a ScrollHandle);
+
+impl ScrollSource for Sideways<'_> {
+    fn axis(&self) -> Axis {
+        Axis::Horizontal
+    }
+
+    fn track(&self) -> Track {
+        let crossed = self.0.max_offset().y > Pixels::ZERO;
+        Track::beside(self.0.bounds(), Axis::Horizontal, crossed)
+    }
+
+    fn scrolled(&self) -> Pixels {
+        -self.0.offset().x
+    }
+
+    fn scrollable(&self) -> Pixels {
+        self.0.max_offset().x
+    }
+
+    fn scroll_to(&self, scrolled: Pixels) {
+        self.0.set_offset(point(-scrolled, self.0.offset().y));
+    }
+}
+
 /// A drag of a scrollbar's thumb: where on the thumb the pointer holds it. A press on the track off
 /// the thumb takes the thumb's middle there. The owner calls `drag_to` on every pointer move until
 /// `release`, wherever the pointer is.
@@ -161,7 +215,7 @@ pub struct ScrollbarDrag {
 impl ScrollbarDrag {
     pub fn thumb(source: &impl ScrollSource) -> Option<ScrollThumb> {
         ScrollThumb::of(
-            source.viewport().size.height,
+            source.track().length,
             source.scrolled(),
             source.scrollable(),
         )
@@ -171,30 +225,30 @@ impl ScrollbarDrag {
         self.grab.is_some()
     }
 
-    /// `pointer_y` is in window pixels.
-    pub fn press(&mut self, source: &impl ScrollSource, pointer_y: Pixels) {
+    /// `pointer` is in window pixels.
+    pub fn press(&mut self, source: &impl ScrollSource, pointer: Point<Pixels>) {
         let Some(thumb) = Self::thumb(source) else {
             return;
         };
-        let on_track = pointer_y - source.viewport().top();
-        let is_on_thumb = on_track >= thumb.top && on_track <= thumb.top + thumb.height;
+        let on_track = pointer.along(source.axis()) - source.track().start;
+        let is_on_thumb = on_track >= thumb.start && on_track <= thumb.start + thumb.length;
         self.grab = Some(if is_on_thumb {
-            on_track - thumb.top
+            on_track - thumb.start
         } else {
-            thumb.height / 2.
+            thumb.length / 2.
         });
         source.drag_started();
-        self.drag_to(source, pointer_y);
+        self.drag_to(source, pointer);
     }
 
-    pub fn drag_to(&self, source: &impl ScrollSource, pointer_y: Pixels) {
+    pub fn drag_to(&self, source: &impl ScrollSource, pointer: Point<Pixels>) {
         let (Some(grab), Some(thumb)) = (self.grab, Self::thumb(source)) else {
             return;
         };
-        let viewport = source.viewport();
+        let track = source.track();
         source.scroll_to(thumb.scrolled_at(
-            pointer_y - viewport.top() - grab,
-            viewport.size.height,
+            pointer.along(source.axis()) - track.start - grab,
+            track.length,
             source.scrollable(),
         ));
     }
@@ -209,11 +263,11 @@ impl ScrollbarDrag {
     }
 }
 
-/// Where the thumb sits on its track, in pixels from the track's top.
+/// Where the thumb sits on its track, in pixels from the track's start.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScrollThumb {
-    pub top: Pixels,
-    pub height: Pixels,
+    pub start: Pixels,
+    pub length: Pixels,
 }
 
 impl ScrollThumb {
@@ -223,21 +277,21 @@ impl ScrollThumb {
             return None;
         }
         let in_view = track / (track + scrollable);
-        let height = (track * in_view).max(MIN_THUMB_HEIGHT).min(track);
+        let length = (track * in_view).max(MIN_THUMB_LENGTH).min(track);
         let scrolled_share = (scrolled / scrollable).clamp(0., 1.);
         Some(Self {
-            top: (track - height) * scrolled_share,
-            height,
+            start: (track - length) * scrolled_share,
+            length,
         })
     }
 
-    /// How far the page is scrolled when the thumb's top is moved to `thumb_top`.
-    pub fn scrolled_at(self, thumb_top: Pixels, track: Pixels, scrollable: Pixels) -> Pixels {
-        let room = track - self.height;
+    /// How far the page is scrolled when the thumb's start is moved to `thumb_start`.
+    pub fn scrolled_at(self, thumb_start: Pixels, track: Pixels, scrollable: Pixels) -> Pixels {
+        let room = track - self.length;
         if room <= Pixels::ZERO {
             return Pixels::ZERO;
         }
-        scrollable * (thumb_top / room).clamp(0., 1.)
+        scrollable * (thumb_start / room).clamp(0., 1.)
     }
 }
 
@@ -258,12 +312,12 @@ mod tests {
         assert_eq!(
             ScrollThumb::of(track, px(0.), scrollable),
             Some(ScrollThumb {
-                top: px(0.),
-                height: px(100.)
+                start: px(0.),
+                length: px(100.)
             })
         );
         assert_eq!(
-            ScrollThumb::of(track, px(1200.), scrollable).map(|thumb| thumb.top),
+            ScrollThumb::of(track, px(1200.), scrollable).map(|thumb| thumb.start),
             Some(px(300.)),
             "at the end the thumb touches the bottom"
         );
@@ -273,8 +327,8 @@ mod tests {
     fn a_long_page_keeps_a_thumb_big_enough_to_grab() {
         let thumb = ScrollThumb::of(px(400.), px(100_000.), px(100_000.)).unwrap();
 
-        assert_eq!(thumb.height, MIN_THUMB_HEIGHT);
-        assert_eq!(thumb.top, px(400.) - MIN_THUMB_HEIGHT);
+        assert_eq!(thumb.length, MIN_THUMB_LENGTH);
+        assert_eq!(thumb.start, px(400.) - MIN_THUMB_LENGTH);
     }
 
     #[test]
@@ -286,5 +340,69 @@ mod tests {
         assert_eq!(thumb.scrolled_at(px(150.), track, scrollable), px(600.));
         assert_eq!(thumb.scrolled_at(px(-50.), track, scrollable), px(0.));
         assert_eq!(thumb.scrolled_at(px(900.), track, scrollable), px(1200.));
+    }
+
+    /// A box 100 wide and 400 tall that can scroll 300 sideways.
+    struct WideBox {
+        scrolled: std::cell::Cell<Pixels>,
+    }
+
+    impl ScrollSource for WideBox {
+        fn axis(&self) -> Axis {
+            Axis::Horizontal
+        }
+
+        fn track(&self) -> Track {
+            Track {
+                start: px(50.),
+                length: px(100.),
+            }
+        }
+
+        fn scrolled(&self) -> Pixels {
+            self.scrolled.get()
+        }
+
+        fn scrollable(&self) -> Pixels {
+            px(300.)
+        }
+
+        fn scroll_to(&self, scrolled: Pixels) {
+            self.scrolled.set(scrolled);
+        }
+    }
+
+    #[test]
+    fn a_sideways_thumb_follows_the_pointer_sideways_only() {
+        let wide = WideBox {
+            scrolled: std::cell::Cell::new(px(0.)),
+        };
+        let mut drag = ScrollbarDrag::default();
+
+        drag.press(&wide, point(px(60.), px(900.)));
+        assert_eq!(wide.scrolled(), px(0.), "pressed on the thumb");
+        drag.drag_to(&wide, point(px(60. + 37.5), px(10.)));
+
+        assert_eq!(wide.scrolled(), px(150.));
+    }
+
+    #[test]
+    fn two_bars_of_one_box_leave_the_corner_free() {
+        let viewport = Bounds::new(point(px(10.), px(20.)), gpui::size(px(100.), px(400.)));
+
+        assert_eq!(
+            Track::beside(viewport, Axis::Vertical, false),
+            Track {
+                start: px(20.),
+                length: px(400.)
+            }
+        );
+        assert_eq!(
+            Track::beside(viewport, Axis::Horizontal, true),
+            Track {
+                start: px(10.),
+                length: px(100.) - TRACK_WIDTH
+            }
+        );
     }
 }

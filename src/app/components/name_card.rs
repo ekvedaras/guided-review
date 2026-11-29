@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Pixels,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div, px,
+    AnyElement, App, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
+    ParentElement, Pixels, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    StyledText, Window, div, px,
 };
 
 use crate::navigation::ServerAnswer;
@@ -20,6 +21,7 @@ use super::button::{ButtonKind, ButtonSize, button};
 use super::chip::chip;
 use super::overlay::{overlay_panel, picker_row_at};
 use super::palette::{CODE_FONT, Colors, Tone};
+use super::scrollbar::TRACK_WIDTH;
 use super::sidebar_row::RowPlace;
 
 const NAME_CARD_WIDTH: f32 = 640.;
@@ -27,6 +29,8 @@ const NAME_CARD_WIDTH: f32 = 640.;
 const CODE_PANE_WIDTH: f32 = 520.;
 /// How tall the lists are before they scroll.
 const NAME_CARD_LISTS_HEIGHT: f32 = 400.;
+const CODE_LINE_HEIGHT: f32 = 19.;
+const CODE_TOP: f32 = 8.;
 const DOC_LINES: usize = 2;
 /// Wide enough for five digits of a line number in the code font at `text_xs`.
 const LINE_GUTTER: f32 = 40.;
@@ -48,13 +52,15 @@ pub struct CardActions<'a> {
     pub on_row: &'a OnCardRow,
     pub followed: Option<CardRow>,
     pub code_scroll: &'a ScrollHandle,
+    /// Drawn over the pane's edges.
+    pub code_scrollbars: Vec<AnyElement>,
 }
 
 /// `room` is the width the window leaves for the card, so a narrow window shrinks it.
 pub fn name_card(
     colors: &Colors,
     card: &DefinitionCard,
-    actions: &CardActions,
+    actions: CardActions,
     room: Pixels,
 ) -> Div {
     let CardActions {
@@ -63,6 +69,7 @@ pub fn name_card(
         on_row,
         followed,
         code_scroll,
+        code_scrollbars,
     } = actions;
     let panel = overlay_panel(colors).w(px(NAME_CARD_WIDTH)).max_w(room);
     match card {
@@ -86,12 +93,12 @@ pub fn name_card(
                         .map(|question| question_band(colors, question, on_answer)),
                 )
                 .child(found_lists(colors, found, on_open, on_row));
-            match found.code_pane(*followed).filter(|_| found.shows_code()) {
+            match found.code_pane(followed).filter(|_| found.shows_code()) {
                 Some(pane) => panel
                     .w(px(NAME_CARD_WIDTH + CODE_PANE_WIDTH))
                     .flex_row()
                     .child(lists)
-                    .child(code_pane(colors, pane, code_scroll)),
+                    .child(code_pane(colors, pane, code_scroll, code_scrollbars)),
                 None => panel.child(lists),
             }
         }
@@ -425,7 +432,15 @@ fn usage_line(
 /// The scroll area is a flex row that does not stretch its child, so the lines' block is as wide
 /// as its longest line: gpui scrolls only as far as its children's bounds reach past its own
 /// (`content_size` in gpui's `div.rs`), and a block child is only as wide as the pane.
-fn code_pane(colors: &Colors, pane: &CodePane, scroll: &ScrollHandle) -> Div {
+///
+/// It lies absolute in a box that is at least as tall as the code, up to the lists' height, and grows
+/// with the card: code shorter than the lists scrolls under the pointer anywhere in the pane.
+fn code_pane(
+    colors: &Colors,
+    pane: &CodePane,
+    scroll: &ScrollHandle,
+    scrollbars: Vec<AnyElement>,
+) -> Div {
     div()
         .w(px(CODE_PANE_WIDTH))
         .flex_none()
@@ -450,36 +465,51 @@ fn code_pane(colors: &Colors, pane: &CodePane, scroll: &ScrollHandle) -> Div {
         )
         .child(
             div()
-                .id(SharedString::from(Arc::clone(&pane.place)))
-                .track_scroll(scroll)
-                .min_w_0()
-                .max_h(px(NAME_CARD_LISTS_HEIGHT))
-                .flex()
-                .items_start()
-                .overflow_scroll()
-                .py_2()
-                .font_family(*CODE_FONT)
-                .text_xs()
+                .relative()
+                .flex_1()
+                .min_h(px(code_height(pane).min(NAME_CARD_LISTS_HEIGHT)))
                 .child(
                     div()
+                        .id(SharedString::from(Arc::clone(&pane.place)))
+                        .track_scroll(scroll)
+                        .absolute()
+                        .size_full()
                         .flex()
-                        .flex_col()
-                        .flex_none()
-                        .min_w_full()
-                        .children(pane.lines.iter().enumerate().map(|(index, line)| {
-                            pane_line(colors, line, pane.marked == Some(index))
-                        }))
-                        .when(pane.cut, |lines| {
-                            lines.child(
-                                div()
-                                    .flex_none()
-                                    .pl(px(LINE_GUTTER + 24.))
-                                    .text_color(colors.muted_text)
-                                    .child("…"),
-                            )
-                        }),
-                ),
+                        .items_start()
+                        .overflow_scroll()
+                        .pt(px(CODE_TOP))
+                        .pb(TRACK_WIDTH)
+                        .font_family(*CODE_FONT)
+                        .text_xs()
+                        .line_height(px(CODE_LINE_HEIGHT))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_none()
+                                .min_w_full()
+                                .children(pane.lines.iter().enumerate().map(|(index, line)| {
+                                    pane_line(colors, line, pane.marked == Some(index))
+                                }))
+                                .when(pane.cut, |lines| {
+                                    lines.child(
+                                        div()
+                                            .flex_none()
+                                            .pl(px(LINE_GUTTER + 24.))
+                                            .text_color(colors.muted_text)
+                                            .child("…"),
+                                    )
+                                }),
+                        ),
+                )
+                .children(scrollbars),
         )
+}
+
+/// The pane's code with the space above and below it, where the sideways scrollbar lies.
+fn code_height(pane: &CodePane) -> f32 {
+    let lines = pane.lines.len() + usize::from(pane.cut);
+    CODE_TOP + lines as f32 * CODE_LINE_HEIGHT + f32::from(TRACK_WIDTH)
 }
 
 fn pane_line(colors: &Colors, line: &PaneLine, marked: bool) -> Div {

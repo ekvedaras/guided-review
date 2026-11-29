@@ -71,7 +71,7 @@ use crate::viewer::{
 };
 use crate::viewer::{FixReply, IssueDetails, NameHover, StationKind, WhyReply};
 use issue_card::IssueHover;
-use name_card_hover::NameCardPlace;
+use name_card_hover::{CodePaneDrags, NameCardPlace};
 
 mod agent_picker;
 mod comments;
@@ -180,6 +180,7 @@ pub struct OneStepLayout {
     name_card_row: Option<crate::viewer::CardRow>,
     /// How far the open card's code pane is scrolled; back to the top left for each new pane.
     name_card_code_scroll: gpui::ScrollHandle,
+    name_card_code_drags: CodePaneDrags,
     /// Counts the asks to open the finish-review form; the form opens when it sees a new one.
     finish_form_request: u32,
     /// Which way the reader went to the screen on show, so its content comes in from that side.
@@ -404,6 +405,7 @@ impl OneStepLayout {
             name_card_place: None,
             name_card_row: None,
             name_card_code_scroll: gpui::ScrollHandle::new(),
+            name_card_code_drags: CodePaneDrags::default(),
             selection_notice: None,
             page_drag: ScrollbarDrag::default(),
             issue_card_drag: ScrollbarDrag::default(),
@@ -1347,7 +1349,7 @@ impl Render for OneStepLayout {
             .when(self.is_dragging_a_scrollbar(), |root| {
                 root.child(drag_listener(
                     cx.weak_entity(),
-                    |this: &mut Self, pointer, cx| this.drag_scrollbar_to(pointer.y, cx),
+                    |this: &mut Self, pointer, cx| this.drag_scrollbar_to(pointer, cx),
                     |this: &mut Self, pointer, cx| this.end_scrollbar_drag(pointer, cx),
                 ))
             })

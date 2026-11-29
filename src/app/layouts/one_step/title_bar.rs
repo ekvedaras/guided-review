@@ -22,7 +22,7 @@ use crate::app::components::markdown_view::{InlineMarkdown, PreparedMarkdown};
 use crate::app::components::motion::{glide_to, glide_to_share};
 use crate::app::components::overlay::popover;
 use crate::app::components::palette::{CODE_FONT, Colors, Tone, TrailStage};
-use crate::app::components::scrollbar::{ScrollbarDrag, scrollbar};
+use crate::app::components::scrollbar::scrollbar;
 use crate::app::components::thread_view::avatar_circle;
 use crate::app::components::title_bar::{TitleBarArea, TitleBarEdge};
 use crate::app::components::tooltip::tooltip;
@@ -418,26 +418,24 @@ impl OneStepLayout {
 
     /// The card description's scrollbar, shown only when some of it is out of sight.
     fn issue_card_scrollbar(&self, colors: &Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let thumb = ScrollbarDrag::thumb(&self.issue_card_scroll)?;
+        let bar = scrollbar(
+            colors,
+            "issue-card-scrollbar",
+            &self.issue_card_scroll,
+            &self.issue_card_drag,
+        )?;
         Some(
-            scrollbar(
-                colors,
-                "issue-card-scrollbar",
-                thumb,
-                self.issue_card_drag.is_dragging(),
-            )
-            .top(px(8.))
-            .h(self.issue_card_scroll.bounds().size.height)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.issue_card_drag
-                        .press(&this.issue_card_scroll, event.position.y);
-                    cx.notify();
-                }),
-            )
-            .into_any_element(),
+            bar.top(px(8.))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.issue_card_drag
+                            .press(&this.issue_card_scroll, event.position);
+                        cx.notify();
+                    }),
+                )
+                .into_any_element(),
         )
     }
 

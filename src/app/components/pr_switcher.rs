@@ -865,21 +865,23 @@ impl Render for PrSwitcherView {
         .collect();
         let overflows = content_height(&self.lines) + END_GAP > self.list_height();
         let is_dragging = self.drag.is_dragging();
-        let scrollbar = ScrollbarDrag::thumb(&self.list_state)
-            .filter(|_| overflows)
-            .map(|thumb| {
-                scrollbar(&colors, "pr-switcher-scrollbar", thumb, is_dragging)
-                    .top_0()
-                    .bottom_0()
-                    .on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.drag.press(&this.list_state, event.position.y);
-                            cx.notify();
-                        }),
-                    )
-            });
+        let scrollbar = scrollbar(
+            &colors,
+            "pr-switcher-scrollbar",
+            &self.list_state,
+            &self.drag,
+        )
+        .filter(|_| overflows)
+        .map(|bar| {
+            bar.top_0().on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.drag.press(&this.list_state, event.position);
+                    cx.notify();
+                }),
+            )
+        });
         let sticky = self.sticky_heading(&colors).filter(|_| overflows);
         let empty_text = if is_loading {
             LOADING.as_str()
@@ -919,7 +921,7 @@ impl Render for PrSwitcherView {
                 layer.child(drag_listener(
                     cx.weak_entity(),
                     |this: &mut Self, pointer, cx| {
-                        this.drag.drag_to(&this.list_state, pointer.y);
+                        this.drag.drag_to(&this.list_state, pointer);
                         cx.notify();
                     },
                     |this: &mut Self, _, cx| {
