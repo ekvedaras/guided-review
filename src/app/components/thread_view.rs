@@ -928,7 +928,7 @@ pub fn author_avatar(
         .items_center()
         .justify_center()
         .bg(colors.primary_fill())
-        .child(sized_icon(Icon::Sparkles, gpui::rgb(0xffffff), px(12.)));
+        .child(sized_icon(Icon::Sparkles, colors.on_accent_fill, px(12.)));
     let person = div()
         .absolute()
         .right(px(-3.))

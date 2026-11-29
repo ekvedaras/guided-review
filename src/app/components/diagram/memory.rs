@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use crate::app::components::palette::Appearance;
+use crate::app::components::palette::Theme;
 
 use super::drawer::Svg;
 use super::strip::Strip;
@@ -12,7 +12,7 @@ use super::strip::Strip;
 pub struct Showing<'a> {
     /// The Mermaid text of the step.
     pub source: &'a str,
-    pub appearance: Appearance,
+    pub theme: Theme,
     pub scale: f32,
 }
 
@@ -30,7 +30,7 @@ impl DiagramId {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Shown {
     diagram: DiagramId,
-    appearance: Appearance,
+    theme: Theme,
     scale: f32,
 }
 
@@ -38,7 +38,7 @@ struct Shown {
 pub struct SvgJob {
     diagram: DiagramId,
     pub source: Arc<str>,
-    pub appearance: Appearance,
+    pub theme: Theme,
 }
 
 #[derive(Debug, Clone)]
@@ -50,12 +50,12 @@ pub struct StripJob {
 }
 
 /// What the diagrams may hold, so a long tour does not fill memory with pictures.
-/// SVG text is small and kept for both appearances, so a theme switch or a step back never waits
-/// for merman. Bitmaps are big: only the strips on screen of the shown diagram in the current appearance.
+/// SVG text is small and kept for every theme shown, so a theme switch or a step back never waits
+/// for merman. Bitmaps are big: only the strips on screen of the shown diagram in the current theme.
 /// Every bitmap the memory lets go is handed back, so the app can free its GPU copy too.
 pub struct DiagramMemory<Bitmap> {
-    svgs: HashMap<(DiagramId, Appearance), Result<Svg, String>>,
-    svgs_in_flight: HashSet<(DiagramId, Appearance)>,
+    svgs: HashMap<(DiagramId, Theme), Result<Svg, String>>,
+    svgs_in_flight: HashSet<(DiagramId, Theme)>,
     shown: Option<Shown>,
     pending_svgs: Vec<SvgJob>,
     on_screen: BTreeSet<usize>,
@@ -86,7 +86,7 @@ impl<Bitmap> DiagramMemory<Bitmap> {
     pub fn show(&mut self, showing: Option<Showing<'_>>) -> Vec<Bitmap> {
         let shown = showing.map(|showing| Shown {
             diagram: DiagramId::of(showing.source),
-            appearance: showing.appearance,
+            theme: showing.theme,
             scale: showing.scale,
         });
         if shown == self.shown {
@@ -104,20 +104,16 @@ impl<Bitmap> DiagramMemory<Bitmap> {
 
     fn ask_for_svgs(&mut self, showing: Showing<'_>) {
         let diagram = DiagramId::of(showing.source);
-        let current = showing.appearance;
-        let other = match current {
-            Appearance::Light => Appearance::Dark,
-            Appearance::Dark => Appearance::Light,
-        };
-        for appearance in [current, other] {
-            let key = (diagram, appearance);
+        let current = showing.theme;
+        for theme in std::iter::once(current).chain(current.counterpart()) {
+            let key = (diagram, theme);
             if self.svgs.contains_key(&key) || !self.svgs_in_flight.insert(key) {
                 continue;
             }
             self.pending_svgs.push(SvgJob {
                 diagram,
                 source: showing.source.into(),
-                appearance,
+                theme,
             });
         }
     }
@@ -127,14 +123,14 @@ impl<Bitmap> DiagramMemory<Bitmap> {
     }
 
     pub fn put_svg(&mut self, job: &SvgJob, svg: Result<Svg, String>) {
-        let key = (job.diagram, job.appearance);
+        let key = (job.diagram, job.theme);
         self.svgs_in_flight.remove(&key);
         self.svgs.insert(key, svg);
     }
 
     fn shown_svg(&self) -> Option<&Result<Svg, String>> {
         let shown = self.shown?;
-        self.svgs.get(&(shown.diagram, shown.appearance))
+        self.svgs.get(&(shown.diagram, shown.theme))
     }
 
     /// None while merman is still drawing it, or when it failed.

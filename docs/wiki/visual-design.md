@@ -4,7 +4,7 @@
 
 ## Tokens live in one place
 
-Components read colour roles from `Colors` and the three radii from `src/app/components/palette.rs`. They never read the colour ladders, and a hardcoded colour or radius in a component is a bug. To change a look everywhere, change the role or the shared component (`button`, `card`, `chip`, `callout`, `notice_band`, `key_cap`, `sidebar_row`, `note_label`), not a call site.
+Components read colour roles from `Colors` and the three radii from `src/app/components/palette.rs`. On Omarchy the roles come from the desktop's theme ([Omarchy theme](omarchy-theme.md)). Components never read the colour ladders, and a hardcoded colour or radius in a component is a bug. To change a look everywhere, change the role or the shared component (`button`, `card`, `chip`, `callout`, `notice_band`, `key_cap`, `sidebar_row`, `note_label`), not a call site.
 
 ## Radii
 

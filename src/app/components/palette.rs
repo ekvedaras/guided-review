@@ -1,10 +1,12 @@
+mod omarchy;
+
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use usvg::fontdb::{Database, Family, Source};
 
 use crate::app_icon::{AppIcon, Look};
-use crate::platform::{FontRole, Os};
+use crate::platform::{FontRole, OmarchyPalette, Os};
 use crate::update::running_build;
 
 use gpui::{
@@ -75,25 +77,9 @@ pub enum Appearance {
     Dark,
 }
 
-/// The window sets the active appearance at start and when macOS flips it.
-impl Global for Appearance {}
-
 impl Appearance {
-    pub fn active(cx: &App) -> Self {
-        *cx.global::<Self>()
-    }
-
-    /// Sets the active appearance from `window`, and turns the Dock icon to match when it changed.
-    pub fn follow(window: &Window, cx: &mut App) {
-        let appearance = Self::of(window);
-        if cx.try_global::<Self>() != Some(&appearance) {
-            crate::platform::show_icon(AppIcon::of(running_build(), appearance.look()));
-        }
-        cx.set_global(appearance);
-    }
-
     /// What macOS shows before the app has a window.
-    pub fn of_system(cx: &App) -> Self {
+    fn of_system(cx: &App) -> Self {
         Self::of_window(cx.window_appearance())
     }
 
@@ -104,7 +90,7 @@ impl Appearance {
         }
     }
 
-    pub fn of(window: &Window) -> Self {
+    fn of(window: &Window) -> Self {
         #[cfg(feature = "snapshots")]
         if let Some(staged) = crate::app::snapshots::appearance() {
             return staged;
@@ -117,6 +103,82 @@ impl Appearance {
             WindowAppearance::Light | WindowAppearance::VibrantLight => Self::Light,
             WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::Dark,
         }
+    }
+}
+
+/// Where the app's colours come from: its own look, or the theme of an Omarchy desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Theme {
+    Own(Appearance),
+    Omarchy(OmarchyPalette),
+}
+
+/// The theme on screen.
+impl Global for Theme {}
+
+impl Theme {
+    /// Sets the theme before the app has a window, and gives the appearance it has.
+    pub fn start(omarchy: Option<OmarchyPalette>, cx: &mut App) -> Appearance {
+        let theme = omarchy.map_or_else(|| Self::Own(Appearance::of_system(cx)), Self::Omarchy);
+        theme.activate(cx);
+        theme.appearance()
+    }
+
+    /// The window's light or dark picks the app's own look; it says nothing about an Omarchy theme.
+    pub fn follow_window(window: &Window, cx: &mut App) {
+        if let Self::Own(_) = Self::active(cx) {
+            Self::show(Self::Own(Appearance::of(window)), cx);
+        }
+    }
+
+    pub fn follow_omarchy(palette: OmarchyPalette, cx: &mut App) {
+        Self::show(Self::Omarchy(palette), cx);
+        cx.refresh_windows();
+    }
+
+    pub fn active(cx: &App) -> Self {
+        *cx.global::<Self>()
+    }
+
+    pub fn appearance(self) -> Appearance {
+        match self {
+            Self::Own(appearance) => appearance,
+            Self::Omarchy(palette) => omarchy::appearance_of(palette),
+        }
+    }
+
+    /// The other theme the reader may turn to at any moment.
+    pub fn counterpart(self) -> Option<Self> {
+        match self {
+            Self::Own(Appearance::Light) => Some(Self::Own(Appearance::Dark)),
+            Self::Own(Appearance::Dark) => Some(Self::Own(Appearance::Light)),
+            Self::Omarchy(_) => None,
+        }
+    }
+
+    pub fn colors(self) -> Colors {
+        match self {
+            Self::Own(appearance) => Colors::of(appearance),
+            Self::Omarchy(palette) => omarchy::colors_of(palette),
+        }
+    }
+
+    /// Turns the Dock icon to match when light or dark changed.
+    fn show(theme: Self, cx: &mut App) {
+        let shown = Self::active(cx);
+        if shown == theme {
+            return;
+        }
+        if shown.appearance() != theme.appearance() {
+            let look = theme.appearance().look();
+            crate::platform::show_icon(AppIcon::of(running_build(), look));
+        }
+        theme.activate(cx);
+    }
+
+    fn activate(self, cx: &mut App) {
+        cx.set_global(self);
+        cx.set_global(self.colors());
     }
 }
 
@@ -293,8 +355,8 @@ impl Gradient {
     }
 }
 
-/// Every colour of the app for one appearance. Drawings that must match the app (diagrams)
-/// take a `Colors` of the appearance they draw for and do not read the active one.
+/// Every colour of the app for one theme. Drawings that must match the app (diagrams)
+/// take the `Colors` of the theme they draw for and do not read the active one.
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
     /// The canvas and the ground of code.
@@ -371,6 +433,8 @@ pub struct Colors {
     pub scrim: Rgba,
     /// The far, soft layer of a floating thing's shadow; `overlay_shadow` adds a nearer one.
     pub shadow: Rgba,
+    /// The near layer under a primary button.
+    pub accent_shadow: Rgba,
     /// The faint lift of a card on the page; transparent in the dark, where cards do not cast.
     pub card_shadow: Rgba,
     /// What a raised control casts, in both appearances: it reads as a key that can be pushed in.
@@ -434,6 +498,9 @@ impl TrailStage {
     }
 }
 
+/// The colours of the theme on screen, made once per theme: every render reads them.
+impl Global for Colors {}
+
 impl Colors {
     fn light() -> Self {
         let text = rgb(ink::S13);
@@ -486,6 +553,7 @@ impl Colors {
             trail_done: Gradient::of(green::S500, green::S400),
             scrim: translucent(ink::S15, 0.32),
             shadow: translucent(ink::S15, 0.16),
+            accent_shadow: translucent(iris::S900, 0.4),
             card_shadow: translucent(ink::S15, 0.06),
             control_shadow: translucent(ink::S15, 0.12),
             page_wash: Gradient::of(0xeff1fe, WHITE),
@@ -560,6 +628,7 @@ impl Colors {
             trail_done: Gradient::of(green::S500, green::S400),
             scrim: translucent(BLACK, 0.55),
             shadow: translucent(BLACK, 0.5),
+            accent_shadow: translucent(iris::S900, 0.4),
             card_shadow: translucent(BLACK, 0.),
             control_shadow: translucent(BLACK, 0.45),
             page_wash: Gradient::of(0x1d1e2a, 0x16171a),
@@ -591,7 +660,7 @@ impl Colors {
     }
 
     pub fn active(cx: &App) -> Self {
-        Self::of(Appearance::active(cx))
+        *cx.global::<Self>()
     }
 
     pub fn code(&self, capture: Capture) -> Rgba {
@@ -720,7 +789,7 @@ impl Colors {
     /// A primary button sits a little above the page, with a short drop and no glow of its colour.
     pub fn primary_shadow(&self) -> Vec<BoxShadow> {
         vec![
-            BoxShadow::new(px(0.), px(1.), translucent(iris::S900, 0.4).into()).blur_radius(px(2.)),
+            BoxShadow::new(px(0.), px(1.), self.accent_shadow.into()).blur_radius(px(2.)),
             BoxShadow::new(px(0.), px(2.), self.shadow.opacity(0.3).into()).blur_radius(px(4.)),
         ]
     }

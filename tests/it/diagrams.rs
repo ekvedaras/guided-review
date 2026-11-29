@@ -1,7 +1,8 @@
 use std::fmt::Write;
 
 use guided_review::app::components::diagram::{DiagramDrawer, Strip, Svg, rasterize, write_png};
-use guided_review::app::components::palette::{Appearance, Colors, TEXT_FONT};
+use guided_review::app::components::palette::{Appearance, Colors, TEXT_FONT, Theme};
+use guided_review::platform::{OmarchyPalette, ThemeColor};
 
 const FLOWCHART: &str = "flowchart TD\n  A[Open the tour] --> B{Has diagram?}\n  B -->|yes| C[Draw it]\n  B -->|no| D[Skip]\n";
 
@@ -20,7 +21,7 @@ fn hex(color: gpui::Rgba) -> String {
 }
 
 fn svg(appearance: Appearance, source: &str) -> Svg {
-    DiagramDrawer::for_appearance(appearance)
+    DiagramDrawer::for_theme(Theme::Own(appearance))
         .svg(source)
         .expect("diagram draws")
 }
@@ -68,7 +69,7 @@ fn nodes_take_the_colours_of_the_appearance() {
 #[test]
 fn text_that_is_not_mermaid_is_an_error() {
     assert!(
-        DiagramDrawer::for_appearance(Appearance::Dark)
+        DiagramDrawer::for_theme(Theme::Own(Appearance::Dark))
             .svg("this is not a diagram")
             .is_err()
     );
@@ -139,7 +140,7 @@ mod memory {
     fn showing(source: &str, appearance: Appearance, scale: f32) -> Option<Showing<'_>> {
         Some(Showing {
             source,
-            appearance,
+            theme: Theme::Own(appearance),
             scale,
         })
     }
@@ -147,7 +148,7 @@ mod memory {
     /// Draws every SVG the memory asks for, as the app does in the background.
     fn draw_svgs(memory: &mut DiagramMemory<Bitmap>) {
         for job in memory.svgs_to_draw() {
-            let svg = DiagramDrawer::for_appearance(job.appearance).svg(&job.source);
+            let svg = DiagramDrawer::for_theme(job.theme).svg(&job.source);
             memory.put_svg(&job, svg);
         }
     }
@@ -177,9 +178,52 @@ mod memory {
 
         let jobs = memory.svgs_to_draw();
 
-        let appearances: Vec<_> = jobs.iter().map(|job| job.appearance).collect();
-        assert_eq!(appearances, [Appearance::Dark, Appearance::Light]);
+        let themes: Vec<_> = jobs.iter().map(|job| job.theme).collect();
+        assert_eq!(
+            themes,
+            [Theme::Own(Appearance::Dark), Theme::Own(Appearance::Light)]
+        );
         assert!(memory.svgs_to_draw().is_empty(), "drawing twice");
+    }
+
+    #[test]
+    fn an_omarchy_theme_is_drawn_alone_and_its_next_theme_anew() {
+        let dark = ThemeColor::new(0x101112);
+        let grey = ThemeColor::new(0x808284);
+        let first = OmarchyPalette {
+            background: dark,
+            foreground: grey,
+            accent: grey,
+            red: grey,
+            orange: grey,
+            yellow: grey,
+            green: grey,
+            cyan: grey,
+            blue: grey,
+            magenta: grey,
+        };
+        let next = OmarchyPalette {
+            background: ThemeColor::new(0x18191a),
+            ..first
+        };
+        let mut memory = DiagramMemory::<Bitmap>::default();
+        for palette in [first, next] {
+            let theme = Theme::Omarchy(palette);
+            memory.show(Some(Showing {
+                source: FLOWCHART,
+                theme,
+                scale: 2.0,
+            }));
+
+            let jobs = memory.svgs_to_draw();
+
+            assert_eq!(
+                jobs.iter().map(|job| job.theme).collect::<Vec<_>>(),
+                [theme]
+            );
+            let svg = DiagramDrawer::for_theme(theme).svg(FLOWCHART).unwrap();
+            assert!(svg.text().contains(&hex(theme.colors().surface)));
+        }
     }
 
     #[test]

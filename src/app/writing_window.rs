@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use super::components::loading_screen::LoadingScreen;
-use super::components::palette::{Appearance, Colors};
+use super::components::palette::{Colors, Theme};
 use crate::viewer::ActivePr;
 
 /// The root of the app's one window while no PR is open and a tour is being written for the one asked
@@ -18,7 +18,7 @@ impl WritingWindow {
     pub fn new(active: &Entity<ActivePr>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let loading = cx.new(|cx| LoadingScreen::new(active, cx));
         let appearance = cx.observe_window_appearance(window, |_, window, cx| {
-            Appearance::follow(window, cx);
+            Theme::follow_window(window, cx);
             cx.notify();
         });
         Self {

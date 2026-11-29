@@ -29,6 +29,7 @@ A page states each decision once, in its current form. When a decision changes, 
 - [Definitions on hover](definitions-on-hover.md): the Definition card on a name in a Rust, PHP, TypeScript, Python or Go diff line; language servers first, downloaded and pinned by the app and opted into per codebase, with a tree-sitter lookup by name as the fallback; the server checkout that runs no hooks; the code pane beside the lists.
 - [Rendered view](rendered-view.md): the Code / Rendered switch for Markdown and SVG boxes, how changed blocks are marked, why Markdown starts as code and pictures rendered, and why a rendered box takes no line comments.
 - [Visual design rules](visual-design.md): radii, edges, spacing, border or ground, accent and text rules; a title bar that never clips; one scrollbar and drag; the PR switcher grouped by repo; sidebar stations.
+- [Omarchy theme](omarchy-theme.md): on Omarchy the app takes the desktop theme's colours and follows a switch; why it looks twice a second; which theme colours are moved or refused so text reads and added differs from removed.
 - [Dark neutrals](dark-neutrals.md): the 2026-11-12 cut of the dark greys' blue cast, and the rules for a panel that lies beside the page.
 - [Floating panels](floating-panels.md): `overlay::popover` and its siblings as the one way to float a panel, and the clippy rule against a bare `gpui::deferred` (#133).
 - [Blade highlighting](blade-highlighting.md): `*.blade.php` coloured from a scan of Blade parts plus the HTML and PHP grammars, since no Blade grammar exists for tree-sitter 0.27.

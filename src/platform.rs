@@ -17,6 +17,7 @@ mod linux;
 mod macos;
 
 pub use desktop_entry::{APP_ID, DesktopEntry, EntryPlaced, IN_LOGIN_SHELL, Relaunch};
+pub use linux::omarchy::{OmarchyPalette, OmarchyTheme, ThemeColor};
 pub use macos::app_bundle::info_plist;
 
 /// What the release workflow packs for every OS's entry, so each archive takes its own.
@@ -125,6 +126,11 @@ impl Os {
     pub fn herdr_raise(self) -> HerdrRaise {
         self.adapter().herdr_raise
     }
+
+    /// The theme of the Omarchy desktop this home is used on.
+    pub fn omarchy_theme(self, home: &Path) -> Option<OmarchyTheme> {
+        (self.adapter().omarchy_theme)(home)
+    }
 }
 
 /// What the app knows of one OS, as plain data. Another OS is one more of these.
@@ -139,6 +145,7 @@ struct Adapter {
     window_buttons: Option<WindowButtons>,
     app_menu: Option<AppMenu>,
     herdr_raise: HerdrRaise,
+    omarchy_theme: fn(&Path) -> Option<OmarchyTheme>,
     /// This OS's Desktop entry in a home, starting a bin link.
     desktop_entry: fn(&Path, &Path) -> Arc<dyn DesktopEntry>,
 }

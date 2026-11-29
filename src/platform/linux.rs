@@ -1,9 +1,11 @@
 pub mod desktop_file;
+pub mod omarchy;
 
 use std::sync::Arc;
 
 use super::{Adapter, FontChoice, HerdrRaise, KeySpelling, PrimaryKey, RaiseFailed, TextEdit};
 use desktop_file::DesktopFile;
+use omarchy::OmarchyTheme;
 
 pub(super) const ADAPTER: Adapter = Adapter {
     triple_system: "unknown-linux-gnu",
@@ -61,5 +63,6 @@ pub(super) const ADAPTER: Adapter = Adapter {
         ],
         when_it_fails: RaiseFailed::LeavesHerdrBehind,
     },
+    omarchy_theme: OmarchyTheme::in_home,
     desktop_entry: |home, bin_link| Arc::new(DesktopFile::in_home(home, bin_link)),
 };

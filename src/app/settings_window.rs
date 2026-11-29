@@ -5,7 +5,7 @@ use gpui::{
     MouseButton, MouseDownEvent, ParentElement, Render, Styled, Subscription, Window, div,
 };
 
-use super::components::palette::{Appearance, Colors};
+use super::components::palette::{Colors, Theme};
 use super::components::settings_panel::{Placement, SettingsEvent, SettingsPanel};
 use super::layouts::one_step::CopySelection;
 use super::prose_selection::ProseSelections;
@@ -31,7 +31,7 @@ impl SettingsWindow {
             SettingsEvent::Saved | SettingsEvent::Closed => window.remove_window(),
         });
         let appearance = cx.observe_window_appearance(window, |_, window, cx| {
-            Appearance::follow(window, cx);
+            Theme::follow_window(window, cx);
             cx.notify();
         });
         Self {

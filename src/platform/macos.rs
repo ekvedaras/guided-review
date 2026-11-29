@@ -60,5 +60,6 @@ pub(super) const ADAPTER: Adapter = Adapter {
         args: &["-a", "Herdr"],
         when_it_fails: RaiseFailed::FailsShowing,
     },
+    omarchy_theme: |_| None,
     desktop_entry: |home, bin_link| Arc::new(AppBundle::in_home(home, bin_link)),
 };
