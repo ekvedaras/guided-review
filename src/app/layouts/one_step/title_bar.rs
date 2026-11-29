@@ -21,10 +21,8 @@ use crate::app::components::key_cap::{KeyLabel, key_cap};
 use crate::app::components::markdown_view::{InlineMarkdown, PreparedMarkdown};
 use crate::app::components::motion::{glide_to, glide_to_share};
 use crate::app::components::overlay::popover;
-use crate::app::components::palette::{
-    CARD_RADIUS, CODE_FONT, CONTROL_RADIUS, Colors, INNER_RADIUS, Tone, TrailStage,
-};
-use crate::app::components::scrollbar::{ScrollbarDrag, scrollbar};
+use crate::app::components::palette::{CODE_FONT, Colors, Tone, TrailStage};
+use crate::app::components::scrollbar::scrollbar;
 use crate::app::components::thread_view::avatar_circle;
 use crate::app::components::title_bar::{TitleBarArea, TitleBarEdge};
 use crate::app::components::tooltip::tooltip;
@@ -125,7 +123,7 @@ impl OneStepLayout {
             .gap_2()
             .px_2()
             .py_1()
-            .rounded(px(CONTROL_RADIUS))
+            .rounded(px(colors.radii.control))
             .cursor_pointer()
             .hover(|button| button.bg(colors.hover))
             .active(|button| button.bg(colors.pressed))
@@ -420,26 +418,24 @@ impl OneStepLayout {
 
     /// The card description's scrollbar, shown only when some of it is out of sight.
     fn issue_card_scrollbar(&self, colors: &Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let thumb = ScrollbarDrag::thumb(&self.issue_card_scroll)?;
+        let bar = scrollbar(
+            colors,
+            "issue-card-scrollbar",
+            &self.issue_card_scroll,
+            &self.issue_card_drag,
+        )?;
         Some(
-            scrollbar(
-                colors,
-                "issue-card-scrollbar",
-                thumb,
-                self.issue_card_drag.is_dragging(),
-            )
-            .top(px(8.))
-            .h(self.issue_card_scroll.bounds().size.height)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.issue_card_drag
-                        .press(&this.issue_card_scroll, event.position.y);
-                    cx.notify();
-                }),
-            )
-            .into_any_element(),
+            bar.top(px(8.))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.issue_card_drag
+                            .press(&this.issue_card_scroll, event.position);
+                        cx.notify();
+                    }),
+                )
+                .into_any_element(),
         )
     }
 
@@ -462,7 +458,7 @@ impl OneStepLayout {
                 .gap_2()
                 .px_2()
                 .h(px(28.))
-                .rounded(px(INNER_RADIUS))
+                .rounded(px(colors.radii.inner))
                 .cursor_pointer()
                 .hover(|row| row.bg(colors.hover))
                 .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
@@ -524,7 +520,7 @@ impl OneStepLayout {
                 .bg(colors.overlay)
                 .border_1()
                 .border_color(colors.border)
-                .rounded(px(CARD_RADIUS))
+                .rounded(px(colors.radii.card))
                 .shadow(colors.overlay_shadow())
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.issue_list_open = false;
@@ -638,7 +634,7 @@ impl OneStepLayout {
                 .gap_2()
                 .px_2()
                 .h(px(28.))
-                .rounded(px(INNER_RADIUS))
+                .rounded(px(colors.radii.inner))
                 .cursor_pointer()
                 .hover(|row| row.bg(colors.hover))
                 .role(gpui::Role::Button)
@@ -663,7 +659,7 @@ impl OneStepLayout {
                 .items_center()
                 .px_2()
                 .h(px(28.))
-                .rounded(px(INNER_RADIUS))
+                .rounded(px(colors.radii.inner))
                 .cursor_pointer()
                 .text_color(colors.muted_text)
                 .hover(|row| row.bg(colors.hover).text_color(colors.text))
@@ -696,7 +692,7 @@ impl OneStepLayout {
                         .bg(colors.overlay)
                         .border_1()
                         .border_color(colors.border)
-                        .rounded(px(CARD_RADIUS))
+                        .rounded(px(colors.radii.card))
                         .shadow(colors.overlay_shadow())
                         .children(rows)
                         .children(more),
@@ -748,7 +744,7 @@ fn closed_pr_chip(colors: &Colors, tone: Tone, mark: Icon, label: &'static str) 
         .h(ButtonSize::Small.height())
         .px_2()
         .gap_1p5()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .font_weight(FontWeight::MEDIUM)
         .child(sized_icon(mark, strong.text, ButtonSize::Small.icon_size()))
         .child(label)

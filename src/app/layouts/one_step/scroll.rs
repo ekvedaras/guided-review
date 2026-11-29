@@ -17,7 +17,7 @@ use crate::app::components::diff_view::{PIECE_HEADER_HEIGHT, PieceHeader};
 use crate::app::components::markdown_view::InlineMarkdown;
 use crate::app::components::motion::{BANNER_DROP, Edge, STATE, slide_in};
 use crate::app::components::palette::Colors;
-use crate::app::components::scrollbar::{ScrollbarDrag, scrollbar};
+use crate::app::components::scrollbar::scrollbar;
 use crate::viewer::{ChangeInView, ReadStep, Review};
 
 impl OneStepLayout {
@@ -115,37 +115,40 @@ impl OneStepLayout {
         &self,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let thumb = ScrollbarDrag::thumb(&self.screen_list)?;
         let colors = Colors::active(cx);
-        Some(
-            scrollbar(
-                &colors,
-                "page-scrollbar",
-                thumb,
-                self.page_drag.is_dragging(),
-            )
-            .top_0()
-            .bottom_0()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.page_drag.press(&this.screen_list, event.position.y);
-                    cx.notify();
-                }),
-            ),
-        )
+        let bar = scrollbar(
+            &colors,
+            "page-scrollbar",
+            &self.screen_list,
+            &self.page_drag,
+        )?;
+        Some(bar.top_0().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                this.page_drag.press(&this.screen_list, event.position);
+                cx.notify();
+            }),
+        ))
     }
 
     pub(super) fn is_dragging_a_scrollbar(&self) -> bool {
-        self.page_drag.is_dragging() || self.issue_card_drag.is_dragging()
+        self.page_drag.is_dragging()
+            || self.issue_card_drag.is_dragging()
+            || self.name_card_code_drags.is_dragging()
     }
 
-    /// `pointer_y` is in window pixels.
-    pub(super) fn drag_scrollbar_to(&mut self, pointer_y: Pixels, cx: &mut Context<Self>) {
-        self.page_drag.drag_to(&self.screen_list, pointer_y);
+    /// `pointer` is in window pixels.
+    pub(super) fn drag_scrollbar_to(
+        &mut self,
+        pointer: gpui::Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.page_drag.drag_to(&self.screen_list, pointer);
         self.issue_card_drag
-            .drag_to(&self.issue_card_scroll, pointer_y);
+            .drag_to(&self.issue_card_scroll, pointer);
+        self.name_card_code_drags
+            .drag_to(&self.name_card_code_scroll, pointer);
         cx.notify();
     }
 
@@ -160,6 +163,12 @@ impl OneStepLayout {
             && !self.issue_card_scroll.bounds().contains(&pointer)
         {
             self.issue_hover.card = None;
+        }
+        if self
+            .name_card_code_drags
+            .release(&self.name_card_code_scroll)
+        {
+            self.name_card_let_go(cx);
         }
         cx.notify();
     }

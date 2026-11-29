@@ -32,7 +32,7 @@ use crate::app::components::markdown_view::{
     InlineMarkdown, MarkdownView, PreparedMarkdown, UnderPicture, bullet, parsed_markdown,
 };
 use crate::app::components::motion::{grow_when_shown, pop_in, turn_to};
-use crate::app::components::palette::{CODE_FONT, CONTROL_RADIUS, Colors, INNER_RADIUS, Tone};
+use crate::app::components::palette::{CODE_FONT, Colors, Tone};
 use crate::app::components::safety_net_view::SafetyNetIntro;
 use crate::app::components::sidebar_row::check_flag;
 use crate::app::components::step_notes::{StepNotesCard, note_label};
@@ -766,7 +766,7 @@ impl OneStepLayout {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(INNER_RADIUS))
+            .rounded(px(colors.radii.inner))
             .cursor_pointer()
             .hover(|chevron| chevron.bg(colors.hover))
             .active(|chevron| chevron.bg(colors.pressed))
@@ -1087,7 +1087,7 @@ fn stat_opening(
         .flex()
         .items_center()
         .gap_1p5()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .cursor_pointer()
         .hover(move |stat| stat.text_color(hover_text))
         .role(gpui::Role::Button)
@@ -1383,7 +1383,7 @@ fn route_stop(stop: &RouteStopRow, cx: &mut Context<OneStepLayout>) -> impl Into
         .flex()
         .gap_3()
         .px_2()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .cursor_pointer()
         .hover(|row| row.bg(colors.hover))
         .active(|row| row.bg(colors.pressed))

@@ -4,7 +4,7 @@ use crate::platform::Os;
 use crate::viewer::{Chord, Key, KeyCap};
 
 use super::icon::{Icon, sized_icon};
-use super::palette::{Colors, INNER_RADIUS};
+use super::palette::Colors;
 
 /// What a key cap shows: the key's name, or a drawn arrow for the keys that have no word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +47,7 @@ pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl Int
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded(px(INNER_RADIUS))
+        .rounded(px(colors.radii.inner))
         .border_1()
         .text_xs();
     let (cap, face) = match ground {

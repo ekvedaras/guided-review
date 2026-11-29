@@ -1,5 +1,6 @@
 use gpui::Rgba;
-use guided_review::app::components::palette::{Appearance, Colors, Tone};
+use guided_review::app::components::palette::{Appearance, Colors, Theme, Tone};
+use guided_review::platform::{OmarchyPalette, ThemeColor};
 use guided_review::viewer::Capture;
 
 const BODY_TEXT: f32 = 4.5;
@@ -26,8 +27,8 @@ fn hex(color: Rgba) -> String {
 }
 
 /// Every pair that falls short, named, so one run lists all of them.
-fn shortfalls(appearance: Appearance) -> Vec<String> {
-    let colors = Colors::of(appearance);
+fn shortfalls(theme: Theme) -> Vec<String> {
+    let colors = theme.colors();
     let mut pairs: Vec<(String, Rgba, Rgba)> = Vec::new();
     let mut on = |text_name: &str, text: Rgba, grounds: &[(&str, Rgba)]| {
         for (ground_name, ground) in grounds {
@@ -222,10 +223,265 @@ fn the_ground_of_inline_code_stands_out_from_the_page_and_from_a_card_in_both_ap
 
 #[test]
 fn every_text_colour_of_the_light_appearance_reads_at_body_contrast() {
-    assert_eq!(shortfalls(Appearance::Light), Vec::<String>::new());
+    assert_eq!(
+        shortfalls(Theme::Own(Appearance::Light)),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn every_text_colour_of_the_dark_appearance_reads_at_body_contrast() {
-    assert_eq!(shortfalls(Appearance::Dark), Vec::<String>::new());
+    assert_eq!(
+        shortfalls(Theme::Own(Appearance::Dark)),
+        Vec::<String>::new()
+    );
+}
+
+const fn palette(
+    background: u32,
+    foreground: u32,
+    accent: u32,
+    [red, orange, yellow, green, cyan, blue, magenta]: [u32; 7],
+) -> OmarchyPalette {
+    OmarchyPalette {
+        background: ThemeColor::new(background),
+        foreground: ThemeColor::new(foreground),
+        accent: ThemeColor::new(accent),
+        red: ThemeColor::new(red),
+        orange: ThemeColor::new(orange),
+        yellow: ThemeColor::new(yellow),
+        green: ThemeColor::new(green),
+        cyan: ThemeColor::new(cyan),
+        blue: ThemeColor::new(blue),
+        magenta: ThemeColor::new(magenta),
+    }
+}
+
+const DARK_HUES: [u32; 7] = [
+    0xe67078, 0xe09068, 0xd8b870, 0x90c880, 0x70c0c8, 0x78a0f0, 0xc890d8,
+];
+const LIGHT_HUES: [u32; 7] = [
+    0xc82040, 0xd06030, 0xd89020, 0x409030, 0x209098, 0x2060e0, 0xc060b0,
+];
+
+const DARK: OmarchyPalette = palette(0x1c1d28, 0xc8d0e8, 0x78a0f0, DARK_HUES);
+const LIGHT: OmarchyPalette = palette(0xf6f2e8, 0x504c68, 0x50909c, LIGHT_HUES);
+const GREYS_ON_BLACK: OmarchyPalette = palette(
+    0x000000,
+    0xffffff,
+    0x8c8c8c,
+    [
+        0xa4a4a4, 0xb8b8b8, 0xcccccc, 0xb4b4b4, 0xb0b0b0, 0x8c8c8c, 0x9a9a9a,
+    ],
+);
+const GREYS_ON_WHITE: OmarchyPalette = palette(
+    0xffffff,
+    0x000000,
+    0x6c6c6c,
+    [
+        0x2a2a2a, 0x484848, 0x4a4a4a, 0x3a3a3a, 0x3e3e3e, 0x1a1a1a, 0x2e2e2e,
+    ],
+);
+const ALL_BLUE: OmarchyPalette = palette(
+    0x16242e,
+    0xd8e4f0,
+    0x88c8e8,
+    [
+        0x4c84b0, 0x88c8e8, 0x70a4c8, 0x5c94bc, 0xb4e4f4, 0x70b8e0, 0x88c8e8,
+    ],
+);
+const YELLOW_GREEN_SWAPPED: OmarchyPalette = palette(
+    0x121212,
+    0xbcbcbc,
+    0xe48c10,
+    [
+        0xd06060, 0xc43c3c, 0xb81c1c, 0xffc008, 0xbcbcbc, 0xe48c10, 0xd06060,
+    ],
+);
+const FAINT: OmarchyPalette = palette(0x30383c, 0x8a9088, 0x50584c, [0x685844; 7]);
+
+const SALMON_AND_STEEL: OmarchyPalette = palette(
+    0x0c0c0c,
+    0xfafafa,
+    0xb49890,
+    [
+        0xc48c7c, 0x6c6074, 0x6c6074, 0x88a8b0, 0xa4a0b4, 0xb49890, 0xc4d8e0,
+    ],
+);
+const BROWN_RED: OmarchyPalette = palette(
+    0x222222,
+    0xc2c2b0,
+    0x78824c,
+    [
+        0x685844, 0x8c6040, 0xb46c44, 0x608860, 0xc8a454, 0x78824c, 0xb87844,
+    ],
+);
+const PASTELS: OmarchyPalette = palette(
+    0x2e343f,
+    0xd8dee8,
+    0x82a0c0,
+    [
+        0xbe626a, 0xd4967a, 0xeaca8a, 0xa2be8c, 0x88c0d0, 0x82a0c0, 0xb48eac,
+    ],
+);
+const OLIVE_GREEN: OmarchyPalette = palette(
+    0x282828,
+    0xd4be98,
+    0x7caea2,
+    [
+        0xea6a62, 0xe0865c, 0xd8a656, 0xa8b464, 0x88b482, 0x7caea2, 0xd2869a,
+    ],
+);
+
+const THEMES: [(&str, OmarchyPalette); 11] = [
+    ("salmon and steel", SALMON_AND_STEEL),
+    ("brown red", BROWN_RED),
+    ("pastels", PASTELS),
+    ("olive green", OLIVE_GREEN),
+    ("dark", DARK),
+    ("light", LIGHT),
+    ("greys on black", GREYS_ON_BLACK),
+    ("greys on white", GREYS_ON_WHITE),
+    ("all blue", ALL_BLUE),
+    ("yellow green swapped", YELLOW_GREEN_SWAPPED),
+    ("faint", FAINT),
+];
+
+#[test]
+fn every_text_colour_of_an_omarchy_theme_reads_at_body_contrast() {
+    for (name, palette) in THEMES {
+        assert_eq!(
+            shortfalls(Theme::Omarchy(palette)),
+            Vec::<String>::new(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_strong_fills_and_the_ground_of_inline_code_stand_out_in_an_omarchy_theme() {
+    for (name, palette) in THEMES {
+        let colors = Theme::Omarchy(palette).colors();
+        for tone in [Tone::Accent, Tone::Danger] {
+            let strong = colors.strong_tone(tone);
+            assert!(
+                contrast(strong.text, strong.background) >= BODY_TEXT,
+                "{name}: {tone:?} text on its fill"
+            );
+            assert!(
+                contrast(strong.background, colors.background) >= STRONG_FILL_AGAINST_PAGE,
+                "{name}: the {tone:?} fill on the page"
+            );
+        }
+        let least = match Theme::Omarchy(palette).appearance() {
+            Appearance::Light => INLINE_CODE_LIGHT,
+            Appearance::Dark => INLINE_CODE_DARK,
+        };
+        for ground in [colors.background, colors.surface] {
+            assert!(
+                contrast(colors.inline_code, ground) >= least,
+                "{name}: inline code"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_page_is_the_omarchy_theme_s_background_and_light_or_dark_with_it() {
+    for (palette, appearance) in [(DARK, Appearance::Dark), (LIGHT, Appearance::Light)] {
+        let theme = Theme::Omarchy(palette);
+        assert_eq!(theme.appearance(), appearance);
+        assert_eq!(
+            hex(theme.colors().background),
+            hex(palette.background.rgba())
+        );
+        assert_eq!(hex(theme.colors().text), hex(palette.foreground.rgba()));
+    }
+}
+
+/// Against the page: a removed line leans red, an added one green.
+fn tells_added_from_removed(colors: &Colors) -> bool {
+    let page = colors.background;
+    let dominant = |color: Rgba| {
+        let leans = [color.r - page.r, color.g - page.g, color.b - page.b];
+        (0..leans.len()).max_by(|a, b| leans[*a].total_cmp(&leans[*b]))
+    };
+    let (red, green) = (Some(0), Some(1));
+    [colors.removed_line, colors.removed_word, colors.danger]
+        .into_iter()
+        .all(|color| dominant(color) == red)
+        && [colors.added_line, colors.added_word, colors.success]
+            .into_iter()
+            .all(|color| dominant(color) == green)
+}
+
+#[test]
+fn a_theme_with_no_red_and_green_of_its_own_still_tells_added_from_removed() {
+    for (name, palette) in THEMES {
+        assert!(
+            tells_added_from_removed(&Theme::Omarchy(palette).colors()),
+            "{name}"
+        );
+    }
+}
+
+/// A red from the theme beside a green from the app would not look like a pair.
+#[test]
+fn a_theme_with_only_one_of_red_and_green_keeps_neither() {
+    let own = Theme::Omarchy(OmarchyPalette {
+        red: ThemeColor::new(0xffc008),
+        ..YELLOW_GREEN_SWAPPED
+    });
+
+    assert_eq!(
+        hex(Theme::Omarchy(YELLOW_GREEN_SWAPPED).colors().danger),
+        hex(own.colors().danger)
+    );
+}
+
+#[test]
+fn the_grounds_of_added_and_removed_lines_are_not_near_the_same() {
+    const LEAST_APART: f32 = 0.05;
+    for (name, palette) in THEMES {
+        let Colors {
+            removed_line: removed,
+            added_line: added,
+            ..
+        } = Theme::Omarchy(palette).colors();
+        let apart = [
+            removed.r - added.r,
+            removed.g - added.g,
+            removed.b - added.b,
+        ]
+        .into_iter()
+        .fold(0., |most: f32, channel| most.max(channel.abs()));
+        assert!(
+            apart >= LEAST_APART,
+            "{name}: {} and {}",
+            hex(removed),
+            hex(added)
+        );
+    }
+}
+
+#[test]
+fn a_theme_s_own_red_and_green_are_kept() {
+    for palette in [DARK, OLIVE_GREEN, PASTELS] {
+        let colors = Theme::Omarchy(palette).colors();
+        for (shown, named) in [
+            (colors.danger, palette.red),
+            (colors.success, palette.green),
+        ] {
+            let degrees_apart = (hue(shown) - hue(named.rgba())).abs();
+            assert!(
+                degrees_apart < 2.,
+                "{} is not the hue of {named:?}",
+                hex(shown)
+            );
+        }
+    }
+}
+
+fn hue(color: Rgba) -> f32 {
+    gpui::Hsla::from(color).h * 360.
 }

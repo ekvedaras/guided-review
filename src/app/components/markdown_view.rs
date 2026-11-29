@@ -26,7 +26,7 @@ use super::diagram::{DiagramSet, DiagramView};
 use super::diff_view::with_selection;
 use super::icon::{Icon, sized_icon};
 use super::motion::turn_to;
-use super::palette::{CODE_FONT, CONTROL_RADIUS, Colors, INNER_RADIUS, Tone, inside_edge};
+use super::palette::{CODE_FONT, Colors, Tone, inside_edge};
 use super::picture_zoom::{ZoomedPicture, zoom_picture};
 use super::selectable_text::selectable_text;
 use super::svg_picture;
@@ -531,7 +531,7 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
     div()
         .flex()
         .flex_col()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .border_1()
         .border_color(colors.subtle_border)
         .bg(colors.background)
@@ -542,7 +542,7 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
             div()
                 .px_2()
                 .py_1()
-                .rounded_t(px(inside_edge(CONTROL_RADIUS)))
+                .rounded_t(px(inside_edge(colors.radii.control)))
                 .bg(colors.header_band())
                 .border_b_1()
                 .border_color(colors.subtle_border)
@@ -707,7 +707,7 @@ fn block_element(
                     .w(px(width))
                     .h(px(width / ratio))
                     .max_w_full()
-                    .rounded(px(INNER_RADIUS)),
+                    .rounded(px(colors.radii.inner)),
                 );
             div()
                 .flex()
@@ -738,7 +738,7 @@ fn table_view(
         |cells: &[Rc<InlineText>], row_key: String, ground: Option<gpui::Rgba>, first: bool| {
             let row = div().flex().w_full().when_some(ground, Styled::bg);
             let row = if first {
-                row.rounded_t(px(inside_edge(CONTROL_RADIUS)))
+                row.rounded_t(px(inside_edge(colors.radii.control)))
             } else {
                 row.border_t_1().border_color(colors.subtle_border)
             };
@@ -775,7 +775,7 @@ fn table_view(
         .flex_col()
         .w_full()
         .max_w(px(table.natural_width))
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .border_1()
         .border_color(colors.subtle_border)
         .text_sm()
@@ -865,7 +865,7 @@ fn code_block(colors: &Colors, key: &str, lines: &[CodeLine]) -> AnyElement {
         .id(SharedString::from(format!("code-block-{key}")))
         .flex()
         .py_1p5()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .bg(colors.background)
         .border_1()
         .border_color(colors.subtle_border)
@@ -1186,6 +1186,7 @@ fn code_backgrounds(layout: TextLayout, ranges: Vec<Range<usize>>, ground: Tone)
         |_, _, _| (),
         move |_, (), window, cx| {
             let colors = Colors::active(cx);
+            let radius = px(colors.radii.mark);
             let (color, edge) = colors.code_ground(ground);
             let line_height = layout.line_height();
             let inset = line_height * 0.1;
@@ -1198,7 +1199,14 @@ fn code_backgrounds(layout: TextLayout, ranges: Vec<Range<usize>>, ground: Tone)
                     .filter(|&index| text.is_char_boundary(index))
                     .filter_map(|index| layout.position_for_index(index));
                 for (start, end_x) in code_box_rows(points, line_left) {
-                    paint_code_background(window, start, end_x, line_height, inset, (color, edge));
+                    paint_code_background(
+                        window,
+                        start,
+                        end_x,
+                        line_height,
+                        inset,
+                        (color, edge, radius),
+                    );
                 }
             }
         },
@@ -1239,7 +1247,7 @@ fn paint_code_background(
     end_x: gpui::Pixels,
     line_height: gpui::Pixels,
     inset: gpui::Pixels,
-    (color, edge): (gpui::Rgba, gpui::Rgba),
+    (color, edge, radius): (gpui::Rgba, gpui::Rgba, gpui::Pixels),
 ) {
     let bounds = gpui::Bounds::from_corners(
         point(start.x, start.y + inset),
@@ -1247,7 +1255,7 @@ fn paint_code_background(
     );
     window.paint_quad(
         fill(bounds, color)
-            .corner_radii(px(4.))
+            .corner_radii(radius)
             .border_widths(px(1.))
             .border_color(edge),
     );

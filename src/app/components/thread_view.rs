@@ -28,7 +28,7 @@ use super::icon::{Icon, sized_icon};
 use super::markdown_view::{MarkdownView, parsed_markdown};
 use super::motion::{BOX_RISE, Edge, STATE, busy_dot, shimmer_text, slide_in, turn_to};
 use super::outdated_lines::before_block;
-use super::palette::{CARD_RADIUS, Colors, Tone};
+use super::palette::{Colors, Tone};
 use super::selectable_text::SelectableText;
 use super::text_box::{Field, TextBox};
 use super::text_input::Lines;
@@ -326,7 +326,7 @@ fn reaction_pill(
         .min_w(px(28.))
         .px_1p5()
         .justify_center()
-        .rounded_full()
+        .rounded(px(colors.radii.pill))
         .border_1()
         .cursor_pointer()
         .text_xs()
@@ -475,7 +475,7 @@ impl ThreadElement {
                     .bg(colors.overlay)
                     .border_1()
                     .border_color(colors.border)
-                    .rounded(px(CARD_RADIUS))
+                    .rounded(px(colors.radii.card))
                     .shadow(colors.overlay_shadow())
                     .on_mouse_down_out(move |_, _, cx| {
                         close_ui.update(cx, |ui, cx| {
@@ -928,7 +928,7 @@ pub fn author_avatar(
         .items_center()
         .justify_center()
         .bg(colors.primary_fill())
-        .child(sized_icon(Icon::Sparkles, gpui::rgb(0xffffff), px(12.)));
+        .child(sized_icon(Icon::Sparkles, colors.on_accent_fill, px(12.)));
     let person = div()
         .absolute()
         .right(px(-3.))

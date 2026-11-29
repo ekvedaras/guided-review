@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use super::motion::{FEEDBACK, fade_in};
-use super::palette::{CONTROL_RADIUS, Colors};
+use super::palette::Colors;
 
 /// A one-line note shown while the pointer rests on an element.
 struct Tooltip {
@@ -19,7 +19,7 @@ impl Render for Tooltip {
                 .max_w(px(480.))
                 .px_2()
                 .py_1()
-                .rounded(px(CONTROL_RADIUS))
+                .rounded(px(colors.radii.control))
                 .border_1()
                 .border_color(colors.border)
                 .bg(colors.overlay)

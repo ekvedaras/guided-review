@@ -38,7 +38,7 @@ use crate::app::components::loading_screen::LoadingScreen;
 use crate::app::components::markdown_view::PreparedMarkdown;
 use crate::app::components::motion::{Edge, SCREEN, SCREEN_SLIDE, slide_in};
 use crate::app::components::new_commits_banner::NewCommitsBanner;
-use crate::app::components::palette::{CARD_RADIUS, CODE_FONT, Colors, TEXT_FONT, Tone};
+use crate::app::components::palette::{CODE_FONT, Colors, TEXT_FONT, Tone};
 use crate::app::components::picture_zoom::{PictureZoom, use_picture_zoom};
 use crate::app::components::pr_switcher::{
     DropShownReview, PrSwitcherView, PrSwitching, SwitcherPlace,
@@ -71,7 +71,7 @@ use crate::viewer::{
 };
 use crate::viewer::{FixReply, IssueDetails, NameHover, StationKind, WhyReply};
 use issue_card::IssueHover;
-use name_card_hover::NameCardPlace;
+use name_card_hover::{CodePaneDrags, NameCardPlace};
 
 mod agent_picker;
 mod comments;
@@ -180,6 +180,7 @@ pub struct OneStepLayout {
     name_card_row: Option<crate::viewer::CardRow>,
     /// How far the open card's code pane is scrolled; back to the top left for each new pane.
     name_card_code_scroll: gpui::ScrollHandle,
+    name_card_code_drags: CodePaneDrags,
     /// Counts the asks to open the finish-review form; the form opens when it sees a new one.
     finish_form_request: u32,
     /// Which way the reader went to the screen on show, so its content comes in from that side.
@@ -404,6 +405,7 @@ impl OneStepLayout {
             name_card_place: None,
             name_card_row: None,
             name_card_code_scroll: gpui::ScrollHandle::new(),
+            name_card_code_drags: CodePaneDrags::default(),
             selection_notice: None,
             page_drag: ScrollbarDrag::default(),
             issue_card_drag: ScrollbarDrag::default(),
@@ -625,6 +627,7 @@ impl OneStepLayout {
 
     fn end_row_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let started = Instant::now();
+        self.name_card_let_go(cx);
         if let Some(selection) = &mut self.code_selection
             && selection.is_dragging()
             && !selection.end_drag()
@@ -1347,7 +1350,7 @@ impl Render for OneStepLayout {
             .when(self.is_dragging_a_scrollbar(), |root| {
                 root.child(drag_listener(
                     cx.weak_entity(),
-                    |this: &mut Self, pointer, cx| this.drag_scrollbar_to(pointer.y, cx),
+                    |this: &mut Self, pointer, cx| this.drag_scrollbar_to(pointer, cx),
                     |this: &mut Self, pointer, cx| this.end_scrollbar_drag(pointer, cx),
                 ))
             })
@@ -1507,7 +1510,7 @@ impl Render for OneStepLayout {
                     .flex()
                     .flex_col()
                     .bg(colors.background)
-                    .rounded_l(px(CARD_RADIUS))
+                    .rounded_l(px(colors.radii.card))
                     .when(!is_writing_tour, |page| {
                         page.border_l_1()
                             .border_color(colors.subtle_border)

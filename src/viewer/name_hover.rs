@@ -12,6 +12,7 @@ pub struct NameHover {
     pointer: Option<NameUnderPointer>,
     open: Option<HoveredName>,
     card_hovered: bool,
+    card_held: bool,
     latest: u32,
 }
 
@@ -55,6 +56,24 @@ impl NameHover {
         self.close_later()
     }
 
+    pub fn card_is_held(&self) -> bool {
+        self.card_held
+    }
+
+    /// A scrollbar or the code of the card is dragged: the card stays wherever the pointer goes.
+    pub fn card_grabbed(&mut self) {
+        self.card_held = true;
+    }
+
+    /// A ticket for the grace before the card closes, when the pointer let go of it off the card.
+    pub fn card_let_go(&mut self) -> Option<HoverTicket> {
+        let was_held = std::mem::take(&mut self.card_held);
+        if !was_held || self.card_hovered {
+            return None;
+        }
+        self.close_later()
+    }
+
     /// The name to look up, when the pointer has rested on it.
     pub fn rested(&mut self, ticket: HoverTicket) -> Option<HoveredName> {
         if ticket.0 != self.latest {
@@ -66,7 +85,11 @@ impl NameHover {
     }
 
     pub fn grace_over(&mut self, ticket: HoverTicket) {
-        if ticket.0 == self.latest && self.pointer.is_none() && !self.card_hovered {
+        if ticket.0 == self.latest
+            && self.pointer.is_none()
+            && !self.card_hovered
+            && !self.card_held
+        {
             self.open = None;
         }
     }
@@ -76,6 +99,7 @@ impl NameHover {
         self.next_ticket();
         self.open = None;
         self.card_hovered = false;
+        self.card_held = false;
     }
 
     fn close_later(&mut self) -> Option<HoverTicket> {

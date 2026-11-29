@@ -31,7 +31,7 @@ use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
-use super::palette::{CODE_FONT, Colors, INNER_RADIUS, Tone};
+use super::palette::{CODE_FONT, Colors, Tone};
 use super::scrollbar::{ScrollbarDrag, TRACK_WIDTH, drag_listener, scrollbar};
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
@@ -590,7 +590,7 @@ impl PrSwitcherView {
             Lead::LocalFolder => div()
                 .flex_none()
                 .size(px(LEAD_SIZE))
-                .rounded(px(INNER_RADIUS))
+                .rounded(px(colors.radii.inner))
                 .bg(colors.inset)
                 .border_1()
                 .border_color(colors.subtle_border)
@@ -865,21 +865,23 @@ impl Render for PrSwitcherView {
         .collect();
         let overflows = content_height(&self.lines) + END_GAP > self.list_height();
         let is_dragging = self.drag.is_dragging();
-        let scrollbar = ScrollbarDrag::thumb(&self.list_state)
-            .filter(|_| overflows)
-            .map(|thumb| {
-                scrollbar(&colors, "pr-switcher-scrollbar", thumb, is_dragging)
-                    .top_0()
-                    .bottom_0()
-                    .on_mouse_down(
-                        gpui::MouseButton::Left,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.drag.press(&this.list_state, event.position.y);
-                            cx.notify();
-                        }),
-                    )
-            });
+        let scrollbar = scrollbar(
+            &colors,
+            "pr-switcher-scrollbar",
+            &self.list_state,
+            &self.drag,
+        )
+        .filter(|_| overflows)
+        .map(|bar| {
+            bar.top_0().on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.drag.press(&this.list_state, event.position);
+                    cx.notify();
+                }),
+            )
+        });
         let sticky = self.sticky_heading(&colors).filter(|_| overflows);
         let empty_text = if is_loading {
             LOADING.as_str()
@@ -919,7 +921,7 @@ impl Render for PrSwitcherView {
                 layer.child(drag_listener(
                     cx.weak_entity(),
                     |this: &mut Self, pointer, cx| {
-                        this.drag.drag_to(&this.list_state, pointer.y);
+                        this.drag.drag_to(&this.list_state, pointer);
                         cx.notify();
                     },
                     |this: &mut Self, _, cx| {

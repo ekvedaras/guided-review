@@ -15,7 +15,7 @@ use crate::app::components::guided_tour_banner::switch_button;
 use crate::app::components::icon::{Icon, sized_icon};
 use crate::app::components::markdown_view::InlineMarkdown;
 use crate::app::components::motion::{pulse, shimmer_text};
-use crate::app::components::palette::{CARD_RADIUS, Colors, INNER_RADIUS, Tone};
+use crate::app::components::palette::{Colors, Tone};
 use crate::app::components::reviews_block::ReviewsBlock;
 use crate::app::components::selectable_text::SelectableText;
 use crate::app::components::toast_stack::post_toast;
@@ -179,7 +179,7 @@ impl OneStepLayout {
                     div()
                         .mb_1()
                         .p_3()
-                        .rounded(px(CARD_RADIUS))
+                        .rounded(px(colors.radii.card))
                         .bg(colors.danger_background)
                         .flex()
                         .flex_col()
@@ -317,7 +317,7 @@ impl OneStepLayout {
         let head_buttons = Self::head_buttons(colors, sidebar, station.kind, cx);
         div()
             .p_3()
-            .rounded(px(CARD_RADIUS))
+            .rounded(px(colors.radii.card))
             .bg(colors.surface)
             .shadow(colors.card_shadow())
             .flex()
@@ -334,13 +334,13 @@ impl OneStepLayout {
                         div()
                             .flex_none()
                             .size(px(TILE_SIZE))
-                            .rounded(px(INNER_RADIUS))
+                            .rounded(px(colors.radii.inner))
                             .relative()
                             .map(|tile| {
                                 if station.health == StationHealth::Working {
                                     tile.child(busy_ground(
                                         colors,
-                                        px(INNER_RADIUS),
+                                        px(colors.radii.inner),
                                         "station-tile-busy",
                                     ))
                                 } else {
@@ -596,7 +596,7 @@ impl OneStepLayout {
             )))
             .py(px(6.))
             .px_3()
-            .rounded(px(INNER_RADIUS))
+            .rounded(px(colors.radii.inner))
             .flex()
             .items_start()
             .gap(px(TILE_GAP))

@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use super::motion::{STATE, busy_dot, busy_sweep, fade_in, rise_in};
-use super::palette::{CARD_RADIUS, Colors, TEXT_FONT};
+use super::palette::{Colors, TEXT_FONT};
 use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::review_subject::ReviewSubject;
 
@@ -33,7 +33,7 @@ impl RenderOnce for SwitchingVeil {
             .flex()
             .flex_col()
             .gap_4()
-            .rounded(px(CARD_RADIUS))
+            .rounded(px(colors.radii.card))
             .border_1()
             .border_color(colors.border)
             .bg(colors.overlay)

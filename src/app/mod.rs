@@ -11,6 +11,7 @@ mod frame_stats;
 pub mod keymap;
 mod language_servers;
 mod layouts;
+mod omarchy_theme;
 mod page_rows;
 mod prose_selection;
 mod review_agent;
@@ -65,7 +66,7 @@ use components::comments_sheet::CommentsSheet;
 use components::files_sheet::FilesSheet;
 use components::findings_sheet::FindingsSheet;
 use components::jump_palette::JumpPalette;
-use components::palette::Appearance;
+use components::palette::Theme;
 use components::picture_zoom::PictureZoom;
 use components::pr_switcher::{PrSwitcherView, PrSwitching};
 use components::settings_panel::SettingsPanel;
@@ -170,8 +171,7 @@ pub fn serve(listener: AppListener, folders: AppFolders) {
         } else {
             platform::Focus::LeftAlone
         };
-        let appearance = Appearance::of_system(cx);
-        cx.set_global(appearance);
+        let appearance = omarchy_theme::start_following(folders.home(), cx);
         platform::start(focus, AppIcon::of(running_build(), appearance.look()), Quit, cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         components::toast_stack::Toaster::install(cx);
@@ -1169,7 +1169,7 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
 fn open_window(opened: OpenedReview, cx: &mut App) -> anyhow::Result<WindowHandle<OneStepLayout>> {
     let options = window_options(window_title(&opened), cx);
     cx.open_window(options, |window, cx| {
-        Appearance::follow(window, cx);
+        Theme::follow_window(window, cx);
         cx.new(|cx| new_layout(opened, None, window, cx))
     })
 }
@@ -1181,7 +1181,7 @@ fn open_settings_window(
     let options = window_options("Settings".to_owned(), cx);
     let folders = folders.clone();
     cx.open_window(options, |window, cx| {
-        Appearance::follow(window, cx);
+        Theme::follow_window(window, cx);
         cx.new(|cx| SettingsWindow::new(folders, window, cx))
     })
 }
@@ -1190,7 +1190,7 @@ fn open_switcher_window(cx: &mut App) -> anyhow::Result<WindowHandle<SwitcherWin
     let options = window_options("Pick a pull request".to_owned(), cx);
     let switching = cx.global::<PrSwitching>().clone();
     cx.open_window(options, |window, cx| {
-        Appearance::follow(window, cx);
+        Theme::follow_window(window, cx);
         cx.new(|cx| SwitcherWindow::new(switching, window, cx))
     })
 }
@@ -1202,7 +1202,7 @@ fn open_writing_window(
     let options = window_options("Writing a tour".to_owned(), cx);
     let active = active.clone();
     cx.open_window(options, |window, cx| {
-        Appearance::follow(window, cx);
+        Theme::follow_window(window, cx);
         cx.new(|cx| WritingWindow::new(&active, window, cx))
     })
 }
@@ -1277,7 +1277,7 @@ fn new_layout(
         cx,
     );
     cx.observe_window_appearance(window, |_, window, cx| {
-        Appearance::follow(window, cx);
+        Theme::follow_window(window, cx);
         cx.notify();
     })
     .detach();

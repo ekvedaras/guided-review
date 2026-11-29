@@ -7,7 +7,7 @@ use gpui::{
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
 use super::motion::pop_when_shown;
-use super::palette::{CONTROL_RADIUS, Colors, Tone};
+use super::palette::{Colors, Tone};
 use super::tooltip::tooltip;
 
 const FLAT_INDENT: f32 = 8.;
@@ -58,7 +58,7 @@ pub fn sidebar_row(
         .flex()
         .items_start()
         .gap_2()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .border_1()
         .cursor_pointer()
         .text_color(match mark {

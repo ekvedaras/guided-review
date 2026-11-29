@@ -2,15 +2,15 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnimationElement, Bounds, Context, Deferred, Div, ElementId, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, Role, Stateful, StatefulInteractiveElement, Styled, anchored,
-    deferred, div, point, px,
+    Anchor, AnimationElement, Bounds, Context, Deferred, Div, ElementId, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Point, Role, Stateful, StatefulInteractiveElement, Styled,
+    anchored, deferred, div, px,
 };
 
 use crate::viewer::{Closing, Motion, Presence, Shown};
 
 use super::motion::{OVERLAY_RISE, STATE, along, fade_in, fade_out, panel_level, scrim_level};
-use super::palette::{CARD_RADIUS, CONTROL_RADIUS, Colors, TEXT_FONT, inside_edge};
+use super::palette::{Colors, TEXT_FONT, inside_edge};
 use super::sidebar_row::RowPlace;
 
 /// The layer a modal overlay sits in: it covers the window, takes every click, and fades its
@@ -137,7 +137,7 @@ pub fn rise_for<E: IntoElement + Styled + ParentElement + 'static>(
 pub fn popover(panel: impl IntoElement) -> Deferred {
     deferred(
         anchored()
-            .snap_to_window_with_margin(px(8.))
+            .snap_to_window_with_margin(WINDOW_MARGIN)
             .child(div().occlude().child(panel)),
     )
 }
@@ -152,24 +152,56 @@ pub fn popover_at(position: Point<Pixels>, panel: impl IntoElement) -> Deferred 
     deferred(
         anchored()
             .position(position)
-            .snap_to_window_with_margin(px(8.))
+            .snap_to_window_with_margin(WINDOW_MARGIN)
             .child(div().occlude().child(panel)),
     )
 }
 
-/// Under `word`, or over it when the window has no room below; kept inside the window either way.
+/// The space the window keeps clear of a floating panel on each side.
+pub const WINDOW_MARGIN: Pixels = px(8.);
+
+/// Which side of a word a panel lies on, and how tall it can be there without covering the word. It
+/// does not depend on the panel, so a panel that changes keeps its side and its edge by the word.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RoomByWord {
+    Under(Pixels),
+    Over(Pixels),
+}
+
+impl RoomByWord {
+    /// Under the word when a panel `wanted` tall fits there, else on the side with more room.
+    pub fn of(word: Bounds<Pixels>, window_height: Pixels, wanted: Pixels) -> Self {
+        let under = window_height - word.bottom() - WINDOW_MARGIN;
+        let over = word.top() - WINDOW_MARGIN;
+        if under >= wanted || under >= over {
+            Self::Under(under)
+        } else {
+            Self::Over(over)
+        }
+    }
+
+    pub fn height(self) -> Pixels {
+        match self {
+            Self::Under(height) | Self::Over(height) => height,
+        }
+    }
+}
+
+/// Beside `word`, on the side `room` is on; kept inside the window either way.
 #[expect(
     clippy::disallowed_methods,
     reason = "a floating panel is built here, so it occludes like every other"
 )]
-pub fn popover_by(word: Bounds<Pixels>, panel: impl IntoElement) -> Deferred {
-    // The window's edge flips the panel around `position`, without the offset: from under the
-    // word's bottom to over its top.
+pub fn popover_by(word: Bounds<Pixels>, room: RoomByWord, panel: impl IntoElement) -> Deferred {
+    let (anchor, position) = match room {
+        RoomByWord::Under(_) => (Anchor::TopLeft, word.bottom_left()),
+        RoomByWord::Over(_) => (Anchor::BottomLeft, word.origin),
+    };
     deferred(
         anchored()
-            .position(word.origin)
-            .offset(point(px(0.), word.size.height))
-            .snap_to_window_with_margin(px(8.))
+            .anchor(anchor)
+            .position(position)
+            .snap_to_window_with_margin(WINDOW_MARGIN)
             .child(div().occlude().child(panel)),
     )
 }
@@ -213,7 +245,7 @@ pub fn overlay_panel(colors: &Colors) -> Div {
         .bg(colors.overlay)
         .border_1()
         .border_color(colors.border)
-        .rounded(px(CARD_RADIUS))
+        .rounded(px(colors.radii.card))
         .shadow(colors.overlay_shadow())
         .font_family(*TEXT_FONT)
         .text_sm()
@@ -268,7 +300,7 @@ pub fn picker_row_at(
         .flex()
         .items_center()
         .gap_3()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .border_1()
         .overflow_hidden()
         .cursor_pointer()
@@ -297,7 +329,7 @@ pub fn picker_row_at(
 /// The strip under a picker's rows that names its keys, at the foot of an `overlay_panel`.
 pub fn picker_footer(colors: &Colors) -> Div {
     div()
-        .rounded_b(px(inside_edge(CARD_RADIUS)))
+        .rounded_b(px(inside_edge(colors.radii.card)))
         .px_4()
         .py_2()
         .flex()
@@ -312,6 +344,8 @@ pub fn picker_footer(colors: &Colors) -> Div {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{point, size};
+
     use super::*;
 
     #[test]
@@ -348,5 +382,26 @@ mod tests {
             touching_places(2, None, None, 2, Some(3)),
             (RowPlace::Current, None)
         );
+    }
+
+    fn room(word_top: f32) -> RoomByWord {
+        let word = Bounds::new(point(px(40.), px(word_top)), size(px(60.), px(20.)));
+        RoomByWord::of(word, px(800.), px(500.))
+    }
+
+    #[test]
+    fn a_panel_lies_under_a_word_with_room_for_it_there() {
+        assert_eq!(room(100.), RoomByWord::Under(px(680.) - WINDOW_MARGIN));
+    }
+
+    #[test]
+    fn a_panel_lies_over_a_word_near_the_bottom() {
+        assert_eq!(room(700.), RoomByWord::Over(px(700.) - WINDOW_MARGIN));
+    }
+
+    #[test]
+    fn a_panel_that_fits_on_neither_side_lies_where_there_is_more_room() {
+        assert_eq!(room(350.), RoomByWord::Under(px(430.) - WINDOW_MARGIN));
+        assert_eq!(room(450.), RoomByWord::Over(px(450.) - WINDOW_MARGIN));
     }
 }

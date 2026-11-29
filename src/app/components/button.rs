@@ -6,7 +6,7 @@ use gpui::{
 
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{CapGround, chord_caps};
-use super::palette::{CONTROL_RADIUS, Colors};
+use super::palette::{Colors, inside_edge};
 use super::tooltip::tooltip;
 use crate::app::keymap::keymap;
 use crate::viewer::{Chord, Command};
@@ -128,7 +128,7 @@ pub fn button(
             ButtonSize::Small => button.text_xs(),
         })
         .when(!kind.is_joined(), |button| {
-            button.rounded(px(CONTROL_RADIUS)).border_1()
+            button.rounded(px(colors.radii.control)).border_1()
         });
     match kind {
         ButtonKind::Primary => base
@@ -257,12 +257,12 @@ pub fn icon_button(
 /// `JoinedOn` button.
 pub fn joined(colors: &Colors, parts: Vec<Stateful<Div>>) -> Div {
     let last = parts.len().saturating_sub(1);
-    let inner = px(CONTROL_RADIUS - 1.);
+    let inner = px(inside_edge(colors.radii.control));
     div()
         .flex()
         .flex_none()
         .items_center()
-        .rounded(px(CONTROL_RADIUS))
+        .rounded(px(colors.radii.control))
         .border_1()
         .border_color(colors.border)
         .bg(colors.raised_fill())

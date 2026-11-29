@@ -27,7 +27,7 @@ use super::chip::{build_chip, dropping_in, notice_band};
 use super::icon::{Icon, sized_icon};
 use super::motion::{BOX_RISE, Edge, OVERLAY, STATE, fade_in, slide_in};
 use super::overlay::{close_presence, picker_row_at, rise_for, scrim_fade, touching_places};
-use super::palette::{CARD_RADIUS, CODE_FONT, Colors, TEXT_FONT, Tone, inside_edge};
+use super::palette::{CODE_FONT, Colors, TEXT_FONT, Tone, inside_edge};
 use super::selectable_text::SelectableText;
 use super::text_box::{Field, TextBox};
 use super::text_input::Lines;
@@ -938,7 +938,7 @@ impl SettingsPanel {
             .bg(colors.overlay)
             .when(
                 matches!(self.placement, Placement::SheetOverReview),
-                |bar| bar.rounded_b(px(inside_edge(CARD_RADIUS))),
+                |bar| bar.rounded_b(px(inside_edge(colors.radii.card))),
             )
             .border_t_1()
             .border_color(colors.border)
@@ -1251,7 +1251,7 @@ impl Render for SettingsPanel {
                             .bg(colors.overlay)
                             .border_1()
                             .border_color(colors.border)
-                            .rounded(px(CARD_RADIUS))
+                            .rounded(px(colors.radii.card))
                             .shadow(colors.overlay_shadow())
                             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                                 cx.stop_propagation();

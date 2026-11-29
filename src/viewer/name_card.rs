@@ -276,14 +276,26 @@ impl FoundNames {
         self.definitions.iter().find_map(|row| row.code.as_deref())
     }
 
+    /// How many lines the longest of the card's panes shows, so the card is as tall whichever it follows.
+    pub fn most_code_lines(&self) -> usize {
+        self.codes().map(CodePane::shown_lines).max().unwrap_or(0)
+    }
+
     /// Whether the card has code to show beside its lists.
     pub fn shows_code(&self) -> bool {
-        self.first_definition_code().is_some()
-            || self
-                .usages
-                .iter()
-                .flat_map(|file| &file.lines)
-                .any(|line| line.code.is_some())
+        self.codes().next().is_some()
+    }
+
+    fn codes(&self) -> impl Iterator<Item = &CodePane> {
+        let of_definitions = self.definitions.iter().map(|row| &row.code);
+        let of_usages = self
+            .usages
+            .iter()
+            .flat_map(|file| &file.lines)
+            .map(|line| &line.code);
+        of_definitions
+            .chain(of_usages)
+            .filter_map(|code| code.as_deref())
     }
 }
 

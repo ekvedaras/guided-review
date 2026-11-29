@@ -4,11 +4,11 @@
 
 ## Tokens live in one place
 
-Components read colour roles from `Colors` and the three radii from `src/app/components/palette.rs`. They never read the colour ladders, and a hardcoded colour or radius in a component is a bug. To change a look everywhere, change the role or the shared component (`button`, `card`, `chip`, `callout`, `notice_band`, `key_cap`, `sidebar_row`, `note_label`), not a call site.
+Components read colour roles from `Colors` and corner radii (`colors.radii`) from `src/app/components/palette.rs`. On Omarchy the roles come from the desktop's theme ([Omarchy theme](omarchy-theme.md)). Components never read the colour ladders, and a hardcoded colour or radius in a component is a bug. To change a look everywhere, change the role or the shared component (`button`, `card`, `chip`, `callout`, `notice_band`, `key_cap`, `sidebar_row`, `note_label`), not a call site.
 
 ## Radii
 
-Three, so corners agree: `CARD_RADIUS` 12 for cards, file boxes, callouts and sheets; `CONTROL_RADIUS` 8 for buttons, fields, rows and segmented tracks; `INNER_RADIUS` 6 for what sits inside a control or is too small for 8 (a segment's thumb, a chip, a key cap). `rounded_full` is for dots, discs and meters only, not for labels: a pill around a label is the tell 1775047 removed.
+`Colors::radii` holds them, so corners agree; these are the app's own, and on Omarchy they follow the window rounding ([Omarchy theme](omarchy-theme.md)): `card` 12 for cards, file boxes, callouts and sheets; `control` 8 for buttons, fields, rows and segmented tracks; `inner` 6 for what sits inside a control or is too small for 8 (a segment's thumb, a chip, a key cap). `rounded_full` is for dots, discs and meters only, not for labels: a pill around a label is the tell 1775047 removed.
 
 gpui clips children to a rectangle, never to the parent's rounded corners, even with `overflow_hidden`. So a child that paints its own ground along the edge of a rounded surface (the Settings sheet's action bar, a picker's key footer, a suggested change's head, a diff box's rows) rounds the corners it touches itself, with `inside_edge(radius)` from `palette.rs`: the surface's radius less its 1 px border. Without it the child's ground shows as a square patch past the curve, as the Settings sheet's foot and the pickers' footers did in both appearances.
 
@@ -72,7 +72,7 @@ Every list of touching rows builds its rows from `touching_places` and `picker_r
 
 ## Scrollbars
 
-One look, `scrollbar` in `src/app/components/scrollbar.rs` (2026-11-18): a 12 px track on the right edge with a 6 px thumb in its middle, `muted_text` at 30 %, 60 % under the pointer or while dragged. The page, the PR switcher and the issue card draw it. One drag, `ScrollbarDrag` over a `ScrollSource` (gpui's `ListState` or a `ScrollHandle`), serves all three. It listens to the whole window (`drag_listener`), because an element's `on_mouse_move` fires only while the pointer is over it, and the issue card floats above the page, so the page heard no moves while the card's scrollbar was dragged. The issue card stays open while its scrollbar is dragged and closes when the drag ends off it. Scene `76-issue-card-dragged` drags it for real, with a frame between press and move.
+One look, `scrollbar` in `src/app/components/scrollbar.rs` (2026-11-18): a 12 px track on the right edge with a 6 px thumb in its middle, `muted_text` at 30 %, 60 % under the pointer or while dragged. The page, the PR switcher, the issue card and the Definition card's code pane draw it. What scrolls sideways (`Sideways`) has it on the bottom edge; where both lie, each stops short of the corner. One drag, `ScrollbarDrag` over a `ScrollSource` (gpui's `ListState` or a `ScrollHandle`), serves them all. It listens to the whole window (`drag_listener`), because an element's `on_mouse_move` fires only while the pointer is over it, and the issue card floats above the page, so the page heard no moves while the card's scrollbar was dragged. The issue card stays open while its scrollbar is dragged and closes when the drag ends off it. Scene `76-issue-card-dragged` drags it for real, with a frame between press and move.
 
 ## The PR switcher
 

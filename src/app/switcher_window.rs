@@ -3,7 +3,7 @@ use gpui::{
     Render, Styled, Subscription, Window, div,
 };
 
-use super::components::palette::{Appearance, Colors};
+use super::components::palette::{Colors, Theme};
 use super::components::pr_switcher::{
     PrSwitcherView, PrSwitching, SwitcherDismissed, SwitcherPlace,
 };
@@ -36,7 +36,7 @@ impl SwitcherWindow {
             window.remove_window();
         });
         let appearance = cx.observe_window_appearance(window, |_, window, cx| {
-            Appearance::follow(window, cx);
+            Theme::follow_window(window, cx);
             cx.notify();
         });
         Self {

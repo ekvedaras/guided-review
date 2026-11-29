@@ -10,7 +10,7 @@ use gpui::{
 
 use super::motion::{OVERLAY, fade_in, fade_out, move_between};
 use super::overlay::{close_presence, leaving_modal_layer, modal_layer};
-use super::palette::{CARD_RADIUS, Colors};
+use super::palette::Colors;
 use crate::viewer::{Presence, Shown};
 
 /// A picture of a markdown body drawn as large as the window allows, over everything else.
@@ -126,7 +126,7 @@ impl Render for PictureZoom {
             Some(drawn) => img(Arc::clone(drawn)),
             None => img(Arc::clone(&zoom.picture.path)),
         }
-        .rounded(px(CARD_RADIUS))
+        .rounded(px(colors.radii.card))
         .shadow(colors.overlay_shadow());
         let shown = match (zoom.page_place, is_leaving) {
             (Some(page), false) => {

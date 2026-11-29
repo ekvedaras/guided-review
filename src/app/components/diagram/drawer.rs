@@ -1,4 +1,4 @@
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use gpui::Rgba;
 use merman::svg::export::NativeFontOptions;
@@ -10,10 +10,10 @@ use merman::{
     Engine, OperationControl, RenderOutput, RenderRequest, Renderer, SvgEnvironment, SvgRequest,
 };
 
-use crate::app::components::palette::{Appearance, Colors, TEXT_FONT, font_files};
+use crate::app::components::palette::{Appearance, Colors, TEXT_FONT, Theme, font_files};
 use crate::app::components::svg_picture;
 
-/// A diagram drawn as SVG for one appearance. Only this text is kept between steps;
+/// A diagram drawn as SVG for one theme. Only this text is kept between steps;
 /// bitmaps are made from it again when the diagram is on screen.
 #[derive(Debug, Clone)]
 pub struct Svg {
@@ -42,7 +42,7 @@ impl Svg {
 }
 
 /// Turns Mermaid text into SVG in our colours. Loading the font is the slow part,
-/// so there is one drawer per appearance for the life of the process.
+/// so the drawers of the app's own looks live as long as the process, and the last Omarchy theme's until the next.
 pub struct DiagramDrawer {
     setup: Result<Setup, String>,
 }
@@ -52,20 +52,36 @@ struct Setup {
     request: SvgRequest,
 }
 
-static LIGHT: LazyLock<DiagramDrawer> = LazyLock::new(|| DiagramDrawer::new(Appearance::Light));
-static DARK: LazyLock<DiagramDrawer> = LazyLock::new(|| DiagramDrawer::new(Appearance::Dark));
+static LIGHT: LazyLock<Arc<DiagramDrawer>> =
+    LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Own(Appearance::Light))));
+static DARK: LazyLock<Arc<DiagramDrawer>> =
+    LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Own(Appearance::Dark))));
+static OMARCHY: Mutex<Option<(Theme, Arc<DiagramDrawer>)>> = Mutex::new(None);
 
 impl DiagramDrawer {
-    pub fn for_appearance(appearance: Appearance) -> &'static Self {
-        match appearance {
-            Appearance::Light => &LIGHT,
-            Appearance::Dark => &DARK,
+    pub fn for_theme(theme: Theme) -> Arc<Self> {
+        match theme {
+            Theme::Own(Appearance::Light) => Arc::clone(&LIGHT),
+            Theme::Own(Appearance::Dark) => Arc::clone(&DARK),
+            Theme::Omarchy(_) => Self::for_omarchy(theme),
         }
     }
 
-    fn new(appearance: Appearance) -> Self {
+    fn for_omarchy(theme: Theme) -> Arc<Self> {
+        let mut last = OMARCHY.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((drawn_for, drawer)) = last.as_ref()
+            && *drawn_for == theme
+        {
+            return Arc::clone(drawer);
+        }
+        let drawer = Arc::new(Self::new(theme));
+        *last = Some((theme, Arc::clone(&drawer)));
+        drawer
+    }
+
+    fn new(theme: Theme) -> Self {
         Self {
-            setup: Setup::new(appearance),
+            setup: Setup::new(theme),
         }
     }
 
@@ -79,8 +95,8 @@ impl DiagramDrawer {
 }
 
 impl Setup {
-    fn new(appearance: Appearance) -> Result<Self, String> {
-        let colors = Colors::of(appearance);
+    fn new(theme: Theme) -> Result<Self, String> {
+        let colors = theme.colors();
         let output = SvgOutputPolicy {
             preset: SvgPipelinePreset::ResvgSafe,
             css_override_policy: CssOverridePolicy::StripExistingImportant,
@@ -88,7 +104,7 @@ impl Setup {
             ..SvgOutputPolicy::default()
         };
         let presentation = Presentation::new()
-            .with_theme(host_theme(appearance, &colors)?)
+            .with_theme(host_theme(theme.appearance(), &colors)?)
             .resolve();
         Ok(Self {
             renderer: Renderer::new().with_engine(presentation.materialize_engine(Engine::new())),

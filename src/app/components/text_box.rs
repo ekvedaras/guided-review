@@ -12,7 +12,7 @@ use gpui::{
 
 use crate::platform::{Os, TextEdit};
 
-use super::palette::{CONTROL_RADIUS, Colors};
+use super::palette::Colors;
 use super::text_input::{Caret, Direction, Lines, Step, TextDraft};
 
 actions!(
@@ -99,7 +99,7 @@ impl RenderOnce for Field {
         let colors = Colors::active(cx);
         let frame = self
             .frame
-            .rounded(px(CONTROL_RADIUS))
+            .rounded(px(colors.radii.control))
             .border_1()
             .bg(colors.background)
             .cursor(CursorStyle::IBeam);

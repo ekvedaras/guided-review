@@ -1,6 +1,6 @@
 use gpui::{Div, ParentElement, SharedString, Styled, div, px};
 
-use super::palette::{CODE_FONT, CONTROL_RADIUS, Colors};
+use super::palette::{CODE_FONT, Colors};
 
 /// What outdated lines were when they were written about, since the code under them shows what they are now.
 pub fn before_block(colors: &Colors, label: &'static str, before: &[String]) -> Div {
@@ -13,7 +13,7 @@ pub fn before_block(colors: &Colors, label: &'static str, before: &[String]) -> 
             div()
                 .py_1()
                 .px_2()
-                .rounded(px(CONTROL_RADIUS))
+                .rounded(px(colors.radii.control))
                 .bg(colors.removed_line)
                 .font_family(*CODE_FONT)
                 .text_sm()

@@ -10,7 +10,7 @@ use crate::viewer::{Toast, ToastTone, Toasts};
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::icon::{Icon, sized_icon};
 use super::motion::rise_in;
-use super::palette::{CARD_RADIUS, Colors, TEXT_FONT};
+use super::palette::{Colors, TEXT_FONT};
 use super::selectable_text::SelectableText;
 
 /// The window's toasts. It lives in a global, so a toast posted just before the PR reopens (after
@@ -158,7 +158,7 @@ impl Render for ToastShelf {
                         } else {
                             colors.border
                         })
-                        .rounded(px(CARD_RADIUS))
+                        .rounded(px(colors.radii.card))
                         .shadow(colors.overlay_shadow())
                         .child(tone_icon(&colors, toast.tone))
                         .child(

@@ -25,7 +25,7 @@ use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
-use super::palette::{CODE_FONT, CONTROL_RADIUS, Colors, Tone};
+use super::palette::{CODE_FONT, Colors, Tone};
 use super::sidebar_row::RowPlace;
 
 /// What the reviewer asked of the selected findings, or of one of them.
@@ -194,7 +194,7 @@ impl FindingsSheet {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(4.))
+            .rounded(px(colors.radii.mark))
             .border_1()
             .border_color(if is_selected {
                 colors.accent
@@ -589,7 +589,7 @@ fn code_block(colors: &Colors, lines: &[FindingLine]) -> Option<gpui::Div> {
         div()
             .py_1()
             .px_2()
-            .rounded(px(CONTROL_RADIUS))
+            .rounded(px(colors.radii.control))
             .bg(colors.subtle_border)
             .font_family(*CODE_FONT)
             .text_sm()

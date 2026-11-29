@@ -82,6 +82,13 @@ pub struct CodePane {
     pub marked: Option<usize>,
 }
 
+impl CodePane {
+    /// Its lines and, when it is cut, the one that says so.
+    pub fn shown_lines(&self) -> usize {
+        self.lines.len() + usize::from(self.cut)
+    }
+}
+
 impl PaneLine {
     /// `raw` is the line without its newline; `captures` are byte ranges into it.
     pub(super) fn of(number: usize, raw: &str, captures: &[(Range<usize>, Capture)]) -> Self {

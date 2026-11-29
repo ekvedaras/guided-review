@@ -20,7 +20,7 @@ use crate::viewer::{
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
-use super::palette::{CARD_RADIUS, CODE_FONT, Colors, Tone, inside_edge};
+use super::palette::{CODE_FONT, Colors, Tone, inside_edge};
 
 /// What a gap row asks for: a few more lines from one side, or every hidden line.
 pub enum GapAsk<'a> {
@@ -261,10 +261,10 @@ impl RenderOnce for DiffRow {
             .on_click(move |_, _, cx| open_code(&link, cx))
             .whitespace_nowrap()
             .when(edges.opens, |gutter| {
-                gutter.rounded_tl(px(INSIDE_EDGE_RADIUS))
+                gutter.rounded_tl(px(inside_edge(colors.radii.card)))
             })
             .when(edges.closes, |gutter| {
-                gutter.rounded_bl(px(INSIDE_EDGE_RADIUS))
+                gutter.rounded_bl(px(inside_edge(colors.radii.card)))
             })
             .child(SharedString::from(&line.gutter));
         let comment_button = div().w(px(16.)).flex_none();
@@ -324,7 +324,7 @@ impl RenderOnce for DiffRow {
                     on_gesture(RowGesture::Over, &location, window, cx);
                 })
             });
-        let fill = round_inside(edges, div().flex_1().min_w_0().flex());
+        let fill = round_inside(&colors, edges, div().flex_1().min_w_0().flex());
         let fill = match line.kind {
             _ if self.is_selected => fill.bg(colors.current),
             LineKind::Removed => fill.bg(colors.removed_line),
@@ -435,13 +435,13 @@ fn laid_over(
         .collect()
 }
 
-const INSIDE_EDGE_RADIUS: f32 = inside_edge(CARD_RADIUS);
-
-pub fn round_inside(edges: BoxEdges, layer: Div) -> Div {
+pub fn round_inside(colors: &Colors, edges: BoxEdges, layer: Div) -> Div {
     layer
-        .when(edges.opens, |layer| layer.rounded_t(px(INSIDE_EDGE_RADIUS)))
+        .when(edges.opens, |layer| {
+            layer.rounded_t(px(inside_edge(colors.radii.card)))
+        })
         .when(edges.closes, |layer| {
-            layer.rounded_b(px(INSIDE_EDGE_RADIUS))
+            layer.rounded_b(px(inside_edge(colors.radii.card)))
         })
 }
 
@@ -449,11 +449,11 @@ pub fn round_inside(edges: BoxEdges, layer: Div) -> Div {
 pub fn box_row(colors: &Colors, edges: BoxEdges) -> Div {
     piece_row(colors)
         .when(edges.opens, |row| {
-            row.border_t_1().rounded_t(px(CARD_RADIUS))
+            row.border_t_1().rounded_t(px(colors.radii.card))
         })
         .when(edges.closes, |row| {
             row.border_b_1()
-                .rounded_b(px(CARD_RADIUS))
+                .rounded_b(px(colors.radii.card))
                 .shadow(colors.card_shadow())
         })
 }
@@ -538,10 +538,12 @@ impl RenderOnce for PieceHeader {
             .gap_2()
             .bg(colors.header_band())
             .border_1()
-            .when(!self.is_pinned, |header| header.rounded_t(px(CARD_RADIUS)))
+            .when(!self.is_pinned, |header| {
+                header.rounded_t(px(colors.radii.card))
+            })
             .when(self.closes_box, |header| {
                 header
-                    .rounded_b(px(CARD_RADIUS))
+                    .rounded_b(px(colors.radii.card))
                     .shadow(colors.card_shadow())
             })
             .border_color(colors.subtle_border)
@@ -816,7 +818,7 @@ pub fn hunk_gap(
         })
     });
     let has_asks = down.is_some() || up.is_some();
-    let band = round_inside(edges, div())
+    let band = round_inside(colors, edges, div())
         .id(id)
         .h(px(28.))
         .px_2()

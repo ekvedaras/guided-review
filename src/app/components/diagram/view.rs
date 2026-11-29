@@ -7,7 +7,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 
-use crate::app::components::palette::{Appearance, CARD_RADIUS, Colors};
+use crate::app::components::palette::{Colors, Theme};
 
 use super::drawer::DiagramDrawer;
 use super::drawer::Svg;
@@ -29,7 +29,7 @@ impl Diagrams {
     pub fn show(&mut self, source: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         let showing = source.map(|source| Showing {
             source,
-            appearance: Appearance::of(window),
+            theme: Theme::active(cx),
             scale: window.scale_factor(),
         });
         for bitmap in self.memory.show(showing) {
@@ -54,7 +54,7 @@ impl Diagrams {
                 let (job, svg) = cx
                     .background_executor()
                     .spawn(async move {
-                        let svg = DiagramDrawer::for_appearance(job.appearance).svg(&job.source);
+                        let svg = DiagramDrawer::for_theme(job.theme).svg(&job.source);
                         (job, svg)
                     })
                     .await;
@@ -180,7 +180,7 @@ impl RenderOnce for DiagramView {
         let frame = div()
             .id(("diagram", self.diagrams.entity_id()))
             .w_full()
-            .rounded(px(CARD_RADIUS));
+            .rounded(px(colors.radii.card));
         if let Some(svg) = memory.svg() {
             let width = svg.width();
             let zoomed = svg.clone();

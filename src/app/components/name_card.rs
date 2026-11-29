@@ -1,13 +1,15 @@
 //! The Definition card: what a name hovered in a diff line means at its commit. The model is the
 //! viewer's `DefinitionCard`, built once; this only draws it.
 
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Pixels,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, StyledText, Window, div, px,
+    AnyElement, App, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, ScrollHandle, SharedString, Size, StatefulInteractiveElement, Styled,
+    StyledText, Window, div, px,
 };
 
 use crate::navigation::ServerAnswer;
@@ -16,17 +18,29 @@ use crate::viewer::{
     ServerQuestion, UsageFile, UsageLine,
 };
 
+use crate::app::prose_selection::ProseSelections;
+
 use super::button::{ButtonKind, ButtonSize, button};
 use super::chip::chip;
+use super::diff_view::with_selection;
 use super::overlay::{overlay_panel, picker_row_at};
 use super::palette::{CODE_FONT, Colors, Tone};
+use super::scrollbar::TRACK_WIDTH;
+use super::selectable_text::selectable_text;
 use super::sidebar_row::RowPlace;
 
 const NAME_CARD_WIDTH: f32 = 640.;
 /// The code pane's width, added to the card's when it has code to show.
 const CODE_PANE_WIDTH: f32 = 520.;
-/// How tall the lists are before they scroll.
-const NAME_CARD_LISTS_HEIGHT: f32 = 400.;
+/// How tall the lists are before they scroll, where the window has the room.
+const NAME_CARD_LISTS_HEIGHT: Pixels = px(400.);
+/// What the card holds besides the lists: its header, a question, a few notes and the gap to the name.
+const ROUND_THE_LISTS: Pixels = px(110.);
+const LEAST_LISTS_HEIGHT: Pixels = px(120.);
+/// The room in which the card has its lists at their tallest.
+pub const NAME_CARD_TALLEST: Pixels = px(510.);
+const CODE_LINE_HEIGHT: f32 = 19.;
+const CODE_TOP: f32 = 8.;
 const DOC_LINES: usize = 2;
 /// Wide enough for five digits of a line number in the code font at `text_xs`.
 const LINE_GUTTER: f32 = 40.;
@@ -40,6 +54,9 @@ pub type OnCardRow = Rc<dyn Fn(CardRow, &mut Window, &mut App)>;
 /// What a click on Yes or No under the card's question does.
 pub type OnServerAnswer = Rc<dyn Fn(ServerAnswer, &mut Window, &mut App)>;
 
+/// What a press on the code does: the card stays while the press drags a selection over it.
+pub type OnCodePress = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// What a click and the pointer on its rows do, the row the code pane follows, and how far the
 /// pane is scrolled.
 pub struct CardActions<'a> {
@@ -48,14 +65,18 @@ pub struct CardActions<'a> {
     pub on_row: &'a OnCardRow,
     pub followed: Option<CardRow>,
     pub code_scroll: &'a ScrollHandle,
+    /// Drawn over the pane's edges.
+    pub code_scrollbars: Vec<AnyElement>,
+    pub on_code_press: &'a OnCodePress,
 }
 
-/// `room` is the width the window leaves for the card, so a narrow window shrinks it.
+/// `room` is what the window leaves for the card beside the name, so a small window shrinks it.
 pub fn name_card(
     colors: &Colors,
     card: &DefinitionCard,
-    actions: &CardActions,
-    room: Pixels,
+    actions: CardActions,
+    room: Size<Pixels>,
+    cx: &mut App,
 ) -> Div {
     let CardActions {
         on_open,
@@ -63,8 +84,12 @@ pub fn name_card(
         on_row,
         followed,
         code_scroll,
+        code_scrollbars,
+        on_code_press,
     } = actions;
-    let panel = overlay_panel(colors).w(px(NAME_CARD_WIDTH)).max_w(room);
+    let panel = overlay_panel(colors)
+        .w(px(NAME_CARD_WIDTH))
+        .max_w(room.width);
     match card {
         DefinitionCard::Loading { says, .. } | DefinitionCard::Waiting { says, .. } => panel.child(
             line(colors.muted_text, SharedString::from(Arc::clone(says))),
@@ -73,6 +98,8 @@ pub fn name_card(
             panel.child(line(colors.danger, SharedString::from(Arc::clone(says))))
         }
         DefinitionCard::Found(found) => {
+            let lists_height =
+                (room.height - ROUND_THE_LISTS).clamp(LEAST_LISTS_HEIGHT, NAME_CARD_LISTS_HEIGHT);
             let lists = div()
                 .flex_1()
                 .min_w_0()
@@ -85,13 +112,20 @@ pub fn name_card(
                         .as_ref()
                         .map(|question| question_band(colors, question, on_answer)),
                 )
-                .child(found_lists(colors, found, on_open, on_row));
-            match found.code_pane(*followed).filter(|_| found.shows_code()) {
+                .child(found_lists(colors, found, lists_height, (on_open, on_row)));
+            match found.code_pane(followed).filter(|_| found.shows_code()) {
                 Some(pane) => panel
                     .w(px(NAME_CARD_WIDTH + CODE_PANE_WIDTH))
                     .flex_row()
                     .child(lists)
-                    .child(code_pane(colors, pane, code_scroll)),
+                    .child(code_pane(
+                        colors,
+                        pane,
+                        code_height(found).min(lists_height),
+                        (code_scroll, code_scrollbars),
+                        on_code_press,
+                        cx,
+                    )),
                 None => panel.child(lists),
             }
         }
@@ -178,8 +212,8 @@ fn question_band(colors: &Colors, question: &ServerQuestion, on_answer: &OnServe
 fn found_lists(
     colors: &Colors,
     found: &FoundNames,
-    on_open: &OnNameTarget,
-    on_row: &OnCardRow,
+    height: Pixels,
+    (on_open, on_row): (&OnNameTarget, &OnCardRow),
 ) -> Div {
     let nothing_found = found.definitions.is_empty() && found.usages.is_empty();
     let both = !found.definitions.is_empty() && !found.usages.is_empty();
@@ -209,7 +243,7 @@ fn found_lists(
         .child(
             div()
                 .id("name-card-lists")
-                .max_h(px(NAME_CARD_LISTS_HEIGHT))
+                .max_h(height)
                 .overflow_y_scroll()
                 .py_2()
                 .flex()
@@ -425,7 +459,19 @@ fn usage_line(
 /// The scroll area is a flex row that does not stretch its child, so the lines' block is as wide
 /// as its longest line: gpui scrolls only as far as its children's bounds reach past its own
 /// (`content_size` in gpui's `div.rs`), and a block child is only as wide as the pane.
-fn code_pane(colors: &Colors, pane: &CodePane, scroll: &ScrollHandle) -> Div {
+///
+/// It lies absolute in a box that is at least `least_height` and grows with the card: code shorter than the lists scrolls under the pointer anywhere in the pane.
+fn code_pane(
+    colors: &Colors,
+    pane: &CodePane,
+    least_height: Pixels,
+    (scroll, scrollbars): (&ScrollHandle, Vec<AnyElement>),
+    on_press: &OnCodePress,
+    cx: &mut App,
+) -> Div {
+    let body = SharedString::from(Arc::clone(&pane.place));
+    ProseSelections::body_drawn(&body, cx);
+    let on_press = Rc::clone(on_press);
     div()
         .w(px(CODE_PANE_WIDTH))
         .flex_none()
@@ -450,39 +496,73 @@ fn code_pane(colors: &Colors, pane: &CodePane, scroll: &ScrollHandle) -> Div {
         )
         .child(
             div()
-                .id(SharedString::from(Arc::clone(&pane.place)))
-                .track_scroll(scroll)
-                .min_w_0()
-                .max_h(px(NAME_CARD_LISTS_HEIGHT))
-                .flex()
-                .items_start()
-                .overflow_scroll()
-                .py_2()
-                .font_family(*CODE_FONT)
-                .text_xs()
+                .relative()
+                .flex_1()
+                .min_h(least_height)
                 .child(
                     div()
+                        .id(body.clone())
+                        .on_mouse_down(MouseButton::Left, move |_, window, cx| on_press(window, cx))
+                        .track_scroll(scroll)
+                        .absolute()
+                        .size_full()
                         .flex()
-                        .flex_col()
-                        .flex_none()
-                        .min_w_full()
-                        .children(pane.lines.iter().enumerate().map(|(index, line)| {
-                            pane_line(colors, line, pane.marked == Some(index))
-                        }))
-                        .when(pane.cut, |lines| {
-                            lines.child(
-                                div()
-                                    .flex_none()
-                                    .pl(px(LINE_GUTTER + 24.))
-                                    .text_color(colors.muted_text)
-                                    .child("…"),
-                            )
-                        }),
-                ),
+                        .items_start()
+                        .overflow_scroll()
+                        .pt(px(CODE_TOP))
+                        .pb(TRACK_WIDTH)
+                        .font_family(*CODE_FONT)
+                        .text_xs()
+                        .line_height(px(CODE_LINE_HEIGHT))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_none()
+                                .min_w_full()
+                                .children(pane.lines.iter().enumerate().map(|(index, line)| {
+                                    let marked = pane.marked == Some(index);
+                                    pane_line(colors, &body, line, marked, cx)
+                                }))
+                                .when(pane.cut, |lines| {
+                                    lines.child(
+                                        div()
+                                            .flex_none()
+                                            .pl(px(LINE_GUTTER + 24.))
+                                            .text_color(colors.muted_text)
+                                            .child("…"),
+                                    )
+                                }),
+                        ),
+                )
+                .children(scrollbars),
         )
 }
 
-fn pane_line(colors: &Colors, line: &PaneLine, marked: bool) -> Div {
+/// The longest code any row shows, with the space above and below it, where the sideways scrollbar lies:
+/// the card is as tall whichever row the pane follows, so no row moves from under the pointer.
+fn code_height(found: &FoundNames) -> Pixels {
+    let lines = found.most_code_lines() as f32;
+    px(CODE_TOP + lines * CODE_LINE_HEIGHT) + TRACK_WIDTH
+}
+
+/// The code takes all the width right of its number, so a drag past a line's end still selects on it.
+fn pane_line(
+    colors: &Colors,
+    body: &SharedString,
+    line: &PaneLine,
+    marked: bool,
+    cx: &mut App,
+) -> Div {
+    let text = SharedString::from(Arc::clone(&line.text));
+    let row = ProseSelections::text_drawn(body, text.clone(), cx);
+    let runs = code_highlights(colors, &line.runs);
+    let highlights = match ProseSelections::range_on(body, row, text.len(), cx) {
+        Some(selected) => with_selection(&runs, selected, colors.text_selection),
+        None => runs,
+    };
+    let code = StyledText::new(text).with_highlights(highlights);
+    let layout = code.layout().clone();
     div()
         .flex_none()
         .flex()
@@ -499,25 +579,35 @@ fn pane_line(colors: &Colors, line: &PaneLine, marked: bool) -> Div {
         )
         .child(
             div()
-                .flex_none()
+                .flex_grow(1.)
+                .flex_shrink_0()
                 .whitespace_nowrap()
-                .child(code_text(colors, &line.text, &line.runs)),
+                .child(selectable_text(
+                    code.into_any_element(),
+                    Some((body.clone(), row)),
+                    layout,
+                )),
         )
 }
 
 /// The text coloured like the diff's code; the hovered name is semibold in its own colour.
 fn code_text(colors: &Colors, text: &Arc<str>, runs: &[CodeRun]) -> StyledText {
-    StyledText::new(SharedString::from(Arc::clone(text))).with_highlights(runs.iter().map(|run| {
-        let color = run
-            .capture
-            .map_or(colors.text, |capture| colors.code(capture));
-        (
-            run.range.clone(),
-            HighlightStyle {
+    StyledText::new(SharedString::from(Arc::clone(text)))
+        .with_highlights(code_highlights(colors, runs))
+}
+
+fn code_highlights(colors: &Colors, runs: &[CodeRun]) -> Vec<(Range<usize>, HighlightStyle)> {
+    runs.iter()
+        .map(|run| {
+            let color = run
+                .capture
+                .map_or(colors.text, |capture| colors.code(capture));
+            let style = HighlightStyle {
                 color: Some(color.into()),
                 font_weight: run.is_name.then_some(FontWeight::SEMIBOLD),
                 ..HighlightStyle::default()
-            },
-        )
-    }))
+            };
+            (run.range.clone(), style)
+        })
+        .collect()
 }
