@@ -7,7 +7,7 @@ use std::sync::Arc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    ParentElement, Pixels, ScrollHandle, SharedString, Size, StatefulInteractiveElement, Styled,
     StyledText, Window, div, px,
 };
 
@@ -27,8 +27,13 @@ use super::sidebar_row::RowPlace;
 const NAME_CARD_WIDTH: f32 = 640.;
 /// The code pane's width, added to the card's when it has code to show.
 const CODE_PANE_WIDTH: f32 = 520.;
-/// How tall the lists are before they scroll.
-const NAME_CARD_LISTS_HEIGHT: f32 = 400.;
+/// How tall the lists are before they scroll, where the window has the room.
+const NAME_CARD_LISTS_HEIGHT: Pixels = px(400.);
+/// What the card holds besides the lists: its header, a question, a few notes and the gap to the name.
+const ROUND_THE_LISTS: Pixels = px(110.);
+const LEAST_LISTS_HEIGHT: Pixels = px(120.);
+/// The room in which the card has its lists at their tallest.
+pub const NAME_CARD_TALLEST: Pixels = px(510.);
 const CODE_LINE_HEIGHT: f32 = 19.;
 const CODE_TOP: f32 = 8.;
 const DOC_LINES: usize = 2;
@@ -56,12 +61,12 @@ pub struct CardActions<'a> {
     pub code_scrollbars: Vec<AnyElement>,
 }
 
-/// `room` is the width the window leaves for the card, so a narrow window shrinks it.
+/// `room` is what the window leaves for the card beside the name, so a small window shrinks it.
 pub fn name_card(
     colors: &Colors,
     card: &DefinitionCard,
     actions: CardActions,
-    room: Pixels,
+    room: Size<Pixels>,
 ) -> Div {
     let CardActions {
         on_open,
@@ -71,7 +76,9 @@ pub fn name_card(
         code_scroll,
         code_scrollbars,
     } = actions;
-    let panel = overlay_panel(colors).w(px(NAME_CARD_WIDTH)).max_w(room);
+    let panel = overlay_panel(colors)
+        .w(px(NAME_CARD_WIDTH))
+        .max_w(room.width);
     match card {
         DefinitionCard::Loading { says, .. } | DefinitionCard::Waiting { says, .. } => panel.child(
             line(colors.muted_text, SharedString::from(Arc::clone(says))),
@@ -80,6 +87,8 @@ pub fn name_card(
             panel.child(line(colors.danger, SharedString::from(Arc::clone(says))))
         }
         DefinitionCard::Found(found) => {
+            let lists_height =
+                (room.height - ROUND_THE_LISTS).clamp(LEAST_LISTS_HEIGHT, NAME_CARD_LISTS_HEIGHT);
             let lists = div()
                 .flex_1()
                 .min_w_0()
@@ -92,13 +101,18 @@ pub fn name_card(
                         .as_ref()
                         .map(|question| question_band(colors, question, on_answer)),
                 )
-                .child(found_lists(colors, found, on_open, on_row));
+                .child(found_lists(colors, found, lists_height, (on_open, on_row)));
             match found.code_pane(followed).filter(|_| found.shows_code()) {
                 Some(pane) => panel
                     .w(px(NAME_CARD_WIDTH + CODE_PANE_WIDTH))
                     .flex_row()
                     .child(lists)
-                    .child(code_pane(colors, pane, code_scroll, code_scrollbars)),
+                    .child(code_pane(
+                        colors,
+                        pane,
+                        code_height(found).min(lists_height),
+                        (code_scroll, code_scrollbars),
+                    )),
                 None => panel.child(lists),
             }
         }
@@ -185,8 +199,8 @@ fn question_band(colors: &Colors, question: &ServerQuestion, on_answer: &OnServe
 fn found_lists(
     colors: &Colors,
     found: &FoundNames,
-    on_open: &OnNameTarget,
-    on_row: &OnCardRow,
+    height: Pixels,
+    (on_open, on_row): (&OnNameTarget, &OnCardRow),
 ) -> Div {
     let nothing_found = found.definitions.is_empty() && found.usages.is_empty();
     let both = !found.definitions.is_empty() && !found.usages.is_empty();
@@ -216,7 +230,7 @@ fn found_lists(
         .child(
             div()
                 .id("name-card-lists")
-                .max_h(px(NAME_CARD_LISTS_HEIGHT))
+                .max_h(height)
                 .overflow_y_scroll()
                 .py_2()
                 .flex()
@@ -433,13 +447,12 @@ fn usage_line(
 /// as its longest line: gpui scrolls only as far as its children's bounds reach past its own
 /// (`content_size` in gpui's `div.rs`), and a block child is only as wide as the pane.
 ///
-/// It lies absolute in a box that is at least as tall as the code, up to the lists' height, and grows
-/// with the card: code shorter than the lists scrolls under the pointer anywhere in the pane.
+/// It lies absolute in a box that is at least `least_height` and grows with the card: code shorter than the lists scrolls under the pointer anywhere in the pane.
 fn code_pane(
     colors: &Colors,
     pane: &CodePane,
-    scroll: &ScrollHandle,
-    scrollbars: Vec<AnyElement>,
+    least_height: Pixels,
+    (scroll, scrollbars): (&ScrollHandle, Vec<AnyElement>),
 ) -> Div {
     div()
         .w(px(CODE_PANE_WIDTH))
@@ -467,7 +480,7 @@ fn code_pane(
             div()
                 .relative()
                 .flex_1()
-                .min_h(px(code_height(pane).min(NAME_CARD_LISTS_HEIGHT)))
+                .min_h(least_height)
                 .child(
                     div()
                         .id(SharedString::from(Arc::clone(&pane.place)))
@@ -506,10 +519,11 @@ fn code_pane(
         )
 }
 
-/// The pane's code with the space above and below it, where the sideways scrollbar lies.
-fn code_height(pane: &CodePane) -> f32 {
-    let lines = pane.lines.len() + usize::from(pane.cut);
-    CODE_TOP + lines as f32 * CODE_LINE_HEIGHT + f32::from(TRACK_WIDTH)
+/// The longest code any row shows, with the space above and below it, where the sideways scrollbar lies:
+/// the card is as tall whichever row the pane follows, so no row moves from under the pointer.
+fn code_height(found: &FoundNames) -> Pixels {
+    let lines = found.most_code_lines() as f32;
+    px(CODE_TOP + lines * CODE_LINE_HEIGHT) + TRACK_WIDTH
 }
 
 fn pane_line(colors: &Colors, line: &PaneLine, marked: bool) -> Div {

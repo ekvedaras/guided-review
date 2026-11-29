@@ -8,15 +8,15 @@ use std::time::Duration;
 use gpui::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, ScrollHandle, StatefulInteractiveElement, Styled, Window, canvas,
-    div, px,
+    div, size,
 };
 
 use crate::app::code_links::{open_code, open_disk_file};
 use crate::app::components::diff_view::NamePointer;
 use crate::app::components::name_card::{
-    CardActions, OnCardRow, OnNameTarget, OnServerAnswer, name_card,
+    CardActions, NAME_CARD_TALLEST, OnCardRow, OnNameTarget, OnServerAnswer, name_card,
 };
-use crate::app::components::overlay::popover_by;
+use crate::app::components::overlay::{RoomByWord, WINDOW_MARGIN, popover_by};
 use crate::app::components::palette::Colors;
 use crate::app::components::scrollbar::{ScrollbarDrag, Sideways, scrollbar};
 use crate::viewer::{HoverTicket, NameTarget, Screen};
@@ -25,8 +25,6 @@ use super::OneStepLayout;
 
 /// How long the pointer rests on a name before its card opens, as a tooltip waits.
 const REST: Duration = Duration::from_millis(500);
-/// The space the window keeps clear of the card on each side (`popover_by` places it by the name).
-const WINDOW_MARGIN: f32 = 8.;
 /// Between the pointer leaving the name and the card closing, long enough to cross to the card.
 const GRACE: Duration = Duration::from_millis(150);
 
@@ -320,10 +318,13 @@ impl OneStepLayout {
             code_scroll: &self.name_card_code_scroll,
             code_scrollbars,
         };
-        let room = window.viewport_size().width - px(2. * WINDOW_MARGIN);
+        let viewport = window.viewport_size();
+        let beside = RoomByWord::of(word, viewport.height, NAME_CARD_TALLEST);
+        let room = size(viewport.width - 2. * WINDOW_MARGIN, beside.height());
         Some(
             popover_by(
                 word,
+                beside,
                 div()
                     .id("name-card")
                     .py_1()

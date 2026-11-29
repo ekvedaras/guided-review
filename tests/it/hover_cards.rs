@@ -1495,3 +1495,37 @@ fn the_pane_follows_the_row_under_the_pointer_and_falls_back_to_the_first_defini
     assert!(card.shows_code());
     assert_eq!(card.code_pane(None), Some(first));
 }
+
+#[test]
+fn the_card_knows_its_longest_code_wherever_it_is() {
+    let shop = Shop::with_files(&[
+        ("src/cart.rs".to_owned(), "fn total() {}\n".to_owned()),
+        (
+            "app/orders.ts".to_owned(),
+            "// one\n// two\n// three\ntotal();\n// five\n// six\n// seven\n".to_owned(),
+        ),
+    ]);
+    let source = shop.source();
+    let mut review = shop.open(&source);
+
+    let card = found(card_of(
+        &mut review,
+        &source,
+        &hover("src/checkout.ts", Side::Head, 5, "total"),
+    ));
+
+    let longest = card
+        .usages
+        .iter()
+        .flat_map(|file| &file.lines)
+        .filter_map(|line| line.code.as_deref())
+        .chain(
+            card.definitions
+                .iter()
+                .filter_map(|row| row.code.as_deref()),
+        )
+        .map(guided_review::viewer::CodePane::shown_lines)
+        .max();
+    assert_eq!(Some(card.most_code_lines()), longest);
+    assert!(longest >= Some(7), "{longest:?}");
+}
