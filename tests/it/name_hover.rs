@@ -181,3 +181,23 @@ fn a_card_dismissed_while_held_lets_the_next_one_close() {
 
     assert_eq!(shown_word(&hover), None);
 }
+
+#[test]
+fn letting_go_of_a_card_that_was_not_held_starts_no_grace() {
+    let mut hover = open_and_entered();
+    hover.card_left();
+
+    assert!(hover.card_let_go().is_none());
+}
+
+#[test]
+fn a_card_is_held_from_the_grab_until_it_is_let_go() {
+    let mut hover = open_and_entered();
+    assert!(!hover.card_is_held());
+
+    hover.card_grabbed();
+    assert!(hover.card_is_held());
+
+    hover.card_let_go();
+    assert!(!hover.card_is_held());
+}

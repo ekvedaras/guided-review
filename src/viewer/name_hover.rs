@@ -56,15 +56,19 @@ impl NameHover {
         self.close_later()
     }
 
-    /// A scrollbar of the card is dragged: the card stays wherever the pointer goes.
+    pub fn card_is_held(&self) -> bool {
+        self.card_held
+    }
+
+    /// A scrollbar or the code of the card is dragged: the card stays wherever the pointer goes.
     pub fn card_grabbed(&mut self) {
         self.card_held = true;
     }
 
     /// A ticket for the grace before the card closes, when the pointer let go of it off the card.
     pub fn card_let_go(&mut self) -> Option<HoverTicket> {
-        self.card_held = false;
-        if self.card_hovered {
+        let was_held = std::mem::take(&mut self.card_held);
+        if !was_held || self.card_hovered {
             return None;
         }
         self.close_later()

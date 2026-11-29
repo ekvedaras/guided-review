@@ -6,15 +6,15 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, ScrollHandle, StatefulInteractiveElement, Styled, Window, canvas,
-    div, size,
+    AnyElement, Bounds, Context, HoverListenerMode, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, Pixels, Point, ScrollHandle, StatefulInteractiveElement, Styled,
+    Window, canvas, div, size,
 };
 
 use crate::app::code_links::{open_code, open_disk_file};
 use crate::app::components::diff_view::NamePointer;
 use crate::app::components::name_card::{
-    CardActions, NAME_CARD_TALLEST, OnCardRow, OnNameTarget, OnServerAnswer, name_card,
+    CardActions, NAME_CARD_TALLEST, OnCardRow, OnCodePress, OnNameTarget, OnServerAnswer, name_card,
 };
 use crate::app::components::overlay::{RoomByWord, WINDOW_MARGIN, popover_by};
 use crate::app::components::palette::Colors;
@@ -118,7 +118,7 @@ impl OneStepLayout {
         self.name_card_code_scroll.set_offset(Point::default());
     }
 
-    /// The pointer let go of one of the code pane's scrollbars.
+    /// The pointer let go of one of the code pane's scrollbars or of its code.
     pub(super) fn name_card_let_go(&mut self, cx: &mut Context<Self>) {
         if let Some(ticket) = self.name_hover.card_let_go() {
             self.wait(GRACE, ticket, Self::name_grace_over, cx);
@@ -283,9 +283,7 @@ impl OneStepLayout {
             move |row, _, cx| {
                 layout
                     .update(cx, |this, cx| {
-                        if this.name_card_row != Some(row)
-                            && !this.name_card_code_drags.is_dragging()
-                        {
+                        if this.name_card_row != Some(row) && !this.name_hover.card_is_held() {
                             this.follow_card_row(Some(row));
                             cx.notify();
                         }
@@ -308,6 +306,14 @@ impl OneStepLayout {
                     .ok();
             }
         });
+        let on_code_press: OnCodePress = Rc::new({
+            let layout = cx.weak_entity();
+            move |_, cx| {
+                layout
+                    .update(cx, |this, _| this.name_hover.card_grabbed())
+                    .ok();
+            }
+        });
         let colors = Colors::active(cx);
         let code_scrollbars = self.code_pane_scrollbars(&colors, cx);
         let actions = CardActions {
@@ -317,6 +323,7 @@ impl OneStepLayout {
             followed: self.name_card_row,
             code_scroll: &self.name_card_code_scroll,
             code_scrollbars,
+            on_code_press: &on_code_press,
         };
         let viewport = window.viewport_size();
         let beside = RoomByWord::of(word, viewport.height, NAME_CARD_TALLEST);
@@ -328,6 +335,8 @@ impl OneStepLayout {
                 div()
                     .id("name-card")
                     .py_1()
+                    // Or the press of the copy key would close the card under the pointer.
+                    .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
                     .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {
                         if *is_hovered {
                             this.name_hover.card_entered();
@@ -335,7 +344,7 @@ impl OneStepLayout {
                             this.wait(GRACE, ticket, Self::name_grace_over, cx);
                         }
                     }))
-                    .child(name_card(&colors, &card, actions, room)),
+                    .child(name_card(&colors, &card, actions, room, cx)),
             )
             .into_any_element(),
         )

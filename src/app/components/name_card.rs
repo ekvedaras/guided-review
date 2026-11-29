@@ -1,12 +1,13 @@
 //! The Definition card: what a name hovered in a diff line means at its commit. The model is the
 //! viewer's `DefinitionCard`, built once; this only draws it.
 
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
+    AnyElement, App, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Pixels, ScrollHandle, SharedString, Size, StatefulInteractiveElement, Styled,
     StyledText, Window, div, px,
 };
@@ -17,11 +18,15 @@ use crate::viewer::{
     ServerQuestion, UsageFile, UsageLine,
 };
 
+use crate::app::prose_selection::ProseSelections;
+
 use super::button::{ButtonKind, ButtonSize, button};
 use super::chip::chip;
+use super::diff_view::with_selection;
 use super::overlay::{overlay_panel, picker_row_at};
 use super::palette::{CODE_FONT, Colors, Tone};
 use super::scrollbar::TRACK_WIDTH;
+use super::selectable_text::selectable_text;
 use super::sidebar_row::RowPlace;
 
 const NAME_CARD_WIDTH: f32 = 640.;
@@ -49,6 +54,9 @@ pub type OnCardRow = Rc<dyn Fn(CardRow, &mut Window, &mut App)>;
 /// What a click on Yes or No under the card's question does.
 pub type OnServerAnswer = Rc<dyn Fn(ServerAnswer, &mut Window, &mut App)>;
 
+/// What a press on the code does: the card stays while the press drags a selection over it.
+pub type OnCodePress = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// What a click and the pointer on its rows do, the row the code pane follows, and how far the
 /// pane is scrolled.
 pub struct CardActions<'a> {
@@ -59,6 +67,7 @@ pub struct CardActions<'a> {
     pub code_scroll: &'a ScrollHandle,
     /// Drawn over the pane's edges.
     pub code_scrollbars: Vec<AnyElement>,
+    pub on_code_press: &'a OnCodePress,
 }
 
 /// `room` is what the window leaves for the card beside the name, so a small window shrinks it.
@@ -67,6 +76,7 @@ pub fn name_card(
     card: &DefinitionCard,
     actions: CardActions,
     room: Size<Pixels>,
+    cx: &mut App,
 ) -> Div {
     let CardActions {
         on_open,
@@ -75,6 +85,7 @@ pub fn name_card(
         followed,
         code_scroll,
         code_scrollbars,
+        on_code_press,
     } = actions;
     let panel = overlay_panel(colors)
         .w(px(NAME_CARD_WIDTH))
@@ -112,6 +123,8 @@ pub fn name_card(
                         pane,
                         code_height(found).min(lists_height),
                         (code_scroll, code_scrollbars),
+                        on_code_press,
+                        cx,
                     )),
                 None => panel.child(lists),
             }
@@ -453,7 +466,12 @@ fn code_pane(
     pane: &CodePane,
     least_height: Pixels,
     (scroll, scrollbars): (&ScrollHandle, Vec<AnyElement>),
+    on_press: &OnCodePress,
+    cx: &mut App,
 ) -> Div {
+    let body = SharedString::from(Arc::clone(&pane.place));
+    ProseSelections::body_drawn(&body, cx);
+    let on_press = Rc::clone(on_press);
     div()
         .w(px(CODE_PANE_WIDTH))
         .flex_none()
@@ -483,7 +501,8 @@ fn code_pane(
                 .min_h(least_height)
                 .child(
                     div()
-                        .id(SharedString::from(Arc::clone(&pane.place)))
+                        .id(body.clone())
+                        .on_mouse_down(MouseButton::Left, move |_, window, cx| on_press(window, cx))
                         .track_scroll(scroll)
                         .absolute()
                         .size_full()
@@ -502,7 +521,8 @@ fn code_pane(
                                 .flex_none()
                                 .min_w_full()
                                 .children(pane.lines.iter().enumerate().map(|(index, line)| {
-                                    pane_line(colors, line, pane.marked == Some(index))
+                                    let marked = pane.marked == Some(index);
+                                    pane_line(colors, &body, line, marked, cx)
                                 }))
                                 .when(pane.cut, |lines| {
                                     lines.child(
@@ -526,7 +546,23 @@ fn code_height(found: &FoundNames) -> Pixels {
     px(CODE_TOP + lines * CODE_LINE_HEIGHT) + TRACK_WIDTH
 }
 
-fn pane_line(colors: &Colors, line: &PaneLine, marked: bool) -> Div {
+/// The code takes all the width right of its number, so a drag past a line's end still selects on it.
+fn pane_line(
+    colors: &Colors,
+    body: &SharedString,
+    line: &PaneLine,
+    marked: bool,
+    cx: &mut App,
+) -> Div {
+    let text = SharedString::from(Arc::clone(&line.text));
+    let row = ProseSelections::text_drawn(body, text.clone(), cx);
+    let runs = code_highlights(colors, &line.runs);
+    let highlights = match ProseSelections::range_on(body, row, text.len(), cx) {
+        Some(selected) => with_selection(&runs, selected, colors.text_selection),
+        None => runs,
+    };
+    let code = StyledText::new(text).with_highlights(highlights);
+    let layout = code.layout().clone();
     div()
         .flex_none()
         .flex()
@@ -543,25 +579,35 @@ fn pane_line(colors: &Colors, line: &PaneLine, marked: bool) -> Div {
         )
         .child(
             div()
-                .flex_none()
+                .flex_grow(1.)
+                .flex_shrink_0()
                 .whitespace_nowrap()
-                .child(code_text(colors, &line.text, &line.runs)),
+                .child(selectable_text(
+                    code.into_any_element(),
+                    Some((body.clone(), row)),
+                    layout,
+                )),
         )
 }
 
 /// The text coloured like the diff's code; the hovered name is semibold in its own colour.
 fn code_text(colors: &Colors, text: &Arc<str>, runs: &[CodeRun]) -> StyledText {
-    StyledText::new(SharedString::from(Arc::clone(text))).with_highlights(runs.iter().map(|run| {
-        let color = run
-            .capture
-            .map_or(colors.text, |capture| colors.code(capture));
-        (
-            run.range.clone(),
-            HighlightStyle {
+    StyledText::new(SharedString::from(Arc::clone(text)))
+        .with_highlights(code_highlights(colors, runs))
+}
+
+fn code_highlights(colors: &Colors, runs: &[CodeRun]) -> Vec<(Range<usize>, HighlightStyle)> {
+    runs.iter()
+        .map(|run| {
+            let color = run
+                .capture
+                .map_or(colors.text, |capture| colors.code(capture));
+            let style = HighlightStyle {
                 color: Some(color.into()),
                 font_weight: run.is_name.then_some(FontWeight::SEMIBOLD),
                 ..HighlightStyle::default()
-            },
-        )
-    }))
+            };
+            (run.range.clone(), style)
+        })
+        .collect()
 }

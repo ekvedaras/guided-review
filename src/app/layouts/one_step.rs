@@ -627,6 +627,7 @@ impl OneStepLayout {
 
     fn end_row_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let started = Instant::now();
+        self.name_card_let_go(cx);
         if let Some(selection) = &mut self.code_selection
             && selection.is_dragging()
             && !selection.end_drag()
