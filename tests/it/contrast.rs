@@ -1,5 +1,7 @@
 use gpui::Rgba;
-use guided_review::app::components::palette::{Appearance, Colors, MacAccent, Theme, Tone};
+use guided_review::app::components::palette::{
+    Appearance, Colors, ListKind, MacAccent, Theme, Tone,
+};
 use guided_review::platform::{OmarchyPalette, ThemeColor};
 use guided_review::viewer::Capture;
 
@@ -47,30 +49,28 @@ fn shortfalls(theme: Theme) -> Vec<String> {
             pairs.push((format!("{text_name} on {ground_name}"), text, *ground));
         }
     };
-    let sidebar_named: Vec<(String, Rgba)> = [
-        ("top", colors.sidebar.start),
-        ("bottom", colors.sidebar.end),
-    ]
-    .into_iter()
-    .flat_map(|(end, ground)| {
-        [
-            (format!("sidebar {end}"), ground),
-            (
-                format!("sidebar {end} under the current row's glow"),
-                over(colors.current_glow, ground),
-            ),
-        ]
-    })
-    .collect();
-    let sidebar: Vec<(&str, Rgba)> = sidebar_named
-        .iter()
-        .map(|(name, ground)| (name.as_str(), *ground))
-        .collect();
+    let sidebar = [
+        ("sidebar top", colors.sidebar.start),
+        ("sidebar bottom", colors.sidebar.end),
+    ];
     let with_sidebar = |grounds: &[(&'static str, Rgba)]| [grounds, &sidebar[..]].concat();
+    // A hovered or selected row may be translucent: it is read over what it lies on.
+    let selected = colors.selected_row(ListKind::Content).fill;
     let page_grounds = with_sidebar(&[
         ("background", colors.background),
         ("surface", colors.surface),
-        ("hover", colors.hover),
+        ("hover on the page", over(colors.hover, colors.background)),
+        ("hover on a card", over(colors.hover, colors.surface)),
+        ("hover on an overlay", over(colors.hover, colors.overlay)),
+        (
+            "hover on the sidebar",
+            over(colors.hover, colors.sidebar.start),
+        ),
+        (
+            "selected row on the sidebar",
+            over(selected, colors.sidebar.start),
+        ),
+        ("selected row on an overlay", over(selected, colors.overlay)),
         ("current", colors.current),
         ("overlay", colors.overlay),
         ("page_wash top", colors.page_wash.start),
@@ -187,7 +187,11 @@ fn shortfalls(theme: Theme) -> Vec<String> {
     on(
         "sidebar_text",
         colors.sidebar_text,
-        &with_sidebar(&[("hover", colors.hover), ("pressed", colors.pressed)]),
+        &with_sidebar(&[
+            ("hover", over(colors.hover, colors.sidebar.start)),
+            ("selected row", over(selected, colors.sidebar.start)),
+            ("pressed", colors.pressed),
+        ]),
     );
     pairs
         .into_iter()

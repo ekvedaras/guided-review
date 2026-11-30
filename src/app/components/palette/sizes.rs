@@ -84,6 +84,8 @@ pub enum ButtonSize {
     Regular,
     /// Inside a header band, a card or next to a line.
     Small,
+    /// In the window's title bar, as a macOS toolbar's items.
+    Toolbar,
 }
 
 /// The heights of what the pointer works, so a row and a control beside it line up.
@@ -95,6 +97,8 @@ pub struct ControlHeights {
     pub regular: Pixels,
     /// A small button.
     pub small: Pixels,
+    /// A button of the title bar.
+    pub toolbar: Pixels,
     /// A field that takes a sentence, in a thread's composer.
     pub field: Pixels,
     /// A title bar's row, a band over code, a reaction.
@@ -105,6 +109,8 @@ pub struct ControlHeights {
     pub mini: Pixels,
     /// A key cap.
     pub key: Pixels,
+    /// The window's title bar, which holds the toolbar's controls.
+    pub title_bar: Pixels,
 }
 
 impl ControlHeights {
@@ -113,6 +119,7 @@ impl ControlHeights {
             ButtonSize::Large => self.large,
             ButtonSize::Regular => self.regular,
             ButtonSize::Small => self.small,
+            ButtonSize::Toolbar => self.toolbar,
         }
     }
 }
@@ -135,6 +142,8 @@ pub struct Sizes {
     pub space: Spacing,
     pub control: ControlHeights,
     pub line: LineHeights,
+    /// The size of the title bar's buttons.
+    pub toolbar: ButtonSize,
 }
 
 impl Sizes {
@@ -156,16 +165,19 @@ impl Sizes {
             large: px(28.),
             regular: px(22.),
             small: px(20.),
+            toolbar: px(32.),
             field: px(28.),
             row: px(24.),
             compact: px(20.),
             mini: px(18.),
             key: px(16.),
+            title_bar: px(52.),
         },
         line: LineHeights {
             body: px(21.),
             prose: px(23.),
         },
+        toolbar: ButtonSize::Toolbar,
     };
 
     /// The sizes the app has always had: gpui's `text_xs` ... `text_2xl` and its spacing steps.
@@ -196,15 +208,18 @@ impl Sizes {
             large: px(40.),
             regular: px(32.),
             small: px(26.),
+            toolbar: px(26.),
             field: px(36.),
             row: px(28.),
             compact: px(24.),
             mini: px(22.),
             key: px(18.),
+            title_bar: px(40.),
         },
         line: LineHeights {
             body: px(22.),
             prose: px(26.),
         },
+        toolbar: ButtonSize::Small,
     };
 }

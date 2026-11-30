@@ -1,8 +1,10 @@
+mod controls;
 mod mac;
 mod mixing;
 mod omarchy;
 mod sizes;
 
+pub use controls::{ControlStyle, Fills, ListKind, OnOffLook, SelectedRow};
 pub use mac::MacAccent;
 
 pub use sizes::{ButtonSize, Sizes, TextSize, WithTextSize};
@@ -498,8 +500,8 @@ pub struct Colors {
     pub sidebar: Gradient,
     /// Whether the page lies on the sidebar, lifted and rounded, or flat against it as in Mail.
     pub page_edge: PageEdge,
-    /// What the current row of the sidebar casts onto the sidebar around it; transparent when it casts none.
-    pub current_glow: Rgba,
+    /// Whether controls are outlined and lifted, or told apart by a fill; ask `control_outline` and the like.
+    pub control_style: ControlStyle,
     /// Raised parts of the page: piece headers, bands, cards.
     pub surface: Rgba,
     /// A header band's surface runs to this a step darker; draw it with `header_band`.
@@ -708,7 +710,7 @@ impl Colors {
             shadow: translucent(ink::S15, 0.16),
             accent_shadow: translucent(iris::S900, 0.4),
             page_edge: PageEdge::Lifted,
-            current_glow: translucent(BLACK, 0.),
+            control_style: ControlStyle::Outlined,
             card_shadow: translucent(ink::S15, 0.06),
             control_shadow: translucent(ink::S15, 0.12),
             page_wash: Gradient::of(0xeff1fe, WHITE),
@@ -788,7 +790,7 @@ impl Colors {
             shadow: translucent(BLACK, 0.5),
             accent_shadow: translucent(iris::S900, 0.4),
             page_edge: PageEdge::Lifted,
-            current_glow: translucent(BLACK, 0.),
+            control_style: ControlStyle::Outlined,
             card_shadow: translucent(BLACK, 0.),
             control_shadow: translucent(BLACK, 0.45),
             page_wash: Gradient::of(0x1d1e2a, 0x16171a),
@@ -978,15 +980,6 @@ impl Colors {
             PageEdge::Lifted => px(self.radii.card),
             PageEdge::Flush => px(0.),
         }
-    }
-
-    /// A wide, faint spill of the accent colour onto the sidebar around the current row, as a Mac sidebar
-    /// takes colour from what is near it.
-    pub fn current_row_shadow(&self) -> Vec<BoxShadow> {
-        if self.current_glow.a == 0. {
-            return Vec::new();
-        }
-        vec![BoxShadow::new(px(0.), px(0.), self.current_glow.into()).blur_radius(px(24.))]
     }
 
     /// A lifted page lies on top of the sidebar and casts leftwards; a flush one casts nothing.

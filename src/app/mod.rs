@@ -66,7 +66,7 @@ use components::comments_sheet::CommentsSheet;
 use components::files_sheet::FilesSheet;
 use components::findings_sheet::FindingsSheet;
 use components::jump_palette::JumpPalette;
-use components::palette::Theme;
+use components::palette::{Colors, Theme};
 use components::picture_zoom::PictureZoom;
 use components::pr_switcher::{PrSwitcherView, PrSwitching};
 use components::settings_panel::SettingsPanel;
@@ -1234,7 +1234,10 @@ fn window_options(title: String, cx: &App) -> WindowOptions {
     WindowOptions {
         focus: takes_focus(),
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: Some(Os::RUNNING.titlebar(marked_with_build(title).into())),
+        titlebar: Some(Os::RUNNING.titlebar(
+            marked_with_build(title).into(),
+            Colors::active(cx).sizes.control.title_bar,
+        )),
         app_id: Some(platform::APP_ID.to_owned()),
         ..Default::default()
     }

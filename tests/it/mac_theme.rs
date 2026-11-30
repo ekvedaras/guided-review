@@ -1,4 +1,7 @@
-use guided_review::app::components::palette::{Appearance, MacAccent, Theme};
+use gpui::{FontWeight, px};
+use guided_review::app::components::palette::{
+    Appearance, ButtonSize, ListKind, MacAccent, OnOffLook, Theme,
+};
 use guided_review::platform::{OmarchyPalette, Os, ThemeColor};
 
 const DESKTOP: OmarchyPalette = OmarchyPalette {
@@ -78,7 +81,7 @@ fn no_theme_lets_the_desktop_through_the_sidebar() {
 }
 
 #[test]
-fn the_mac_theme_s_grounds_lean_cool() {
+fn the_mac_theme_s_grounds_lean_visibly_to_a_cool_blue() {
     for appearance in [Appearance::Light, Appearance::Dark] {
         let colors = Theme::Mac(appearance, MacAccent::Blue).colors();
         for (name, ground) in [
@@ -90,7 +93,15 @@ fn the_mac_theme_s_grounds_lean_cool() {
             if appearance == Appearance::Light && name == "card" {
                 continue;
             }
-            assert!(ground.b > ground.r, "{appearance:?} {name} leans cool");
+            let lean = match appearance {
+                Appearance::Light => 0.025,
+                Appearance::Dark => 0.04,
+            };
+            assert!(
+                ground.b - ground.r >= lean,
+                "{appearance:?} {name} leans to blue by {}",
+                ground.b - ground.r
+            );
         }
     }
 }
@@ -133,34 +144,194 @@ fn the_other_themes_keep_the_page_lifted_off_the_sidebar_with_a_rounded_corner()
     }
 }
 
+fn over(top: gpui::Rgba, under: gpui::Rgba) -> gpui::Rgba {
+    let channel = |top_channel: f32, under_channel: f32| {
+        under_channel + (top_channel - under_channel) * top.a
+    };
+    gpui::Rgba {
+        r: channel(top.r, under.r),
+        g: channel(top.g, under.g),
+        b: channel(top.b, under.b),
+        a: 1.,
+    }
+}
+
+fn mac_themes() -> [Theme; 2] {
+    [
+        Theme::Mac(Appearance::Light, MacAccent::Blue),
+        Theme::Mac(Appearance::Dark, MacAccent::Blue),
+    ]
+}
+
+fn other_themes() -> [Theme; 3] {
+    [
+        Theme::Own(Appearance::Light),
+        Theme::Own(Appearance::Dark),
+        Theme::Omarchy(DESKTOP),
+    ]
+}
+
 #[test]
-fn the_mac_theme_s_current_row_glows_faintly_in_the_accent_colour() {
-    for appearance in [Appearance::Light, Appearance::Dark] {
-        let colors = Theme::Mac(appearance, MacAccent::Purple).colors();
-        let glow = colors.current_row_shadow();
-        assert_eq!(glow.len(), 1, "{appearance:?}");
-        let shadow = &glow[0];
+fn the_mac_theme_tells_controls_apart_by_a_fill_with_no_outline_or_shadow() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        assert_eq!(colors.control_outline(colors.border).a, 0., "{theme:?}");
         assert!(
-            shadow.color.a > 0. && shadow.color.a <= 0.3,
-            "{appearance:?}: faint"
+            colors.control_lift(colors.control_shadow()).is_empty(),
+            "{theme:?}"
         );
-        assert!(f32::from(shadow.blur_radius) >= 16., "{appearance:?}: soft");
-        let accent = gpui::Rgba::from(shadow.color);
-        let purple = colors.accent_border;
         assert!(
-            (accent.r - purple.r).abs() < 0.02 && (accent.b - purple.b).abs() < 0.02,
-            "{appearance:?}: the accent's colour"
+            (lightness(colors.raised.start) - lightness(colors.background)).abs() > 0.04,
+            "{theme:?}: a secondary button's fill stands out from the page"
         );
     }
 }
 
 #[test]
-fn the_other_themes_draw_no_glow() {
-    for theme in [
-        Theme::Own(Appearance::Light),
-        Theme::Own(Appearance::Dark),
-        Theme::Omarchy(DESKTOP),
-    ] {
-        assert!(theme.colors().current_row_shadow().is_empty(), "{theme:?}");
+fn the_other_themes_keep_their_outlined_controls() {
+    for theme in other_themes() {
+        let colors = theme.colors();
+        assert_eq!(
+            colors.control_outline(colors.border),
+            colors.border,
+            "{theme:?}"
+        );
+        assert_eq!(
+            colors.control_lift(colors.control_shadow()).len(),
+            colors.control_shadow().len(),
+            "{theme:?}"
+        );
+    }
+}
+
+#[test]
+fn mac_buttons_are_capsules_and_the_other_themes_keep_their_corner() {
+    for theme in mac_themes() {
+        assert_eq!(theme.colors().control_corner(px(22.)), px(11.), "{theme:?}");
+    }
+    for theme in other_themes() {
+        let colors = theme.colors();
+        assert_eq!(
+            colors.control_corner(px(22.)),
+            px(colors.radii.control),
+            "{theme:?}"
+        );
+    }
+}
+
+#[test]
+fn a_mac_content_list_selects_its_row_in_a_neutral_fill_a_step_off_the_sidebar() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        let selected = colors.selected_row(ListKind::Content);
+        let sidebar = colors.sidebar.start;
+        let on_sidebar = over(selected.fill, sidebar);
+        assert!(
+            (lightness(on_sidebar) - lightness(sidebar)).abs() > 0.06,
+            "{theme:?}: a step off the sidebar"
+        );
+        assert!(
+            (selected.fill.r - selected.fill.b).abs() < 0.02,
+            "{theme:?}: neutral, not the accent"
+        );
+        assert_eq!(selected.edge.a, 0., "{theme:?}");
+        assert_eq!(selected.text, None, "{theme:?}");
+        assert!(selected.weight >= FontWeight::SEMIBOLD, "{theme:?}");
+    }
+}
+
+#[test]
+fn a_mac_settings_list_selects_its_row_in_the_accent_with_white_text() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        let selected = colors.selected_row(ListKind::Settings);
+        assert_eq!(selected.fill, colors.accent_fill.start, "{theme:?}");
+        assert_eq!(selected.edge.a, 0., "{theme:?}");
+        assert_eq!(selected.text, Some(colors.on_accent_fill), "{theme:?}");
+    }
+}
+
+#[test]
+fn the_other_themes_select_every_list_in_the_current_ground() {
+    for theme in other_themes() {
+        let colors = theme.colors();
+        for list in [ListKind::Content, ListKind::Settings] {
+            let selected = colors.selected_row(list);
+            assert_eq!(selected.fill, colors.current, "{theme:?}");
+            assert_eq!(selected.edge, colors.current_border, "{theme:?}");
+            assert_eq!(selected.text, None, "{theme:?}");
+            assert_eq!(selected.weight, FontWeight::MEDIUM, "{theme:?}");
+        }
+    }
+}
+
+#[test]
+fn a_hovered_row_shows_on_every_ground_of_the_mac_theme_at_about_half_the_selection() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        for ground in [
+            colors.background,
+            colors.sidebar.start,
+            colors.surface,
+            colors.overlay,
+        ] {
+            let step = (lightness(over(colors.hover, ground)) - lightness(ground)).abs();
+            assert!(step > 0.025, "{theme:?}: hover on {ground:?} is {step}");
+        }
+        let sidebar = colors.sidebar.start;
+        let hover = (lightness(over(colors.hover, sidebar)) - lightness(sidebar)).abs();
+        let selected = colors.selected_row(ListKind::Content).fill;
+        let selection = (lightness(over(selected, sidebar)) - lightness(sidebar)).abs();
+        let share = hover / selection;
+        assert!((0.35..=0.65).contains(&share), "{theme:?}: {share}");
+    }
+}
+
+#[test]
+fn the_mac_title_bar_holds_toolbar_sized_controls_with_room_around_them() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        let size = colors.sizes.toolbar;
+        let height = f32::from(colors.button_height(size));
+        assert!((32. ..=36.).contains(&height), "{theme:?}: {height}");
+        assert!(
+            f32::from(colors.sizes.control.title_bar) >= height + 12.,
+            "{theme:?}"
+        );
+    }
+}
+
+#[test]
+fn the_other_themes_keep_their_title_bar_and_its_small_buttons() {
+    for theme in other_themes() {
+        let colors = theme.colors();
+        assert_eq!(colors.sizes.toolbar, ButtonSize::Small, "{theme:?}");
+        assert_eq!(colors.sizes.control.title_bar, px(40.), "{theme:?}");
+    }
+}
+
+#[test]
+fn the_window_buttons_sit_in_the_middle_of_the_title_bar() {
+    for (bar, top) in [(40., 14.), (52., 20.)] {
+        let options = Os::MacOs.titlebar("Window".into(), px(bar));
+        let position = options
+            .traffic_light_position
+            .expect("macOS has window buttons");
+        assert_eq!(position.y, px(top), "{bar}");
+        assert_eq!(position.x, px(14.), "{bar}");
+    }
+}
+
+#[test]
+fn the_mac_theme_draws_an_on_off_setting_as_a_switch() {
+    for theme in mac_themes() {
+        assert_eq!(theme.colors().on_off_look(), OnOffLook::Switch, "{theme:?}");
+    }
+    for theme in other_themes() {
+        assert_eq!(
+            theme.colors().on_off_look(),
+            OnOffLook::PressedButton,
+            "{theme:?}"
+        );
     }
 }

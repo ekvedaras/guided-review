@@ -14,7 +14,7 @@ use gpui::{
 use super::OneStepLayout;
 use super::issue_card::{CardSide, issue_card};
 use crate::app::components::button::{
-    ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button,
+    ButtonKind, button, button_icon, button_keys, icon_label_button,
 };
 use crate::app::components::chip::chip;
 use crate::app::components::icon::{Icon, icon, sized_icon};
@@ -57,36 +57,36 @@ impl OneStepLayout {
         let jump = button(
             &colors,
             "title-bar-jump",
-            ButtonKind::Ghost,
-            ButtonSize::Small,
+            ButtonKind::Toolbar,
+            colors.sizes.toolbar,
         )
         .child(button_icon(
             &colors,
-            ButtonKind::Ghost,
-            ButtonSize::Small,
+            ButtonKind::Toolbar,
+            colors.sizes.toolbar,
             Icon::Search,
         ))
         .child("Jump")
-        .child(button_keys(&colors, ButtonKind::Ghost, Command::Jump, cx))
+        .child(button_keys(&colors, ButtonKind::Toolbar, Command::Jump, cx))
         .aria_label("Jump to a step or action")
         .on_click(cx.listener(|this, _, window, cx| this.act(Intent::ToggleJump, window, cx)));
         let open_on_host = host.map(|host| {
             button(
                 &colors,
                 "title-bar-open-on-host",
-                ButtonKind::Ghost,
-                ButtonSize::Small,
+                ButtonKind::Toolbar,
+                colors.sizes.toolbar,
             )
             .child(button_icon(
                 &colors,
-                ButtonKind::Ghost,
-                ButtonSize::Small,
+                ButtonKind::Toolbar,
+                colors.sizes.toolbar,
                 Icon::ExternalLink,
             ))
             .child(host.name())
             .child(button_keys(
                 &colors,
-                ButtonKind::Ghost,
+                ButtonKind::Toolbar,
                 Command::OpenOnHost,
                 cx,
             ))
@@ -97,17 +97,22 @@ impl OneStepLayout {
             button(
                 &colors,
                 "title-bar-open-pr",
-                ButtonKind::Ghost,
-                ButtonSize::Small,
+                ButtonKind::Toolbar,
+                colors.sizes.toolbar,
             )
             .child(button_icon(
                 &colors,
-                ButtonKind::Ghost,
-                ButtonSize::Small,
+                ButtonKind::Toolbar,
+                colors.sizes.toolbar,
                 Icon::PullRequest,
             ))
             .child("Open PR")
-            .child(button_keys(&colors, ButtonKind::Ghost, Command::OpenPr, cx))
+            .child(button_keys(
+                &colors,
+                ButtonKind::Toolbar,
+                Command::OpenPr,
+                cx,
+            ))
             .tooltip(tooltip(|_| {
                 "Ask your agent to open the PR: it types `pr it`".into()
             }))
@@ -124,7 +129,7 @@ impl OneStepLayout {
             .gap(colors.sizes.space.s2)
             .px(colors.sizes.space.s2)
             .py(colors.sizes.space.s1)
-            .rounded(px(colors.radii.control))
+            .rounded(colors.control_corner(colors.button_height(colors.sizes.toolbar)))
             .cursor_pointer()
             .hover(|button| button.bg(colors.hover))
             .active(|button| button.bg(colors.pressed))
@@ -187,7 +192,7 @@ impl OneStepLayout {
             .child(sized_icon(Icon::ChevronDown, colors.muted_text, px(12.)))
             .child(button_keys(
                 &colors,
-                ButtonKind::Ghost,
+                ButtonKind::Toolbar,
                 Command::SwitchPr,
                 cx,
             ));
@@ -320,19 +325,19 @@ impl OneStepLayout {
         let button = button(
             colors,
             "title-bar-issue",
-            ButtonKind::Ghost,
-            ButtonSize::Small,
+            ButtonKind::Toolbar,
+            colors.sizes.toolbar,
         )
         .child(button_icon(
             colors,
-            ButtonKind::Ghost,
-            ButtonSize::Small,
+            ButtonKind::Toolbar,
+            colors.sizes.toolbar,
             Icon::CircleDot,
         ))
         .child(label)
         .child(button_keys(
             colors,
-            ButtonKind::Ghost,
+            ButtonKind::Toolbar,
             Command::OpenIssue,
             cx,
         ))
@@ -577,18 +582,18 @@ impl OneStepLayout {
         let chip = button(
             colors,
             "title-bar-pr-status",
-            ButtonKind::Ghost,
-            ButtonSize::Small,
+            ButtonKind::Toolbar,
+            colors.sizes.toolbar,
         )
         .bg(tinted.background)
-        .border_color(tinted.border)
+        .border_color(colors.control_outline(tinted.border))
         .text_color(tinted.text)
-        .children(mark.map(|mark| sized_icon(mark, text_color, ButtonSize::Small.icon_size())))
+        .children(mark.map(|mark| sized_icon(mark, text_color, colors.sizes.toolbar.icon_size())))
         .child(status.label())
         .when(status.viewer_may_change_readiness, |chip| {
             chip.child(button_keys(
                 colors,
-                ButtonKind::Ghost,
+                ButtonKind::Toolbar,
                 Command::ToggleDraft,
                 cx,
             ))
@@ -748,12 +753,16 @@ fn closed_pr_chip(colors: &Colors, tone: Tone, mark: Icon, label: &'static str) 
         .bg(strong.background)
         .border_color(strong.border)
         .text_color(strong.text)
-        .h(colors.button_height(ButtonSize::Small))
+        .h(colors.button_height(colors.sizes.toolbar))
         .px(colors.sizes.space.s2)
         .gap(colors.sizes.space.s1p5)
-        .rounded(px(colors.radii.control))
+        .rounded(colors.control_corner(colors.button_height(colors.sizes.toolbar)))
         .font_weight(FontWeight::MEDIUM)
-        .child(sized_icon(mark, strong.text, ButtonSize::Small.icon_size()))
+        .child(sized_icon(
+            mark,
+            strong.text,
+            colors.sizes.toolbar.icon_size(),
+        ))
         .child(label)
 }
 
@@ -784,7 +793,7 @@ fn merge_button(
     };
     let kind = match merging.auto_merge {
         AutoMerge::On(_) => ButtonKind::Pressed,
-        AutoMerge::Off => ButtonKind::Ghost,
+        AutoMerge::Off => ButtonKind::Toolbar,
     };
     let method = match merging.auto_merge {
         AutoMerge::On(method) => Some(method.label()),
@@ -795,7 +804,7 @@ fn merge_button(
             colors,
             "title-bar-merge",
             kind,
-            ButtonSize::Small,
+            colors.sizes.toolbar,
             icon,
             label,
         )

@@ -8,18 +8,17 @@
 use gpui::{Rgba, rgb};
 
 use super::mixing::{BODY_TEXT, contrast, gradient, mix, moved, over};
-use super::{Appearance, CodeColors, Colors, Fonts, Gradient, MAC_FONTS, PageEdge, Radii, Sizes};
+use super::{
+    Appearance, CodeColors, Colors, ControlStyle, Fills, Fonts, Gradient, MAC_FONTS, PageEdge,
+    Radii, Sizes,
+};
 
 const STRONG_FILL_AGAINST_PAGE: f32 = 3.;
 
-/// How much of the accent colour spills from the current row onto the sidebar around it, at its strongest
-/// and right at the row's edge. Text on the sidebar is checked against the sidebar under this much accent.
-const CURRENT_GLOW: f32 = 0.3;
-
 /// The named colours of one appearance, as `AppKit` gives them.
 struct System {
-    /// `textBackgroundColor`: the page, and the ground of code. Leans cool, as Xcode's editor does, and the
-    /// dark page is a step darker than `AppKit`'s `#1e1e1e`.
+    /// `textBackgroundColor`: the page, and the ground of code. Leans to a cool blue-slate, more than Xcode's
+    /// editor does, and the dark page is a step darker than `AppKit`'s `#1e1e1e`.
     text_background: u32,
     /// `underPageBackgroundColor` in the same cool tint, a step apart from the page: the sidebar's ground.
     under_page: u32,
@@ -32,8 +31,6 @@ struct System {
     secondary_label_alpha: f32,
     quaternary_label_alpha: f32,
     separator_alpha: f32,
-    /// `controlColor`'s alpha over the page; in the light it is opaque white.
-    control_alpha: f32,
     /// `unemphasizedSelectedContentBackgroundColor`.
     unemphasized_selection: u32,
     green: u32,
@@ -55,15 +52,14 @@ struct Xcode {
 }
 
 const AQUA: System = System {
-    text_background: 0xf8f8fc,
-    under_page: 0xeeeef3,
+    text_background: 0xf2f5fb,
+    under_page: 0xe6ebf4,
     surface: 0xffffff,
     label: 0x000000,
     label_alpha: 0.847,
     secondary_label_alpha: 0.498,
     quaternary_label_alpha: 0.098,
     separator_alpha: 0.1,
-    control_alpha: 0.,
     unemphasized_selection: 0xdcdce2,
     green: 0x34c759,
     red: 0xff383c,
@@ -81,15 +77,14 @@ const AQUA: System = System {
 };
 
 const DARK_AQUA: System = System {
-    text_background: 0x1a1a1f,
-    under_page: 0x222228,
-    surface: 0x25252a,
+    text_background: 0x151a24,
+    under_page: 0x1c2230,
+    surface: 0x212837,
     label: 0xffffff,
     label_alpha: 0.847,
     secondary_label_alpha: 0.549,
     quaternary_label_alpha: 0.098,
     separator_alpha: 0.12,
-    control_alpha: 0.247,
     unemphasized_selection: 0x45454c,
     green: 0x30d158,
     red: 0xff4245,
@@ -281,14 +276,14 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
             shadow: 0.14,
             accent: 0.12,
             card: 0.05,
-            control: 0.14,
+            control: 0.,
         },
         Appearance::Dark => Shades {
             scrim: 0.5,
             shadow: 0.45,
             accent: 0.3,
             card: 0.,
-            control: 0.35,
+            control: 0.,
         },
     };
     let sidebar = flat(rgb(system.under_page));
@@ -297,27 +292,51 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         Appearance::Light => surface,
         Appearance::Dark => label_at(0.08),
     };
-    let raised = match appearance {
-        Appearance::Light => flat(surface),
-        Appearance::Dark => flat(label_at(system.control_alpha)),
+    // Controls are told apart by a fill, as macOS 26 draws them. The steps are the label colour laid over
+    // whatever is under them, so a hovered row shows as well on the sidebar as in a palette.
+    let step = |strength: f32| {
+        label.opacity(match appearance {
+            Appearance::Light => strength * 0.7,
+            Appearance::Dark => strength,
+        })
+    };
+    let raised_at = |strength: f32| {
+        label_at(match appearance {
+            Appearance::Light => strength * 0.6,
+            Appearance::Dark => strength,
+        })
+    };
+    let raised = flat(raised_at(0.13));
+    let fills = Fills {
+        selection: step(0.12),
+        track: step(0.07),
+        thumb: match appearance {
+            Appearance::Light => surface,
+            Appearance::Dark => label_at(0.24),
+        },
+        raised_hover: raised_at(0.18),
     };
     let inset = label_at(system.quaternary_label_alpha);
-    let hover = label_at(0.07);
+    let hover = step(0.06);
     let pressed = rgb(system.unemphasized_selection);
     let current = tinted(tint.base, 0.12);
-    let current_glow = rgb(tint.base).opacity(CURRENT_GLOW);
-    let sidebar_glowed = over(current_glow, sidebar.start);
+    let laid = |top: Rgba| [page, surface, overlay, sidebar.start].map(|ground| over(top, ground));
     let grounds = [
-        page,
-        surface,
-        hover,
-        pressed,
-        overlay,
-        sidebar.start,
-        sidebar_glowed,
-        raised.start,
-        inset,
-    ];
+        &[
+            page,
+            surface,
+            pressed,
+            overlay,
+            sidebar.start,
+            raised.start,
+            inset,
+            fills.thumb,
+        ][..],
+        &laid(hover),
+        &laid(fills.selection),
+        &laid(fills.track),
+    ]
+    .concat();
     let text = reading(label_at(system.label_alpha), &grounds);
     let on_page = |more: &[Rgba]| [&grounds, more].concat();
 
@@ -369,7 +388,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         background: page,
         sidebar,
         page_edge: PageEdge::Flush,
-        current_glow,
+        control_style: ControlStyle::Filled(fills),
         surface,
         surface_sheen: surface,
         overlay,

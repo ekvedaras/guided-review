@@ -125,12 +125,13 @@ impl RenderOnce for Segmented {
         let layout = self.layout;
         let is_compact = self.is_compact;
         let (thumb_ground, thumb_border, picked_text) = match self.thumb_tone {
-            Tone::Neutral => (colors.raised_fill(), colors.border, colors.accent),
+            Tone::Neutral => (colors.thumb_fill(), colors.border, colors.accent),
             tone => {
                 let tone = colors.tone(tone);
                 (tone.background.into(), tone.border, tone.text)
             }
         };
+        let thumb_border = colors.control_outline(thumb_border);
         let thumb = self.picked.map(|picked| {
             let thumb = div()
                 .absolute()
@@ -138,7 +139,7 @@ impl RenderOnce for Segmented {
                 .border_1()
                 .border_color(thumb_border)
                 .bg(thumb_ground)
-                .shadow(colors.control_shadow());
+                .shadow(colors.control_lift(colors.control_shadow()));
             let thumb = match layout {
                 SegmentLayout::Row { .. } => thumb.top_0().bottom_0().w(relative(1. / count)),
                 SegmentLayout::Column => thumb.left_0().right_0().h(relative(1. / count)),
@@ -220,9 +221,9 @@ impl RenderOnce for Segmented {
             .border_color(if self.is_invalid {
                 colors.danger
             } else {
-                colors.subtle_border
+                colors.control_outline(colors.subtle_border)
             })
-            .bg(colors.inset)
+            .bg(colors.track_fill())
             .when(matches!(layout, SegmentLayout::Row { .. }), |track| {
                 track.flex().items_center().self_start()
             })

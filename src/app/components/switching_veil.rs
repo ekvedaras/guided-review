@@ -6,7 +6,6 @@ use gpui::{
 
 use super::motion::{STATE, busy_dot, busy_sweep, fade_in, rise_in};
 use super::palette::Colors;
-use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::review_subject::ReviewSubject;
 
 /// Dims the PR on screen while the picked one opens, so the window plainly says it is busy.
@@ -57,7 +56,7 @@ impl RenderOnce for SwitchingVeil {
         fade_in(
             div()
                 .absolute()
-                .top(px(TITLE_BAR_HEIGHT))
+                .top(colors.sizes.control.title_bar)
                 .left_0()
                 .right_0()
                 .bottom_0()

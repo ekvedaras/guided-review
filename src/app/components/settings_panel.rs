@@ -27,8 +27,8 @@ use super::button::{ButtonKind, ButtonSize, button, icon_button, icon_label_butt
 use super::chip::{build_chip, dropping_in, notice_band};
 use super::icon::{Icon, sized_icon};
 use super::motion::{BOX_RISE, Edge, OVERLAY, STATE, fade_in, slide_in};
-use super::overlay::{close_presence, picker_row_at, rise_for, scrim_fade, touching_places};
-use super::palette::{Colors, Tone, inside_edge};
+use super::overlay::{close_presence, list_row_at, rise_for, scrim_fade, touching_places};
+use super::palette::{Colors, ListKind, Tone, inside_edge};
 use super::selectable_text::SelectableText;
 use super::text_box::{Field, TextBox};
 use super::text_input::Lines;
@@ -493,9 +493,10 @@ impl SettingsPanel {
                     touching_places(page, above, below, self.page, self.hovered_page);
                 let has_problem = editing.problems.iter().any(|problem| problem.page == page)
                     || (page == SettingsPage::Keys && keys_clash);
-                picker_row_at(
+                list_row_at(
                     colors,
                     SharedString::from(format!("settings-page-{}", page.title())),
+                    ListKind::Settings,
                     place,
                     hovered_touching,
                 )

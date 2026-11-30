@@ -53,14 +53,14 @@ pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl Int
         .with_text_size(colors.sizes.text.caption);
     let (cap, face) = match ground {
         CapGround::Page => (
-            cap.border_color(colors.border)
-                .bg(colors.header_band())
-                .shadow(colors.card_shadow())
+            cap.border_color(colors.control_outline(colors.border))
+                .bg(colors.key_cap_fill())
+                .shadow(colors.control_lift(colors.card_shadow()))
                 .text_color(colors.text),
             colors.text,
         ),
         CapGround::Accent => (
-            cap.border_color(colors.on_accent_fill.opacity(0.35))
+            cap.border_color(colors.control_outline(colors.on_accent_fill.opacity(0.35)))
                 .bg(colors.on_accent_fill.opacity(0.16))
                 .text_color(colors.on_accent_fill),
             colors.on_accent_fill,

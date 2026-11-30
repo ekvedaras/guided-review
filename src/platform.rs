@@ -93,13 +93,23 @@ impl Os {
 
     /// The window's own title bar options. With window buttons the app draws the title bar
     /// under them; without, the window manager decides the decorations.
-    pub fn titlebar(self, title: gpui::SharedString) -> gpui::TitlebarOptions {
+    /// The window buttons sit as far from the left edge as from the top of a 40 px bar, and stay in the
+    /// middle of a taller one.
+    pub fn titlebar(
+        self,
+        title: gpui::SharedString,
+        bar_height: gpui::Pixels,
+    ) -> gpui::TitlebarOptions {
         let buttons = self.adapter().window_buttons;
         gpui::TitlebarOptions {
             title: Some(title),
             appears_transparent: buttons.is_some(),
-            traffic_light_position: buttons
-                .map(|buttons| gpui::point(buttons.corner, buttons.corner)),
+            traffic_light_position: buttons.map(|buttons| {
+                gpui::point(
+                    buttons.corner,
+                    buttons.corner + (bar_height - WINDOW_BUTTONS_BAR) / 2.,
+                )
+            }),
         }
     }
 
@@ -213,10 +223,13 @@ pub struct OsFolders {
     pub cache: PathBuf,
 }
 
+/// The title bar height that `WindowButtons::corner` centres the buttons in.
+const WINDOW_BUTTONS_BAR: gpui::Pixels = gpui::px(40.);
+
 /// The OS's close, minimise and zoom buttons, drawn on the app's own title bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WindowButtons {
-    /// From the window's top left corner to the buttons, both ways.
+    /// From the window's top left corner to the buttons, both ways, in a title bar of `WINDOW_BUTTONS_BAR`.
     pub corner: gpui::Pixels,
     /// From the window's left edge to past the buttons' right edge.
     pub inset: gpui::Pixels,

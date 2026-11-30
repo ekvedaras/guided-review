@@ -17,7 +17,7 @@ pub fn chip(colors: &Colors, tone: Tone) -> Div {
         .px(colors.sizes.space.s1p5)
         .rounded(px(colors.radii.inner))
         .border_1()
-        .border_color(tone.border)
+        .border_color(colors.control_outline(tone.border))
         .bg(tone.background)
         .text_color(tone.text)
         .with_text_size(colors.sizes.text.caption)

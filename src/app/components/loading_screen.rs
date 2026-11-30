@@ -10,7 +10,6 @@ use super::icon::Icon;
 use super::motion::{OVERLAY, busy_dot, busy_sweep, fade_in};
 use super::palette::{Colors, SIDEBAR_WIDTH};
 use super::selectable_text::SelectableText;
-use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::app::tour_writer;
 use crate::review_subject::ReviewSubject;
 use crate::viewer::ActivePr;
@@ -189,7 +188,7 @@ impl Render for LoadingScreen {
             .child(actions);
         let screen = div()
             .absolute()
-            .top(px(TITLE_BAR_HEIGHT))
+            .top(colors.sizes.control.title_bar)
             .left_0()
             .right_0()
             .bottom_0()

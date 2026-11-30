@@ -1,14 +1,14 @@
 use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
-    Role, SharedString, Stateful, StatefulInteractiveElement, Styled, div, phi, px,
+    AnyElement, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, Role,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, div, phi, px,
 };
 
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
 use super::motion::pop_when_shown;
-use super::palette::{Colors, Tone};
+use super::palette::{Colors, ListKind, Tone};
 use super::tooltip::tooltip;
 
 const FLAT_INDENT: f32 = 8.;
@@ -37,7 +37,8 @@ pub enum RowMark {
 }
 
 /// The look every clickable row of the sidebar shares: a mark, then the caller's label. The current row squares
-/// the corners it shares with `hovered_touching`, the touching row under the mouse.
+/// the corners it shares with `hovered_touching`, the touching row under the mouse. The sidebar is a list of
+/// content, so its current row wears the theme's content selection.
 pub fn sidebar_row(
     colors: &Colors,
     id: impl Into<ElementId>,
@@ -47,6 +48,7 @@ pub fn sidebar_row(
     hovered_touching: Option<RowPlace>,
 ) -> Stateful<Div> {
     let is_current = place == RowPlace::Current;
+    let selected = colors.selected_row(ListKind::Content);
     div()
         .id(id)
         .role(Role::Button)
@@ -63,16 +65,15 @@ pub fn sidebar_row(
         .border_1()
         .cursor_pointer()
         .text_color(match mark {
-            _ if is_current => colors.text,
+            _ if is_current => selected.text.unwrap_or(colors.text),
             RowMark::Read | RowMark::Gone => colors.muted_text,
             RowMark::Unread | RowMark::Page => colors.sidebar_text,
         })
         .map(|row| {
             if is_current {
-                row.bg(colors.current)
-                    .border_color(colors.current_border)
-                    .shadow(colors.current_row_shadow())
-                    .font_weight(FontWeight::MEDIUM)
+                row.bg(selected.fill)
+                    .border_color(selected.edge)
+                    .font_weight(selected.weight)
                     .map(|row| match hovered_touching {
                         Some(RowPlace::JustAboveCurrent) => row.rounded_t(px(0.)),
                         Some(RowPlace::JustBelowCurrent) => row.rounded_b(px(0.)),
@@ -233,7 +234,7 @@ pub fn count_badge(colors: &Colors, count: usize) -> Option<impl IntoElement> {
                     .rounded_full()
                     .bg(colors.surface)
                     .border_1()
-                    .border_color(colors.subtle_border)
+                    .border_color(colors.control_outline(colors.subtle_border))
                     .with_text_size(colors.sizes.text.caption)
                     .line_height(phi())
                     .text_color(colors.muted_text)
@@ -256,7 +257,7 @@ pub fn finding_badge(colors: &Colors, count: usize) -> Option<impl IntoElement> 
                     .rounded_full()
                     .bg(colors.surface)
                     .border_1()
-                    .border_color(colors.subtle_border)
+                    .border_color(colors.control_outline(colors.subtle_border))
                     .flex()
                     .items_center()
                     .gap(colors.sizes.space.s0p5)

@@ -15,7 +15,7 @@ use super::{OneStepLayout, ai_review_icon};
 use crate::app::code_selection::TextSpot;
 use crate::app::components::button::{
     ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button, joined,
-    toggle_button,
+    on_off_kind, on_off_switch,
 };
 use crate::app::components::card::card;
 use crate::app::components::chip::{callout, chip};
@@ -614,17 +614,24 @@ impl OneStepLayout {
         });
         let full_diff = toolbar.full_diff.as_ref().map(|control| {
             let subject = control.subject.clone();
-            toggle_button(
+            let is_on = control.is_showing_full_diff;
+            button(
                 &colors,
                 "full-diff-toggle",
-                control.is_showing_full_diff,
+                on_off_kind(&colors, is_on, ButtonKind::Pressed, ButtonKind::Secondary),
                 ButtonSize::Small,
             )
+            .aria_toggled(if is_on {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            })
             .aria_label("Full diff, not only the change since your read")
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.change_review(cx, |review| review.toggle_full_diff_of(&subject));
             }))
             .child("Full diff, not only the change since your read")
+            .children(on_off_switch(&colors, is_on))
         });
         let whitespace = toolbar.ignores_whitespace.map(|is_on| {
             toolbar_toggle(
@@ -1716,11 +1723,7 @@ fn toolbar_toggle(
     command: Command,
     cx: &App,
 ) -> Stateful<Div> {
-    let kind = if is_on {
-        ButtonKind::JoinedOn
-    } else {
-        ButtonKind::Joined
-    };
+    let kind = on_off_kind(colors, is_on, ButtonKind::JoinedOn, ButtonKind::Joined);
     icon_label_button(colors, id, kind, ButtonSize::Small, icon, label)
         .aria_toggled(if is_on {
             gpui::Toggled::True
@@ -1728,9 +1731,10 @@ fn toolbar_toggle(
             gpui::Toggled::False
         })
         .child(button_keys(colors, kind, command, cx))
-        .when(is_on, |toggle| {
+        .when(kind == ButtonKind::JoinedOn, |toggle| {
             toggle.child(sized_icon(Icon::Check, colors.accent, px(12.)))
         })
+        .children(on_off_switch(colors, is_on))
 }
 
 pub(super) fn tick_button(
