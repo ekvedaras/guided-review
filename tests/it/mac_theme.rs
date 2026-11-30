@@ -201,31 +201,28 @@ fn the_mac_theme_draws_no_outline_on_boxes_or_divider_between_rows() {
     }
 }
 
-/// Brown is a dark, dull orange: a warning ground that is amber laid thinly over grey has a hue near 20 degrees,
-/// little saturation and little lightness.
+/// Brown is a dark, dull orange: amber laid thinly over a dark ground reads as one. The dark Mac theme keeps
+/// a warning's ground a neutral step of its own grounds and puts the amber in the text and the edge.
 #[test]
-fn the_dark_mac_theme_s_warning_ground_is_a_clear_amber_and_not_a_brown() {
+fn the_dark_mac_theme_s_warning_ground_is_a_neutral_step_with_the_amber_in_its_text_and_edge() {
     for accent in [MacAccent::Blue, MacAccent::Purple, MacAccent::Graphite] {
         let colors = Theme::Mac(Appearance::Dark, accent).colors();
-        for (name, ground) in [
-            ("background", colors.warning_background),
-            ("border", colors.warning_border),
-        ] {
-            let ground = gpui::Hsla::from(ground);
-            let hue = ground.h * 360.;
+        let ground = gpui::Hsla::from(colors.warning_background);
+        let page = gpui::Hsla::from(colors.background);
+        assert!(
+            (ground.h - page.h).abs() * 360. < 20. || ground.s < 0.1,
+            "{accent:?}: the ground keeps the page's hue, not amber's ({} against {})",
+            ground.h * 360.,
+            page.h * 360.
+        );
+        assert!(ground.l > page.l, "{accent:?}: a step off the page");
+        for (name, amber) in [("text", colors.warning), ("edge", colors.warning_border)] {
+            let amber = gpui::Hsla::from(amber);
+            let hue = amber.h * 360.;
             assert!(
-                (36. ..=50.).contains(&hue),
-                "{accent:?} {name}: hue {hue} is amber"
-            );
-            assert!(
-                ground.s >= 0.4,
-                "{accent:?} {name}: saturation {} is a clear tint",
-                ground.s
-            );
-            assert!(
-                ground.l >= 0.18,
-                "{accent:?} {name}: lightness {} is not dark enough to read as brown",
-                ground.l
+                (25. ..=50.).contains(&hue) && amber.s >= 0.4,
+                "{accent:?} {name}: hue {hue}, saturation {} is amber or Apple's orange",
+                amber.s
             );
         }
     }

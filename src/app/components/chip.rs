@@ -72,6 +72,6 @@ pub fn callout(colors: &Colors, tone: Tone) -> Div {
         .py(colors.sizes.space.s3)
         .rounded(px(colors.radii.card))
         .border_1()
-        .border_color(tone.border)
+        .border_color(colors.card_outline(tone.border))
         .bg(tone.background)
 }

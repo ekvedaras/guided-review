@@ -62,7 +62,8 @@ impl ButtonSize {
         match self {
             Self::Large => px(20.),
             Self::Regular => px(14.),
-            Self::Small | Self::Toolbar => px(10.),
+            Self::Small => px(10.),
+            Self::Toolbar => px(8.),
         }
     }
 

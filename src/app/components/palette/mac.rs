@@ -347,7 +347,9 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let [success_background, success_border] = state_grounds(system.green);
     let [warning_background, warning_border] = match appearance {
         Appearance::Light => state_grounds(system.orange),
-        Appearance::Dark => [warm_ground(0.21, 0.45), warm_ground(0.34, 0.6)],
+        // Amber laid over the dark slate reads as brown, so the ground is a neutral step and the amber is in
+        // the text and the edge.
+        Appearance::Dark => [label_at(0.07), warm_ground(0.34, 0.6)],
     };
     let [danger_background, danger_border] = state_grounds(system.red);
     let icon_tile = flat(current);
