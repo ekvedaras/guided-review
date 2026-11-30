@@ -351,9 +351,13 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let text = reading(label_at(system.label_alpha), &grounds);
     let on_page = |more: &[Rgba]| [&grounds, more].concat();
 
-    let [removed_line, removed_gutter, removed_word] =
-        [0.1, 0.2, 0.28].map(|a| tinted(system.red, a));
-    let [added_line, added_gutter, added_word] = [0.1, 0.2, 0.28].map(|a| tinted(system.green, a));
+    // In the dark, green on slate glares more than red does, so the added grounds are the dimmer pair.
+    let (removed_tints, added_tints) = match appearance {
+        Appearance::Light => ([0.1, 0.2, 0.28], [0.1, 0.2, 0.28]),
+        Appearance::Dark => ([0.085, 0.17, 0.25], [0.065, 0.14, 0.22]),
+    };
+    let [removed_line, removed_gutter, removed_word] = removed_tints.map(|a| tinted(system.red, a));
+    let [added_line, added_gutter, added_word] = added_tints.map(|a| tinted(system.green, a));
     // A state's ground is a clear tint of its colour, not a wash: the chip reads as the colour it names.
     let state_grounds = |color| match appearance {
         Appearance::Light => [tinted(color, 0.2), tinted(color, 0.5)],
