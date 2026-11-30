@@ -14,7 +14,7 @@ use anyhow::Context as _;
 use gpui::{AsyncWindowContext, Global, Modifiers, MouseMoveEvent, PlatformInput, point, px};
 
 use crate::agent_cli::AgentCli;
-use crate::app::components::palette::Appearance;
+use crate::app::components::palette::{Appearance, MacAccent};
 use crate::pull_request::PullRequestUrl;
 use crate::review_subject::ReviewSubject;
 use crate::viewer::{
@@ -26,6 +26,8 @@ use crate::viewer::{
 const FOLDER_ENV: &str = "GUIDED_REVIEW_SNAPSHOTS";
 const APPEARANCE_ENV: &str = "GUIDED_REVIEW_SNAPSHOT_APPEARANCE";
 const RELEASE_LOOK_ENV: &str = "GUIDED_REVIEW_SNAPSHOT_RELEASE_LOOK";
+const THEME_ENV: &str = "GUIDED_REVIEW_SNAPSHOT_THEME";
+const ACCENT_ENV: &str = "GUIDED_REVIEW_SNAPSHOT_ACCENT";
 const TICK: Duration = Duration::from_millis(50);
 const MIN_SETTLE: Duration = Duration::from_millis(400);
 /// A scene is done once its picture stops changing for this long: code loaded, highlights and
@@ -55,6 +57,23 @@ pub fn appearance() -> Option<Appearance> {
         "dark" => Some(Appearance::Dark),
         _ => None,
     }
+}
+
+/// Pictures of the app's own look on a Mac, as Linux shows it, instead of the Mac theme.
+pub fn stages_own_theme() -> bool {
+    is_on() && std::env::var(THEME_ENV).is_ok_and(|value| value == "own")
+}
+
+/// The accent the Mac theme is drawn with, as the number `AppleAccentColor` holds, so a run gives the same
+/// pictures whatever this Mac has picked: blue when none is staged.
+pub fn accent() -> Option<MacAccent> {
+    if !is_on() {
+        return None;
+    }
+    let staged = std::env::var(ACCENT_ENV)
+        .ok()
+        .and_then(|value| value.parse().ok());
+    Some(MacAccent::from_preference(staged))
 }
 
 /// Pictures for the README look like the release install, with no `TEST` badge.

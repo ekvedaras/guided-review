@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::fix_requests::FixRequests;
+use super::scrolled_list::ListCursor;
 use crate::findings::{Anchor, Finding, FindingId, Severity};
 
 /// One line of the code a finding is about, as the step shows it.
@@ -243,11 +244,15 @@ impl FindingsList {
     }
 
     pub fn cursor_down(&mut self) {
-        self.cursor = (self.cursor + 1).min(self.last_row());
+        self.cursor = self.cursor_among_stops().down().at();
     }
 
-    pub const fn cursor_up(&mut self) {
-        self.cursor = self.cursor.saturating_sub(1);
+    pub fn cursor_up(&mut self) {
+        self.cursor = self.cursor_among_stops().up().at();
+    }
+
+    fn cursor_among_stops(&self) -> ListCursor {
+        ListCursor::on(self.cursor, self.last_row() + 1)
     }
 
     /// A click on a row puts the cursor there.

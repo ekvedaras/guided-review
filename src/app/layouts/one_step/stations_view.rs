@@ -1,6 +1,7 @@
 //! The sidebar's stepper: the review's stations as icons in a row, the card of one of them under it,
 //! and one line for each other station that needs the reviewer.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
@@ -76,8 +77,8 @@ fn ground(colors: &Colors, health: StationHealth) -> Rgba {
 fn problem_line(colors: &Colors, problem: &SidebarProblem, is_above_stepper: bool) -> Div {
     div()
         .flex()
-        .gap_2()
-        .text_xs()
+        .gap(colors.sizes.space.s2)
+        .with_text_size(colors.sizes.text.caption)
         .when(is_above_stepper, |line| {
             line.child(
                 div()
@@ -85,7 +86,11 @@ fn problem_line(colors: &Colors, problem: &SidebarProblem, is_above_stepper: boo
                     .h(px(16.))
                     .flex()
                     .items_center()
-                    .child(sized_icon(Icon::CircleAlert, colors.danger, px(12.))),
+                    .child(sized_icon(
+                        Icon::CircleAlert,
+                        colors.mark(Tone::Danger),
+                        px(12.),
+                    )),
             )
         })
         .child(
@@ -94,7 +99,7 @@ fn problem_line(colors: &Colors, problem: &SidebarProblem, is_above_stepper: boo
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap_0p5()
+                .gap(colors.sizes.space.s0p5)
                 .child(
                     div()
                         .text_color(if is_above_stepper {
@@ -144,7 +149,7 @@ fn state_text(colors: &Colors, station: &Station, id: impl Into<ElementId>) -> A
 
 fn quiet(colors: &Colors, text: impl Into<SharedString>) -> Div {
     div()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .child(text.into())
 }
@@ -173,17 +178,17 @@ impl OneStepLayout {
         div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .when(!mac_problems.is_empty(), |section| {
                 section.child(
                     div()
-                        .mb_1()
-                        .p_3()
+                        .mb(colors.sizes.space.s1)
+                        .p(colors.sizes.space.s3)
                         .rounded(px(colors.radii.card))
                         .bg(colors.danger_background)
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .children(
                             mac_problems
                                 .into_iter()
@@ -229,7 +234,7 @@ impl OneStepLayout {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .cursor_pointer()
                     .child(
                         div()
@@ -272,7 +277,7 @@ impl OneStepLayout {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .whitespace_nowrap()
                             .when(is_open, |label| {
                                 label
@@ -316,20 +321,20 @@ impl OneStepLayout {
             .collect();
         let head_buttons = Self::head_buttons(colors, sidebar, station.kind, cx);
         div()
-            .p_3()
+            .p(colors.sizes.space.s3)
             .rounded(px(colors.radii.card))
             .bg(colors.surface)
             .shadow(colors.card_shadow())
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(
                 div()
                     .min_h(px(TILE_SIZE))
                     .flex()
                     .items_start()
                     .gap(px(TILE_GAP))
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .child(
                         div()
                             .flex_none()
@@ -366,7 +371,7 @@ impl OneStepLayout {
                             .flex()
                             .flex_wrap()
                             .justify_between()
-                            .gap_x_3()
+                            .gap_x(colors.sizes.space.s3)
                             .child(
                                 div()
                                     .flex_none()
@@ -398,7 +403,7 @@ impl OneStepLayout {
                         .pl(px(TILE_SIZE + TILE_GAP))
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .children(body),
                 )
             })
@@ -543,7 +548,7 @@ impl OneStepLayout {
                     .clone()
                     .map(|notice| {
                         div()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .text_color(colors.danger)
                             .child(notice)
                             .into_any_element()
@@ -561,7 +566,7 @@ impl OneStepLayout {
                 .clone()
                 .map(|reason| {
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(SelectableText::new(
                             "viewed-sync-off",
@@ -595,12 +600,12 @@ impl OneStepLayout {
                 kind.short_name()
             )))
             .py(px(6.))
-            .px_3()
+            .px(colors.sizes.space.s3)
             .rounded(px(colors.radii.inner))
             .flex()
             .items_start()
             .gap(px(TILE_GAP))
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .cursor_pointer()
             .hover(|line| line.bg(colors.hover))
             .child(
@@ -620,7 +625,7 @@ impl OneStepLayout {
                     .flex()
                     .flex_wrap()
                     .justify_between()
-                    .gap_x_3()
+                    .gap_x(colors.sizes.space.s3)
                     .child(
                         div()
                             .flex_none()
@@ -713,8 +718,8 @@ impl OneStepLayout {
             .id("ai-review")
             .flex()
             .flex_col()
-            .gap_2()
-            .text_xs()
+            .gap(colors.sizes.space.s2)
+            .with_text_size(colors.sizes.text.caption)
             // The card's head says the run's state; the line adds the findings by severity or why it failed.
             .when(
                 ai_review.is_failure || ai_review.has_findings || ai_review.has_dismissed_findings,
@@ -740,7 +745,7 @@ impl OneStepLayout {
                         div()
                             .flex()
                             .flex_wrap()
-                            .gap_2()
+                            .gap(colors.sizes.space.s2)
                             .children(action)
                             .children(show_agent)
                             .children(next)
@@ -820,10 +825,10 @@ impl OneStepLayout {
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(if agent.can_retry {
                             colors.text
                         } else {
@@ -862,11 +867,17 @@ impl OneStepLayout {
                     .flex()
                     .flex_col()
                     .items_start()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .child(button.opacity(0.5).cursor_not_allowed())
-                    .child(div().text_xs().text_color(colors.muted_text).child(
-                        SelectableText::new("guided-tour-refusal", refusal.reason().to_owned()),
-                    )),
+                    .child(
+                        div()
+                            .with_text_size(colors.sizes.text.caption)
+                            .text_color(colors.muted_text)
+                            .child(SelectableText::new(
+                                "guided-tour-refusal",
+                                refusal.reason().to_owned(),
+                            )),
+                    ),
             }
         });
         let stage = guided_tour.stage.as_ref().map(|stage| {
@@ -888,18 +899,18 @@ impl OneStepLayout {
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .when(stage.can_try_again, |block| {
                     block.child(
                         div()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .text_color(colors.text)
                             .child(SharedString::from(stage.line.clone())),
                     )
                 })
                 .children(stage.activity.clone().map(|activity| {
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .line_clamp(2)
                         .child(SharedString::from(activity))
@@ -911,8 +922,12 @@ impl OneStepLayout {
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_1()
-                .child(div().text_xs().child(banner.text))
+                .gap(colors.sizes.space.s1)
+                .child(
+                    div()
+                        .with_text_size(colors.sizes.text.caption)
+                        .child(banner.text),
+                )
                 .child(switch_button(
                     colors,
                     "sidebar-switch-to-guided-tour",
@@ -925,7 +940,7 @@ impl OneStepLayout {
         div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .children(banner)
             .children(stage)
             .children(write)

@@ -8,7 +8,7 @@ pub fn card(colors: &Colors) -> Div {
     div()
         .rounded(px(colors.radii.card))
         .border_1()
-        .border_color(colors.subtle_border)
+        .border_color(colors.card_outline(colors.subtle_border))
         .bg(colors.surface)
         .shadow(colors.card_shadow())
 }

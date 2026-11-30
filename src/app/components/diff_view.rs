@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
@@ -20,7 +21,7 @@ use crate::viewer::{
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
-use super::palette::{CODE_FONT, Colors, Tone, inside_edge};
+use super::palette::{Colors, Tone, inside_edge};
 
 /// What a gap row asks for: a few more lines from one side, or every hidden line.
 pub enum GapAsk<'a> {
@@ -308,8 +309,8 @@ impl RenderOnce for DiffRow {
             .flex()
             .overflow_hidden()
             .when(!line.wraps, Styled::whitespace_nowrap)
-            .font_family(*CODE_FONT)
-            .text_sm()
+            .font_family(colors.fonts.code)
+            .with_text_size(colors.sizes.text.code)
             .when_some(self.on_scroll_x, |row, on_scroll_x| {
                 row.on_scroll(move |event, window, cx| {
                     let delta = event.delta.pixel_delta(window.line_height());
@@ -401,7 +402,7 @@ pub(super) fn with_selection(
 }
 
 /// Lays `style` over the styles in `range`; the styles must stay sorted and apart.
-fn laid_over(
+pub(super) fn laid_over(
     highlights: &[(Range<usize>, HighlightStyle)],
     selected: Range<usize>,
     selection_style: HighlightStyle,
@@ -468,7 +469,7 @@ pub fn piece_row(colors: &Colors) -> Div {
     div()
         .w_full()
         .border_x_1()
-        .border_color(colors.subtle_border)
+        .border_color(colors.card_outline(colors.subtle_border))
 }
 
 pub const PIECE_HEADER_HEIGHT: Pixels = px(34.);
@@ -534,8 +535,8 @@ impl RenderOnce for PieceHeader {
             .h(PIECE_HEADER_HEIGHT)
             .flex()
             .items_center()
-            .px_3()
-            .gap_2()
+            .px(colors.sizes.space.s3)
+            .gap(colors.sizes.space.s2)
             .bg(colors.header_band())
             .border_1()
             .when(!self.is_pinned, |header| {
@@ -546,8 +547,8 @@ impl RenderOnce for PieceHeader {
                     .rounded_b(px(colors.radii.card))
                     .shadow(colors.card_shadow())
             })
-            .border_color(colors.subtle_border)
-            .text_sm()
+            .border_color(colors.card_outline(colors.subtle_border))
+            .with_text_size(colors.sizes.text.body)
             .children(self.fold_toggle)
             .child(
                 div()
@@ -555,10 +556,11 @@ impl RenderOnce for PieceHeader {
                     .min_w_0()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .font_family(*CODE_FONT)
+                    .font_family(colors.fonts.code)
+                    .with_text_size(colors.sizes.text.code)
                     .child(
                         div()
                             .flex()
@@ -625,14 +627,14 @@ impl RenderOnce for PieceMarker {
         let name = self.piece.shown_name().map(SharedString::from);
         box_row(&colors, self.edges)
             .group("piece-marker")
-            .h(px(24.))
+            .h(colors.sizes.control.compact)
             .flex()
             .items_center()
-            .gap_2()
-            .px_3()
+            .gap(colors.sizes.space.s2)
+            .px(colors.sizes.space.s3)
             .border_t_1()
-            .text_xs()
-            .font_family(*CODE_FONT)
+            .with_text_size(colors.sizes.text.code_label)
+            .font_family(colors.fonts.code)
             .text_color(colors.muted_text)
             .child(
                 div()
@@ -651,7 +653,7 @@ impl RenderOnce for PieceMarker {
                 div()
                     .flex()
                     .flex_none()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .opacity(0.)
                     .group_hover("piece-marker", |buttons| buttons.opacity(1.))
                     .children(self.buttons),
@@ -660,24 +662,24 @@ impl RenderOnce for PieceMarker {
 }
 
 /// The space under a piece box, before the next one.
-pub fn piece_end() -> gpui::AnyElement {
-    div().pb_4().into_any_element()
+pub fn piece_end(colors: &Colors) -> gpui::AnyElement {
+    div().pb(colors.sizes.space.s4).into_any_element()
 }
 
 pub fn no_change_since_read_row(colors: &Colors, edges: BoxEdges) -> impl IntoElement {
     box_row(colors, edges)
-        .px_2()
-        .py_1()
-        .text_sm()
+        .px(colors.sizes.space.s2)
+        .py(colors.sizes.space.s1)
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("No change since you read it")
 }
 
 pub fn only_whitespace_row(colors: &Colors, edges: BoxEdges) -> impl IntoElement {
     box_row(colors, edges)
-        .px_2()
-        .py_1()
-        .text_sm()
+        .px(colors.sizes.space.s2)
+        .py(colors.sizes.space.s1)
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("Only whitespace changed.")
 }
@@ -699,14 +701,14 @@ pub fn rendered_block_row(
     box_row(colors, edges).child(
         div()
             .flex()
-            .px_2()
-            .gap_3()
+            .px(colors.sizes.space.s2)
+            .gap(colors.sizes.space.s3)
             .child(div().flex_none().w(px(3.)).rounded(px(1.5)).bg(bar))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .py_1()
+                    .py(colors.sizes.space.s1)
                     .when(change == Some(BlockChange::Removed), |text| {
                         text.opacity(0.5)
                     })
@@ -717,9 +719,9 @@ pub fn rendered_block_row(
 
 pub fn rendered_file_waiting_row(colors: &Colors, edges: BoxEdges) -> impl IntoElement {
     box_row(colors, edges)
-        .px_2()
-        .py_1()
-        .text_sm()
+        .px(colors.sizes.space.s2)
+        .py(colors.sizes.space.s1)
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("Reading the file…")
 }
@@ -736,9 +738,9 @@ pub fn binary_file_row(
     box_row(colors, edges).child(
         div()
             .id(id)
-            .px_2()
-            .py_1()
-            .text_sm()
+            .px(colors.sizes.space.s2)
+            .py(colors.sizes.space.s1)
+            .with_text_size(colors.sizes.text.body)
             .cursor_pointer()
             .text_color(colors.muted_text)
             .tooltip(tooltip({
@@ -775,8 +777,8 @@ pub fn hunk_gap(
             icon,
             name,
         )
-        .h(px(22.))
-        .w(px(22.))
+        .h(colors.sizes.control.mini)
+        .w(colors.sizes.control.mini)
         .on_click(move |_, window, cx| on_ask(GapAsk::More(&more), window, cx))
     };
     let down = gap.after_above.as_ref().map(|more| {
@@ -820,13 +822,13 @@ pub fn hunk_gap(
     let has_asks = down.is_some() || up.is_some();
     let band = round_inside(colors, edges, div())
         .id(id)
-        .h(px(28.))
-        .px_2()
+        .h(colors.sizes.control.row)
+        .px(colors.sizes.space.s2)
         .flex()
         .items_center()
-        .gap_1()
+        .gap(colors.sizes.space.s1)
         .bg(colors.surface)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .children(up)
         .children(down)
@@ -834,6 +836,6 @@ pub fn hunk_gap(
         .when(!has_asks, |band| {
             band.child(sized_icon(Icon::Ellipsis, colors.muted_text, px(12.)))
         })
-        .child(div().pl_1().child(label));
+        .child(div().pl(colors.sizes.space.s1).child(label));
     box_row(colors, edges).child(band)
 }

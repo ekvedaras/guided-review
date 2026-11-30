@@ -1,6 +1,7 @@
 //! The card a hover of the title bar's issue button shows: what the host says of the issue, or for a
 //! ticket, its link.
 
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
@@ -49,11 +50,11 @@ fn state_tone(state: IssueState) -> Tone {
 
 fn pill(colors: &Colors, text: &str) -> Div {
     div()
-        .px_2()
+        .px(colors.sizes.space.s2)
         .rounded(px(colors.radii.pill))
         .border_1()
         .border_color(colors.border)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .child(SharedString::from(text.to_owned()))
 }
@@ -69,15 +70,15 @@ pub fn issue_card(
 ) -> Div {
     let card = div()
         .w(px(ISSUE_CARD_WIDTH))
-        .p_3()
+        .p(colors.sizes.space.s3)
         .flex()
         .flex_col()
-        .gap_2()
-        .text_sm()
+        .gap(colors.sizes.space.s2)
+        .with_text_size(colors.sizes.text.body)
         .bg(colors.overlay)
         .border_1()
         .border_color(colors.border)
-        .rounded(px(colors.radii.card))
+        .rounded(px(colors.radii.panel))
         .shadow(colors.overlay_shadow());
     let Some(details) = details else {
         return card.child(
@@ -89,23 +90,23 @@ pub fn issue_card(
     };
     let tone = colors.tone(state_tone(details.state));
     let state = div()
-        .px_2()
+        .px(colors.sizes.space.s2)
         .rounded(px(colors.radii.pill))
         .border_1()
         .border_color(tone.border)
         .bg(tone.background)
         .text_color(tone.text)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .child(details.state.label());
     let author = details.author.as_deref().map(|author| {
         div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(SharedString::from(format!("by {author}")))
     });
     let assignees = (!details.assignees.is_empty()).then(|| {
         div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(SharedString::from(format!(
                 "Assigned to {}",
@@ -115,7 +116,7 @@ pub fn issue_card(
     card.child(
         div()
             .flex()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(
                 div()
                     .flex_none()
@@ -137,7 +138,7 @@ pub fn issue_card(
         div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(state)
             .children(author),
     )
@@ -146,7 +147,7 @@ pub fn issue_card(
             div()
                 .flex()
                 .flex_wrap()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .children(details.labels.iter().map(|label| pill(colors, label))),
         )
     })
@@ -154,14 +155,14 @@ pub fn issue_card(
     .children(body.map(|body| {
         div()
             .relative()
-            .pt_2()
+            .pt(colors.sizes.space.s2)
             .border_t_1()
             .border_color(colors.border)
             .child(
                 div()
                     .id("issue-card-body")
                     .max_h(px(ISSUE_BODY_HEIGHT))
-                    .pr_3()
+                    .pr(colors.sizes.space.s3)
                     .overflow_y_scroll()
                     .track_scroll(scroll)
                     .child(MarkdownView::new(format!("issue-card-{link}"), body)),

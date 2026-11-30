@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Fails when code under src/app spaces with gpui's numbered methods (gap_2, px_4, mt_neg_1, ...) instead of
+# the theme's spacing steps, colors.sizes.space: spacing is a size of the theme, as text sizes are.
+# Zero (gap_0, px_0) is no size and passes.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+numbered='\.(gap(_[xy])?|[pm][xytblr]?)(_neg)?_[0-9][0-9a-z_]*\('
+if found=$(grep -rnoE --include='*.rs' "$numbered" src/app | grep -vE '_0\($'); then
+    echo "$found"
+    echo "space with colors.sizes.space, not gpui's numbered spacing methods (CODING_STANDARDS.md)" >&2
+    exit 1
+fi

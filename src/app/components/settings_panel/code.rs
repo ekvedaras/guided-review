@@ -1,15 +1,16 @@
 //! The Code page: the editor code opens in, more lines, the language servers and the clones.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px,
 };
 
-use super::super::button::{ButtonKind, ButtonSize, icon_button, icon_label_button};
+use super::super::button::{ButtonKind, ButtonSize, icon_button, icon_label_button, switch};
 use super::super::icon::{Icon, sized_icon};
 use super::super::motion::pop_when_shown;
-use super::super::palette::{CODE_FONT, Colors};
+use super::super::palette::{Colors, OnOffLook};
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{ClonePart, Editing, SettingsPanel, Slot, rising, setting_row};
 use crate::ide::{IdeChoice, IdeTemplate};
@@ -57,7 +58,7 @@ impl SettingsPanel {
         let tiles = div()
             .flex()
             .flex_wrap()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .child(preset(
                 "ide-jetbrains",
                 "JetBrains",
@@ -89,7 +90,7 @@ impl SettingsPanel {
                     div()
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .child(
                             self.text_box(
                                 "ide-template",
@@ -104,9 +105,9 @@ impl SettingsPanel {
                                     editing.ide.text = text;
                                 },
                             )
-                            .font_family(*CODE_FONT),
+                            .font_family(colors.fonts.code),
                         )
-                        .child(div().text_xs().text_color(colors.muted_text).child(
+                        .child(div().with_text_size(colors.sizes.text.caption).text_color(colors.muted_text).child(
                             "A link or a shell command. {path} and {line} become the file and the line.",
                         )),
                     "ide-custom-rise",
@@ -126,7 +127,7 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .child(tiles)
             .children(detail)
             .child(Self::problem_lines(editing, Slot::Ide, colors))
@@ -141,7 +142,7 @@ impl SettingsPanel {
         let rows = editing.settings.language_servers();
         if rows.is_empty() {
             return div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child("No repo yet. The Definition card asks on the first hover in a repo.")
                 .into_any_element();
@@ -149,47 +150,70 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .children(rows.iter().enumerate().map(|(index, row)| {
-                let segments = [ServerAnswer::Yes, ServerAnswer::No]
-                    .into_iter()
-                    .map(|answer| {
-                        Segment::new(
-                            if answer.is_yes() { "yes" } else { "no" },
-                            if answer.is_yes() { "Use" } else { "Do not use" },
-                            cx.listener(move |this, _, _, cx| {
-                                this.edit(cx, |editing| {
-                                    editing.settings.change_language_servers(index, answer);
-                                });
-                            }),
-                        )
-                    })
-                    .collect();
+                let repo = SharedString::from(row.codebase.to_string());
+                let is_yes = row.answer.is_yes();
+                let answer = match colors.on_off_look() {
+                    OnOffLook::Segmented => {
+                        Self::use_or_not_segments(index, row.answer, cx).into_any_element()
+                    }
+                    OnOffLook::Switch => switch(
+                        colors,
+                        SharedString::from(format!("language-servers-{index}")),
+                        is_yes,
+                        format!("Use language servers for {repo}"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit(cx, |editing| {
+                            editing
+                                .settings
+                                .change_language_servers(index, ServerAnswer::of(!is_yes));
+                        });
+                    }))
+                    .into_any_element(),
+                };
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap_x_6()
+                    .gap_x(colors.sizes.space.s6)
                     .child(
                         div()
                             .min_w_0()
                             .truncate()
-                            .font_family(*CODE_FONT)
-                            .text_sm()
-                            .child(SharedString::from(row.codebase.to_string())),
+                            .font_family(colors.fonts.code)
+                            .with_text_size(colors.sizes.text.body)
+                            .child(repo),
                     )
-                    .child(
-                        Segmented::new(
-                            SharedString::from(format!("language-servers-{index}")),
-                            SegmentLayout::Row {
-                                segment_width: px(110.),
-                            },
-                            segments,
-                        )
-                        .picked(Some(usize::from(!row.answer.is_yes()))),
-                    )
+                    .child(answer)
             }))
             .into_any_element()
+    }
+
+    fn use_or_not_segments(index: usize, answer: ServerAnswer, cx: &Context<Self>) -> Segmented {
+        let segments = [ServerAnswer::Yes, ServerAnswer::No]
+            .into_iter()
+            .map(|choice| {
+                Segment::new(
+                    if choice.is_yes() { "yes" } else { "no" },
+                    if choice.is_yes() { "Use" } else { "Do not use" },
+                    cx.listener(move |this, _, _, cx| {
+                        this.edit(cx, |editing| {
+                            editing.settings.change_language_servers(index, choice);
+                        });
+                    }),
+                )
+            })
+            .collect();
+        Segmented::new(
+            SharedString::from(format!("language-servers-{index}")),
+            SegmentLayout::Row {
+                segment_width: px(110.),
+            },
+            segments,
+        )
+        .picked(Some(usize::from(!answer.is_yes())))
     }
 
     pub(super) fn more_lines(
@@ -200,7 +224,7 @@ impl SettingsPanel {
     ) -> impl IntoElement {
         let focus = editing.more_lines.focus.clone();
         let note = div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(editing.default_more_lines_note.clone());
         let input = focus.map(|focus| {
@@ -219,8 +243,13 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(setting_row("Lines per step", note, div().children(input)))
+            .gap(colors.sizes.space.s3)
+            .child(setting_row(
+                colors,
+                "Lines per step",
+                note,
+                div().children(input),
+            ))
             .child(Self::problem_lines(editing, Slot::MoreLines, colors))
     }
 
@@ -241,11 +270,11 @@ impl SettingsPanel {
         };
         if editing.settings.clones().is_empty() {
             return div()
-                .py_4()
+                .py(colors.sizes.space.s4)
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap_3()
+                .gap(colors.sizes.space.s3)
                 .rounded(px(colors.radii.control))
                 .border_1()
                 .border_dashed()
@@ -265,11 +294,11 @@ impl SettingsPanel {
                         .flex()
                         .flex_col()
                         .items_center()
-                        .gap_1()
+                        .gap(colors.sizes.space.s1)
                         .child(div().font_weight(FontWeight::MEDIUM).child("No clones yet"))
                         .child(
                             div()
-                                .text_sm()
+                                .with_text_size(colors.sizes.text.body)
                                 .text_color(colors.muted_text)
                                 .child("Add one so code links open files from your own checkout."),
                         ),
@@ -296,19 +325,20 @@ impl SettingsPanel {
                 };
                 Some(
                     div()
-                        .px_3()
-                        .py_2p5()
+                        .px(colors.sizes.space.s3)
+                        .py(colors.sizes.space.s2p5)
                         .flex()
                         .flex_col()
-                        .gap_1p5()
+                        .gap(colors.sizes.space.s1p5)
                         .when(row > 0, |line| {
-                            line.border_t_1().border_color(colors.subtle_border)
+                            line.border_t_1()
+                                .border_color(colors.row_divider(colors.subtle_border))
                         })
                         .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap_3()
+                                .gap(colors.sizes.space.s3)
                                 .child(
                                     self.text_box(
                                         SharedString::from(format!("clone-repo-{row}")),
@@ -330,7 +360,7 @@ impl SettingsPanel {
                                         .min_w_0()
                                         .flex()
                                         .items_center()
-                                        .gap_2()
+                                        .gap(colors.sizes.space.s2)
                                         .child(sized_icon(Icon::FolderOpen, folder_color, px(14.)))
                                         .child(
                                             div()
@@ -339,9 +369,9 @@ impl SettingsPanel {
                                                 .overflow_hidden()
                                                 .whitespace_nowrap()
                                                 .text_ellipsis_middle()
-                                                .text_xs()
+                                                .with_text_size(colors.sizes.text.caption)
                                                 .when(has_folder, |path| {
-                                                    path.font_family(*CODE_FONT)
+                                                    path.font_family(colors.fonts.code)
                                                 })
                                                 .text_color(folder_color)
                                                 .child(label),
@@ -386,15 +416,15 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .rounded(px(colors.radii.control))
                     .border_1()
-                    .border_color(colors.subtle_border)
-                    .bg(colors.background)
+                    .border_color(colors.card_outline(colors.subtle_border))
+                    .bg(colors.well_fill())
                     .children(rows),
             )
             .child(
@@ -411,12 +441,12 @@ fn note_row(colors: &Colors, icon: Icon) -> gpui::Div {
     div()
         .flex()
         .items_center()
-        .gap_2()
-        .px_3()
-        .py_2()
+        .gap(colors.sizes.space.s2)
+        .px(colors.sizes.space.s3)
+        .py(colors.sizes.space.s2)
         .rounded(px(colors.radii.control))
         .bg(colors.inset)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(sized_icon(icon, colors.muted_text, px(14.)))
 }
@@ -443,7 +473,7 @@ fn ide_tile(
         .justify_center()
         .rounded(px(colors.radii.inner))
         .border_1()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .font_weight(FontWeight::BOLD)
         .text_color(ink)
         .map(|mark| {
@@ -472,8 +502,8 @@ fn ide_tile(
         .min_w(px(120.))
         .flex()
         .flex_col()
-        .gap_2p5()
-        .p_3()
+        .gap(colors.sizes.space.s2p5)
+        .p(colors.sizes.space.s3)
         .rounded(px(colors.radii.control))
         .border_1()
         .cursor_pointer()
@@ -491,7 +521,7 @@ fn ide_tile(
         .child(mark)
         .child(
             div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(ink)
                 .child(name),

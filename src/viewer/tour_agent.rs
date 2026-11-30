@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, bail};
 use sha2::{Digest, Sha256};
 
+use super::fuzzy::SearchQuery;
 use super::ports::PullsOfBranchPort;
 use super::review_place::ReviewPlace;
 use super::toasts::ToastTone;
@@ -107,21 +108,58 @@ pub struct AgentChoice {
     pub started_by_app: bool,
 }
 
+/// Chars of what a choice's row shows that a search matched.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChoiceMarks {
+    pub space: Vec<usize>,
+    pub terminal: Vec<usize>,
+    /// Of `AgentChoice::checkout_label`.
+    pub checkout: Vec<usize>,
+    pub folder: Vec<usize>,
+}
+
 impl AgentChoice {
-    /// Whether every word of `query` is in its space, terminal, folder, repo or branch, ignoring case.
-    pub fn matches(&self, query: &str) -> bool {
-        let haystack = format!(
-            "{} {} {} {} {}",
-            self.space,
-            self.terminal,
-            self.folder.display(),
-            self.repo.as_ref().map_or_default(ToString::to_string),
-            self.branch.as_ref().map_or_default(BranchName::as_str),
-        )
-        .to_lowercase();
-        query
-            .split_whitespace()
-            .all(|word| haystack.contains(&word.to_lowercase()))
+    /// Where its folder's clone comes from and the branch it has out, as the row shows them.
+    pub fn checkout_label(&self) -> String {
+        match (&self.repo, &self.branch) {
+            (Some(repo), Some(branch)) => format!("{} · {}", repo.repo, branch.as_str()),
+            (None, Some(branch)) => format!("no origin · {}", branch.as_str()),
+            _ => "not a git checkout".to_owned(),
+        }
+    }
+
+    /// The letters of the row's texts that `query` matches.
+    pub fn matched_by(&self, query: &SearchQuery) -> ChoiceMarks {
+        let mut marks = query
+            .highlights_in(&[
+                self.space.clone(),
+                self.terminal.to_string(),
+                self.checkout_label(),
+                self.folder.display().to_string(),
+            ])
+            .into_iter();
+        ChoiceMarks {
+            space: marks.next().unwrap_or_default(),
+            terminal: marks.next().unwrap_or_default(),
+            checkout: marks.next().unwrap_or_default(),
+            folder: marks.next().unwrap_or_default(),
+        }
+    }
+
+    /// The choices `query` matches in their space, terminal, folder, repo or branch, best first.
+    pub fn ranked(choices: Vec<Self>, query: &str) -> Vec<Self> {
+        SearchQuery::new(query).ranked(choices, |choice| {
+            vec![
+                choice.space.clone(),
+                choice.terminal.to_string(),
+                choice.folder.display().to_string(),
+                choice.repo.as_ref().map_or_default(ToString::to_string),
+                choice
+                    .branch
+                    .as_ref()
+                    .map_or_default(|branch| branch.as_str().to_owned()),
+            ]
+        })
     }
 
     /// Whether it carries the subject's label of `role`.

@@ -38,7 +38,7 @@ use crate::app::components::loading_screen::LoadingScreen;
 use crate::app::components::markdown_view::PreparedMarkdown;
 use crate::app::components::motion::{Edge, SCREEN, SCREEN_SLIDE, slide_in};
 use crate::app::components::new_commits_banner::NewCommitsBanner;
-use crate::app::components::palette::{CODE_FONT, Colors, TEXT_FONT, Tone};
+use crate::app::components::palette::{Colors, Tone, WithTextSize};
 use crate::app::components::picture_zoom::{PictureZoom, use_picture_zoom};
 use crate::app::components::pr_switcher::{
     DropShownReview, PrSwitcherView, PrSwitching, SwitcherPlace,
@@ -89,6 +89,7 @@ mod scroll;
 mod sidebar;
 mod stations_view;
 mod title_bar;
+mod title_bar_fit;
 
 actions!(
     one_step,
@@ -192,6 +193,8 @@ pub struct OneStepLayout {
     page_drag: ScrollbarDrag,
     issue_card_drag: ScrollbarDrag,
     frame_stats: FrameStatsHook,
+    /// What the title bar measured of its last frame, to decide which actions show their names.
+    title_bar_fit: Rc<std::cell::RefCell<title_bar_fit::TitleBarFit>>,
     #[cfg(feature = "snapshots")]
     _snapshots: Option<gpui::Task<()>>,
     jump: Entity<JumpPalette>,
@@ -329,7 +332,7 @@ impl OneStepLayout {
                         .read(cx)
                         .review()
                         .palette(query, running_build());
-                    palette.update(cx, |palette, _| palette.set_groups(groups));
+                    palette.update(cx, |palette, cx| palette.set_groups(groups, cx));
                 }
                 JumpEvent::Act(action) => this.act((*action).into(), window, cx),
                 JumpEvent::Picked(target) => this.jump_to(target, cx),
@@ -410,6 +413,7 @@ impl OneStepLayout {
             page_drag: ScrollbarDrag::default(),
             issue_card_drag: ScrollbarDrag::default(),
             frame_stats,
+            title_bar_fit: Rc::default(),
             #[cfg(feature = "snapshots")]
             _snapshots: scenes::start(window, cx),
             jump,
@@ -1115,8 +1119,11 @@ impl OneStepLayout {
         cx: &mut Context<Self>,
     ) {
         let session = self.session.read(cx);
-        let font_size = window.rem_size() * 0.875;
-        let font_id = window.text_system().resolve_font(&gpui::font(*CODE_FONT));
+        let colors = Colors::active(cx);
+        let font_size = colors.code_text_pixels(window.rem_size());
+        let font_id = window
+            .text_system()
+            .resolve_font(&gpui::font(colors.fonts.code));
         let char_width = window
             .text_system()
             .advance(font_id, font_size, 'm')
@@ -1186,7 +1193,7 @@ fn page_column_row(
 ) -> AnyElement {
     let column = div()
         .relative()
-        .px_6()
+        .px(colors.sizes.space.s6)
         .when(is_in_focused_change, |column| {
             column.child(
                 div()
@@ -1301,18 +1308,19 @@ impl Render for OneStepLayout {
             expect(unused_mut, reason = "the gallery picture has no code")
         )]
         let mut pinned_header = self.pinned_file_header(pinned_header_top, cx);
-        let screen = div().size_full().child(
-            list(
-                self.screen_list.clone(),
-                cx.processor(move |this, index, _window, cx| {
-                    let row = this.render_row(index, selected.as_ref().as_ref(), cx);
-                    let is_focused = this.session.read(cx).rows().is_in_focused_change(index);
-                    page_column_row(&Colors::active(cx), index, row, is_focused)
-                }),
-            )
-            .pt(PAGE_TOP)
-            .size_full(),
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the page is rows of code and prose whose heights are known only once drawn, with no selection, and its scrollbar sits in the title bar"
+        )]
+        let page = list(
+            self.screen_list.clone(),
+            cx.processor(move |this, index, _window, cx| {
+                let row = this.render_row(index, selected.as_ref().as_ref(), cx);
+                let is_focused = this.session.read(cx).rows().is_in_focused_change(index);
+                page_column_row(&Colors::active(cx), index, row, is_focused)
+            }),
         );
+        let screen = div().size_full().child(page.pt(PAGE_TOP).size_full());
         let screen = slide_in(
             screen,
             ("screen", self.screen_travel.arrival().count()),
@@ -1499,7 +1507,8 @@ impl Render for OneStepLayout {
             } else {
                 colors.sidebar_ground()
             })
-            .font_family(*TEXT_FONT)
+            .font_family(colors.fonts.text)
+            .with_text_size(colors.sizes.text.prose)
             .text_color(colors.text)
             .child(self.sidebar(cx))
             .child(
@@ -1510,13 +1519,13 @@ impl Render for OneStepLayout {
                     .flex()
                     .flex_col()
                     .bg(colors.background)
-                    .rounded_l(px(colors.radii.card))
+                    .rounded_l(colors.page_corner())
                     .when(!is_writing_tour, |page| {
                         page.border_l_1()
                             .border_color(colors.subtle_border)
                             .shadow(colors.page_shadow())
                     })
-                    .child(self.title_bar(is_writing_tour, cx))
+                    .child(self.title_bar(is_writing_tour, window, cx))
                     .children(old_head.clone().map(|old_head| {
                         NewCommitsBanner::new(
                             old_head,

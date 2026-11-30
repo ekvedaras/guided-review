@@ -7,7 +7,7 @@ use gpui::{Image, ImageFormat};
 use regex::Regex;
 use usvg::fontdb::{Database, Family, ID, Query};
 
-use super::palette::{INSTALLED_FONTS, TEXT_FONT};
+use super::palette::{INSTALLED_FONTS, OS_FONTS};
 use crate::image_facts::{self, PixelSize};
 use crate::platform::Os;
 
@@ -16,7 +16,7 @@ const MAX_SVG_SIDE_PX: f32 = 4096.;
 
 static OPTIONS: LazyLock<usvg::Options<'static>> = LazyLock::new(|| {
     let mut fonts = INSTALLED_FONTS.clone();
-    fonts.set_sans_serif_family(*TEXT_FONT);
+    fonts.set_sans_serif_family(OS_FONTS.drawn_text);
     let emoji_face = emoji_face(&fonts);
     let default_fallback = usvg::FontResolver::default_fallback_selector();
     usvg::Options {

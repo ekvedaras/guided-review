@@ -1,5 +1,7 @@
 use gpui::Rgba;
-use guided_review::app::components::palette::{Appearance, Colors, Theme, Tone};
+use guided_review::app::components::palette::{
+    Appearance, Colors, ListKind, MacAccent, Theme, Tone,
+};
 use guided_review::platform::{OmarchyPalette, ThemeColor};
 use guided_review::viewer::Capture;
 
@@ -22,6 +24,18 @@ fn contrast(text: Rgba, ground: Rgba) -> f32 {
     a.max(b) / a.min(b)
 }
 
+fn over(top: Rgba, under: Rgba) -> Rgba {
+    let channel = |top_channel: f32, under_channel: f32| {
+        under_channel + (top_channel - under_channel) * top.a
+    };
+    Rgba {
+        r: channel(top.r, under.r),
+        g: channel(top.g, under.g),
+        b: channel(top.b, under.b),
+        a: 1.,
+    }
+}
+
 fn hex(color: Rgba) -> String {
     format!("#{:06x}", u32::from(color) >> 8)
 }
@@ -35,29 +49,44 @@ fn shortfalls(theme: Theme) -> Vec<String> {
             pairs.push((format!("{text_name} on {ground_name}"), text, *ground));
         }
     };
-    let page_grounds = [
-        ("background", colors.background),
+    let sidebar = [
         ("sidebar top", colors.sidebar.start),
         ("sidebar bottom", colors.sidebar.end),
+    ];
+    let with_sidebar = |grounds: &[(&'static str, Rgba)]| [grounds, &sidebar[..]].concat();
+    // A hovered or selected row may be translucent: it is read over what it lies on.
+    let selected = colors.selected_row(ListKind::Content).fill;
+    let page_grounds = with_sidebar(&[
+        ("background", colors.background),
         ("surface", colors.surface),
-        ("hover", colors.hover),
+        ("hover on the page", over(colors.hover, colors.background)),
+        ("hover on a card", over(colors.hover, colors.surface)),
+        ("hover on an overlay", over(colors.hover, colors.overlay)),
+        (
+            "hover on the sidebar",
+            over(colors.hover, colors.sidebar.start),
+        ),
+        (
+            "selected row on the sidebar",
+            over(selected, colors.sidebar.start),
+        ),
+        ("selected row on an overlay", over(selected, colors.overlay)),
         ("current", colors.current),
         ("overlay", colors.overlay),
         ("page_wash top", colors.page_wash.start),
-    ];
+    ]);
     on("text", colors.text, &page_grounds);
     on("muted_text", colors.muted_text, &page_grounds);
+    on("search_match", colors.search_match, &page_grounds);
     on(
         "accent",
         colors.accent,
-        &[
+        &with_sidebar(&[
             ("background", colors.background),
             ("surface", colors.surface),
             ("current", colors.current),
             ("page_wash top", colors.page_wash.start),
-            ("sidebar top", colors.sidebar.start),
-            ("sidebar bottom", colors.sidebar.end),
-        ],
+        ]),
     );
     for (name, tone, own_ground) in [
         ("success", colors.success, colors.success_background),
@@ -67,12 +96,10 @@ fn shortfalls(theme: Theme) -> Vec<String> {
         on(
             name,
             tone,
-            &[
+            &with_sidebar(&[
                 ("background", colors.background),
                 ("its own background", own_ground),
-                ("sidebar top", colors.sidebar.start),
-                ("sidebar bottom", colors.sidebar.end),
-            ],
+            ]),
         );
     }
     on(
@@ -161,12 +188,11 @@ fn shortfalls(theme: Theme) -> Vec<String> {
     on(
         "sidebar_text",
         colors.sidebar_text,
-        &[
-            ("sidebar top", colors.sidebar.start),
-            ("sidebar bottom", colors.sidebar.end),
-            ("hover", colors.hover),
+        &with_sidebar(&[
+            ("hover", over(colors.hover, colors.sidebar.start)),
+            ("selected row", over(selected, colors.sidebar.start)),
             ("pressed", colors.pressed),
-        ],
+        ]),
     );
     pairs
         .into_iter()
@@ -235,6 +261,68 @@ fn every_text_colour_of_the_dark_appearance_reads_at_body_contrast() {
         shortfalls(Theme::Own(Appearance::Dark)),
         Vec::<String>::new()
     );
+}
+
+const ACCENTS: [MacAccent; 8] = [
+    MacAccent::Graphite,
+    MacAccent::Red,
+    MacAccent::Orange,
+    MacAccent::Yellow,
+    MacAccent::Green,
+    MacAccent::Blue,
+    MacAccent::Purple,
+    MacAccent::Pink,
+];
+
+fn mac_themes() -> Vec<Theme> {
+    ACCENTS
+        .into_iter()
+        .flat_map(|accent| {
+            [Appearance::Light, Appearance::Dark].map(|appearance| Theme::Mac(appearance, accent))
+        })
+        .collect()
+}
+
+#[test]
+fn every_text_colour_of_the_mac_theme_reads_at_body_contrast() {
+    for theme in mac_themes() {
+        assert_eq!(shortfalls(theme), Vec::<String>::new(), "{theme:?}");
+    }
+}
+
+#[test]
+fn the_strong_fills_and_the_ground_of_inline_code_stand_out_in_the_mac_theme() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        for tone in [Tone::Accent, Tone::Danger] {
+            let strong = colors.strong_tone(tone);
+            assert!(
+                contrast(strong.text, strong.background) >= BODY_TEXT,
+                "{theme:?}: {tone:?} text on its fill"
+            );
+            assert!(
+                contrast(strong.background, colors.background) >= STRONG_FILL_AGAINST_PAGE,
+                "{theme:?}: the {tone:?} fill on the page"
+            );
+        }
+        let least = match theme.appearance() {
+            Appearance::Light => INLINE_CODE_LIGHT,
+            Appearance::Dark => INLINE_CODE_DARK,
+        };
+        for ground in [colors.background, colors.surface] {
+            assert!(
+                contrast(colors.inline_code, ground) >= least,
+                "{theme:?}: inline code"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_mac_theme_tells_added_from_removed() {
+    for theme in mac_themes() {
+        assert!(tells_added_from_removed(&theme.colors()), "{theme:?}");
+    }
 }
 
 const fn palette(
@@ -484,4 +572,140 @@ fn a_theme_s_own_red_and_green_are_kept() {
 
 fn hue(color: Rgba) -> f32 {
     gpui::Hsla::from(color).h * 360.
+}
+
+/// How far a hovered row stands from the ground of the panel its list lies on: a list's hover must
+/// show clearly on every theme (docs/wiki/review-ux.md, "Every list follows one set of rules").
+const HOVER_APART: f32 = 1.1;
+
+#[test]
+fn a_hovered_row_stands_apart_from_the_panel_its_list_lies_on_in_every_theme() {
+    let themes = [
+        ("own light".to_owned(), Theme::Own(Appearance::Light)),
+        ("own dark".to_owned(), Theme::Own(Appearance::Dark)),
+    ]
+    .into_iter()
+    .chain(
+        mac_themes()
+            .into_iter()
+            .map(|theme| (format!("{theme:?}"), theme)),
+    )
+    .chain(
+        THEMES
+            .into_iter()
+            .map(|(name, palette)| (name.to_owned(), Theme::Omarchy(palette))),
+    );
+    let faint: Vec<String> = themes
+        .filter_map(|(name, theme)| {
+            let colors = theme.colors();
+            let ratio = contrast(over(colors.hover, colors.overlay), colors.overlay);
+            (ratio < HOVER_APART).then(|| format!("{name}: {ratio:.3}"))
+        })
+        .collect();
+
+    assert_eq!(faint, Vec::<String>::new());
+}
+
+fn saturation(color: Rgba) -> f32 {
+    gpui::Hsla::from(color).s
+}
+
+#[test]
+fn a_coloured_word_in_the_mac_theme_keeps_the_saturation_of_its_system_colour() {
+    let dull: Vec<String> = mac_themes()
+        .into_iter()
+        .flat_map(|theme| {
+            let colors = theme.colors();
+            [
+                ("success", colors.success, 0.5),
+                ("warning", colors.warning, 0.9),
+                ("danger", colors.danger, 0.9),
+            ]
+            .into_iter()
+            .filter(move |(_, color, least)| saturation(*color) < *least)
+            .map(move |(name, color, _)| format!("{theme:?} {name} {}", hex(color)))
+        })
+        .collect();
+
+    assert_eq!(dull, Vec::<String>::new());
+}
+
+#[test]
+fn a_mark_that_holds_no_text_is_the_mac_system_colour_and_in_other_themes_the_text_colour() {
+    for appearance in [Appearance::Light, Appearance::Dark] {
+        let own = Theme::Own(appearance).colors();
+        for tone in [Tone::Success, Tone::Warning, Tone::Danger, Tone::Accent] {
+            assert_eq!(
+                own.mark(tone),
+                own.tone(tone).text,
+                "own {appearance:?} {tone:?}"
+            );
+        }
+        let mac = Theme::Mac(appearance, MacAccent::Blue).colors();
+        let brighter: Vec<Tone> = [Tone::Success, Tone::Warning, Tone::Danger]
+            .into_iter()
+            .filter(|tone| luminance(mac.mark(*tone)) < luminance(mac.tone(*tone).text))
+            .collect();
+        match appearance {
+            Appearance::Light => assert_eq!(
+                brighter,
+                Vec::<Tone>::new(),
+                "light marks are lighter than their words"
+            ),
+            Appearance::Dark => {}
+        }
+    }
+}
+
+/// How far the page behind a modal, dimmed by the scrim, stands from the modal's own ground: in the dark
+/// the panel is deeper than the page, so its hairline edge and shadow carry the separation.
+const PANEL_APART_FROM_PAGE: [(Appearance, f32); 2] =
+    [(Appearance::Light, 1.25), (Appearance::Dark, 1.04)];
+/// The least contrast the label colour keeps on a modal's ground, over the body floor.
+const PANEL_TEXT: f32 = 12.;
+/// Likewise on a selected row of the panel, which is a step lighter than the ground.
+const SELECTED_ROW_TEXT: f32 = 9.;
+
+#[test]
+fn the_mac_theme_s_modal_ground_gives_its_text_high_contrast_and_stands_apart_from_the_page_behind()
+{
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        let behind = over(colors.scrim, colors.background);
+        let apart = contrast(colors.overlay, behind);
+        let least = PANEL_APART_FROM_PAGE
+            .iter()
+            .find(|(appearance, _)| matches!(theme, Theme::Mac(own, _) if own == *appearance))
+            .map_or(1., |(_, least)| *least);
+        assert!(
+            apart >= least,
+            "{theme:?}: the panel {} on the dimmed page {} is {apart:.2}",
+            hex(colors.overlay),
+            hex(behind)
+        );
+        let text = contrast(colors.text, colors.overlay);
+        assert!(
+            text >= PANEL_TEXT,
+            "{theme:?}: text on the panel is {text:.2}"
+        );
+        let selected = over(colors.selected_row(ListKind::Content).fill, colors.overlay);
+        let selected_text = contrast(colors.text, selected);
+        assert!(
+            selected_text >= SELECTED_ROW_TEXT,
+            "{theme:?}: text on a selected row of the panel is {selected_text:.2}"
+        );
+    }
+}
+
+#[test]
+fn the_dark_mac_panel_is_darker_than_the_page_it_floats_over() {
+    for accent in ACCENTS {
+        let colors = Theme::Mac(Appearance::Dark, accent).colors();
+        assert!(
+            luminance(colors.overlay) < luminance(colors.background),
+            "{accent:?}: panel {} page {}",
+            hex(colors.overlay),
+            hex(colors.background)
+        );
+    }
 }

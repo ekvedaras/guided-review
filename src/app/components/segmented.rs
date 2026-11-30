@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -124,20 +125,32 @@ impl RenderOnce for Segmented {
         let layout = self.layout;
         let is_compact = self.is_compact;
         let (thumb_ground, thumb_border, picked_text) = match self.thumb_tone {
-            Tone::Neutral => (colors.raised_fill(), colors.border, colors.accent),
+            Tone::Neutral => (colors.thumb_fill(), colors.border, colors.accent),
             tone => {
                 let tone = colors.tone(tone);
                 (tone.background.into(), tone.border, tone.text)
             }
         };
+        let thumb_border = colors.control_outline(thumb_border);
+        let segment_height = if is_compact {
+            COMPACT_SEGMENT_HEIGHT
+        } else {
+            SEGMENT_HEIGHT
+        };
+        let track_padding = if is_compact {
+            COMPACT_TRACK_PADDING
+        } else {
+            TRACK_PADDING
+        };
+        let inner_corner = colors.capsule_or(colors.radii.inner, segment_height);
         let thumb = self.picked.map(|picked| {
             let thumb = div()
                 .absolute()
-                .rounded(px(colors.radii.inner))
+                .rounded(inner_corner)
                 .border_1()
                 .border_color(thumb_border)
                 .bg(thumb_ground)
-                .shadow(colors.control_shadow());
+                .shadow(colors.control_lift(colors.control_shadow()));
             let thumb = match layout {
                 SegmentLayout::Row { .. } => thumb.top_0().bottom_0().w(relative(1. / count)),
                 SegmentLayout::Column => thumb.left_0().right_0().h(relative(1. / count)),
@@ -176,10 +189,14 @@ impl RenderOnce for Segmented {
                     })
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .when(is_compact, |segment| segment.px_2().text_xs())
+                    .gap(colors.sizes.space.s2)
+                    .when(is_compact, |segment| {
+                        segment
+                            .px(colors.sizes.space.s2)
+                            .with_text_size(colors.sizes.text.caption)
+                    })
                     .when(!is_compact, Styled::px_3)
-                    .rounded(px(colors.radii.inner))
+                    .rounded(inner_corner)
                     .cursor_pointer()
                     .whitespace_nowrap()
                     .text_color(text)
@@ -210,14 +227,14 @@ impl RenderOnce for Segmented {
             } else {
                 TRACK_PADDING
             })
-            .rounded(px(colors.radii.control))
+            .rounded(colors.capsule_or(colors.radii.control, segment_height + track_padding * 2.))
             .border_1()
             .border_color(if self.is_invalid {
                 colors.danger
             } else {
-                colors.subtle_border
+                colors.control_outline(colors.subtle_border)
             })
-            .bg(colors.inset)
+            .bg(colors.track_fill())
             .when(matches!(layout, SegmentLayout::Row { .. }), |track| {
                 track.flex().items_center().self_start()
             })
@@ -230,6 +247,9 @@ impl RenderOnce for Segmented {
                     .children(thumb)
                     .children(segments),
             )
-            .children(self.keys.map(|keys| div().flex_none().pr_0p5().child(keys)))
+            .children(
+                self.keys
+                    .map(|keys| div().flex_none().pr(colors.sizes.space.s0p5).child(keys)),
+            )
     }
 }

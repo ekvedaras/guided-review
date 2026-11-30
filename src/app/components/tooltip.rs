@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{
     AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled,
     Window, div, px,
@@ -17,14 +18,14 @@ impl Render for Tooltip {
         fade_in(
             div()
                 .max_w(px(480.))
-                .px_2()
-                .py_1()
+                .px(colors.sizes.space.s2)
+                .py(colors.sizes.space.s1)
                 .rounded(px(colors.radii.control))
                 .border_1()
                 .border_color(colors.border)
                 .bg(colors.overlay)
                 .shadow(colors.overlay_shadow())
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.text)
                 .child(self.text.clone()),
             "tooltip",

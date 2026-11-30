@@ -114,15 +114,3 @@ fn the_selected_pull_request_stays_selected_when_new_ones_come_in_above() {
 
     assert_eq!(visible_numbers(&switcher)[switcher.selected()], selected);
 }
-
-#[test]
-fn leaving_a_row_after_entering_the_next_keeps_the_next_one_hovered() {
-    let home = TempDir::new().unwrap();
-    let mut switcher = opened(home.path());
-    switcher.loaded(Ok(listing((1..=20).rev())), &folders_in(home.path()));
-    switcher.hover(3);
-    switcher.hover(4);
-    switcher.unhover(3);
-
-    assert_eq!(switcher.hovered(), Some(4));
-}

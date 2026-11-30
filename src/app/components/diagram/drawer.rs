@@ -10,7 +10,7 @@ use merman::{
     Engine, OperationControl, RenderOutput, RenderRequest, Renderer, SvgEnvironment, SvgRequest,
 };
 
-use crate::app::components::palette::{Appearance, Colors, TEXT_FONT, Theme, font_files};
+use crate::app::components::palette::{Appearance, Colors, Fonts, Theme, font_files};
 use crate::app::components::svg_picture;
 
 /// A diagram drawn as SVG for one theme. Only this text is kept between steps;
@@ -42,7 +42,7 @@ impl Svg {
 }
 
 /// Turns Mermaid text into SVG in our colours. Loading the font is the slow part,
-/// so the drawers of the app's own looks live as long as the process, and the last Omarchy theme's until the next.
+/// so the drawers of the app's own looks and the Mac's live as long as the process, and the last Omarchy theme's until the next.
 pub struct DiagramDrawer {
     setup: Result<Setup, String>,
 }
@@ -56,19 +56,21 @@ static LIGHT: LazyLock<Arc<DiagramDrawer>> =
     LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Own(Appearance::Light))));
 static DARK: LazyLock<Arc<DiagramDrawer>> =
     LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Own(Appearance::Dark))));
-static OMARCHY: Mutex<Option<(Theme, Arc<DiagramDrawer>)>> = Mutex::new(None);
+/// The drawer of the last theme that has no static one: a Mac's accent has eight values and an Omarchy
+/// palette is the desktop's, so each is drawn for when it is asked for.
+static LAST_OTHER: Mutex<Option<(Theme, Arc<DiagramDrawer>)>> = Mutex::new(None);
 
 impl DiagramDrawer {
     pub fn for_theme(theme: Theme) -> Arc<Self> {
         match theme {
             Theme::Own(Appearance::Light) => Arc::clone(&LIGHT),
             Theme::Own(Appearance::Dark) => Arc::clone(&DARK),
-            Theme::Omarchy(_) => Self::for_omarchy(theme),
+            Theme::Mac(..) | Theme::Omarchy(_) => Self::for_last_other(theme),
         }
     }
 
-    fn for_omarchy(theme: Theme) -> Arc<Self> {
-        let mut last = OMARCHY.lock().unwrap_or_else(PoisonError::into_inner);
+    fn for_last_other(theme: Theme) -> Arc<Self> {
+        let mut last = LAST_OTHER.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((drawn_for, drawer)) = last.as_ref()
             && *drawn_for == theme
         {
@@ -111,7 +113,7 @@ impl Setup {
             request: SvgRequest {
                 pipeline: Some(output.pipeline()),
                 presentation: presentation.render_policy(),
-                environment: measured_with_app_font()?,
+                environment: measured_with_app_font(colors.fonts)?,
                 ..Default::default()
             },
         })
@@ -177,10 +179,10 @@ fn far_corner_of_shapes(group: &usvg::Group) -> Option<(f32, f32)> {
 }
 
 /// Merman places boxes around the text it measures; with any other font the labels overflow them.
-fn measured_with_app_font() -> Result<SvgEnvironment, String> {
-    let files = font_files(*TEXT_FONT);
+fn measured_with_app_font(fonts: Fonts) -> Result<SvgEnvironment, String> {
+    let files = font_files(fonts.drawn_text);
     if files.is_empty() {
-        return Err(format!("no file holds the app font {}", *TEXT_FONT));
+        return Err(format!("no file holds the app font {}", fonts.drawn_text));
     }
     let fonts = files
         .into_iter()
@@ -225,7 +227,7 @@ fn host_theme(appearance: Appearance, colors: &Colors) -> Result<HostTheme, Stri
             Appearance::Light => HostThemeAppearance::Light,
             Appearance::Dark => HostThemeAppearance::Dark,
         })
-        .try_with_font_family(*TEXT_FONT)
+        .try_with_font_family(colors.fonts.drawn_text)
         .map_err(|error| format!("the app font name is not a font family: {error}"))?;
     let theme = roles.into_iter().try_fold(theme, |theme, (role, color)| {
         theme

@@ -6,10 +6,9 @@ use std::ops::RangeInclusive;
 use gpui::{Hsla, Rgba, rgb};
 
 use super::ladder::{BLACK, WHITE};
-use super::{Appearance, CodeColors, Colors, Gradient};
+use super::mixing::{BODY_TEXT, contrast, gradient, luminance, mix, moved, over};
+use super::{Appearance, CodeColors, Colors};
 use crate::platform::OmarchyPalette;
-
-const BODY_TEXT: f32 = 4.5;
 
 pub(super) fn appearance_of(palette: OmarchyPalette) -> Appearance {
     if luminance(palette.background.rgba()) < luminance(palette.foreground.rgba()) {
@@ -39,7 +38,9 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
 
     let surface = raised_by(0.04);
     let surface_sheen = raised_by(0.02);
-    let hover = raised_by(0.08);
+    // The theme's ink laid over whatever is under it, so a hovered row shows as well on a panel, which
+    // is raised from the page, as on the page.
+    let hover = ink.opacity(0.08);
     let pressed = raised_by(0.12);
     let (sidebar, overlay, raised, inset) = match appearance {
         Appearance::Dark => (
@@ -59,7 +60,9 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
         page,
         surface,
         surface_sheen,
-        hover,
+        over(hover, page),
+        over(hover, overlay),
+        over(hover, sidebar.start),
         pressed,
         overlay,
         sidebar.start,
@@ -143,6 +146,8 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
         sidebar_text: reading(mix(ink, page, 0.08), &grounds),
         muted_text,
         text_selection: tinted(accent, 0.35),
+        search_match: accent,
+        vivid_marks: None,
         current,
         current_border: tinted(accent, 0.4),
         removed_line,
@@ -210,44 +215,4 @@ fn in_hues(color: Rgba, hues: RangeInclusive<f32>) -> Option<Rgba> {
     let degrees = h * 360.;
     (s >= LEAST_SATURATION && (hues.contains(&degrees) || hues.contains(&(degrees - 360.))))
         .then_some(color)
-}
-
-fn gradient(start: Rgba, end: Rgba) -> Gradient {
-    Gradient { start, end }
-}
-
-fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
-    let channel = |from: f32, to: f32| from + (to - from) * amount;
-    Rgba {
-        r: channel(from.r, to.r),
-        g: channel(from.g, to.g),
-        b: channel(from.b, to.b),
-        a: 1.,
-    }
-}
-
-/// The colour moved towards `end` as little as makes it `good`, or `end` when no step is.
-fn moved(color: Rgba, end: Rgba, good: impl Fn(Rgba) -> bool) -> Rgba {
-    const STEPS: u8 = 50;
-    (0..STEPS)
-        .map(|step| mix(color, end, f32::from(step) / f32::from(STEPS)))
-        .find(|color| good(*color))
-        .unwrap_or(end)
-}
-
-/// WCAG relative luminance.
-fn luminance(color: Rgba) -> f32 {
-    let linear = |channel: f32| {
-        if channel <= 0.03928 {
-            channel / 12.92
-        } else {
-            ((channel + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
-}
-
-fn contrast(one: Rgba, other: Rgba) -> f32 {
-    let (one, other) = (luminance(one) + 0.05, luminance(other) + 0.05);
-    one.max(other) / one.min(other)
 }

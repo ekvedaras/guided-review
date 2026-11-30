@@ -64,6 +64,8 @@ pub struct Field {
     frame: gpui::Div,
     focus: FocusHandle,
     is_invalid: bool,
+    /// The height of a field that holds one line, which a capsule-drawing theme rounds fully.
+    one_line: Option<Pixels>,
 }
 
 impl Field {
@@ -72,7 +74,14 @@ impl Field {
             frame: div(),
             focus: focus.clone(),
             is_invalid: false,
+            one_line: None,
         }
+    }
+
+    /// A field of one line this tall.
+    pub fn one_line(mut self, height: Pixels) -> Self {
+        self.one_line = Some(height);
+        self
     }
 
     /// What is typed cannot be saved: the edge turns danger until it is fixed.
@@ -99,9 +108,12 @@ impl RenderOnce for Field {
         let colors = Colors::active(cx);
         let frame = self
             .frame
-            .rounded(px(colors.radii.control))
+            .rounded(self.one_line.map_or_else(
+                || px(colors.radii.control),
+                |height| colors.capsule_or(colors.radii.control, height),
+            ))
             .border_1()
-            .bg(colors.background)
+            .bg(colors.well_fill())
             .cursor(CursorStyle::IBeam);
         if self.focus.is_focused(window) {
             frame
@@ -111,8 +123,8 @@ impl RenderOnce for Field {
             frame.border_color(colors.danger)
         } else {
             frame
-                .border_color(colors.border)
-                .hover(|frame| frame.border_color(colors.muted_text))
+                .border_color(colors.control_outline(colors.border))
+                .hover(|frame| frame.border_color(colors.control_outline(colors.muted_text)))
         }
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The gate: fmt, clippy, deslop-please, tests. Stops at the first failure.
+# The gate: fmt, clippy, deslop-please, named spacing, tests. Stops at the first failure.
 # Usage: scripts/check [test-filter]   (a filter runs only the matching tests)
 set -euo pipefail
 
@@ -55,6 +55,8 @@ echo "== clippy, all features"
 cargo clippy --all-targets --all-features -- -D warnings
 echo "== deslop-please"
 scripts/deslop
+echo "== spacing through the theme"
+scripts/named-spacing
 if [ -z "${CI:-}" ]; then
     echo "== allow-list lines the change adds (a warning only)"
     scripts/deslop-added "${changes_base:-origin/main}"

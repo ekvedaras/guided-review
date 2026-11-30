@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 
 use gpui::{
@@ -370,7 +371,7 @@ impl RenderOnce for FinishReviewDialog {
                     colors.danger
                 };
                 div()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(color)
                     .child(SelectableText::new(format!("finish-note-{note}"), note))
             });
@@ -378,13 +379,13 @@ impl RenderOnce for FinishReviewDialog {
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .children(mark_done)
                 .child(
                     div()
                         .flex()
                         .flex_wrap()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .children(approve_again)
                         .child(open_button),
                 )
@@ -395,7 +396,7 @@ impl RenderOnce for FinishReviewDialog {
         let wrapper = div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .children(can_finish.then_some(actions))
             .children(quick_note);
         if !is_open || !can_finish {
@@ -470,27 +471,27 @@ impl RenderOnce for FinishReviewDialog {
         };
         let warning_text = unread_warning.filter(|_| is_confirming).map(|warning| {
             div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.danger)
                 .child(unread_warning_text(&warning))
         });
         let form = div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(verdicts)
             .child(
                 Field::new(&focus_of_body)
                     .min_h(px(64.))
-                    .px_2()
-                    .py_1p5()
-                    .text_sm()
+                    .px(colors.sizes.space.s2)
+                    .py(colors.sizes.space.s1p5)
+                    .with_text_size(colors.sizes.text.body)
                     .child(body),
             )
             .children(warning_text)
             .children(problem.map(|problem| {
                 div()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(colors.danger)
                     .child(SelectableText::new(
                         format!("finish-problem-{problem}"),
@@ -501,8 +502,8 @@ impl RenderOnce for FinishReviewDialog {
                 div()
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .text_sm()
+                    .gap(colors.sizes.space.s2)
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(colors.muted_text)
                     .child(busy_dot(&colors, "finish-review-sending-dot"))
                     .child("Sending...")

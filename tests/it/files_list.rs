@@ -302,6 +302,16 @@ fn a_search_keeps_the_files_whose_path_holds_every_word_with_their_folders() {
 }
 
 #[test]
+fn a_search_matches_the_letters_of_a_path_in_order() {
+    let shop = Shop::new();
+    let mut list = shop.guided().files_list();
+
+    list.set_query("aoph");
+
+    assert_eq!(shape(&list), vec!["0app/ +2 -2", "1Order.php +2 -2"]);
+}
+
+#[test]
 fn a_search_shows_matches_inside_a_folded_folder_and_keeps_the_fold_for_after() {
     let shop = Shop::new();
     let mut list = shop.guided().files_list();
@@ -367,4 +377,40 @@ fn t_and_the_palette_open_the_files_list() {
     assert_eq!(PaletteAction::FilesList.label(), "Files list");
     assert_eq!(PaletteAction::FilesList.command(), Some(Command::FilesList));
     assert_eq!(Command::FilesList.default_chords()[0].keystroke(), "t");
+}
+
+fn matched_letters(list: &FilesList) -> Vec<(String, Vec<usize>)> {
+    list.rows()
+        .iter()
+        .map(|row| match &row.kind {
+            FilesListRowKind::Folder { label, matched, .. }
+            | FilesListRowKind::File { label, matched, .. } => (label.clone(), matched.clone()),
+        })
+        .collect()
+}
+
+#[test]
+fn a_search_marks_the_matched_letters_of_each_row_s_own_label() {
+    let shop = Shop::new();
+    let mut list = shop.guided().files_list();
+
+    list.set_query("APP ord");
+    let marked = matched_letters(&list);
+    list.set_query("");
+
+    assert_eq!(
+        marked,
+        vec![
+            ("app".to_owned(), vec![0, 1, 2]),
+            ("Order.php".to_owned(), vec![0, 1, 2]),
+        ]
+    );
+    assert_eq!(
+        matched_letters(&list)
+            .into_iter()
+            .flat_map(|(_, marks)| marks)
+            .count(),
+        0,
+        "no search, no marks"
+    );
 }

@@ -4,10 +4,12 @@ use crate::pull_request::HostSite;
 use crate::review_subject::ReviewSubject;
 
 use super::active_pr::ActivePr;
+use super::fuzzy::SearchQuery;
 use super::local_row::LocalRow;
 use super::ports::HostError;
 use super::relevant_prs::{RelevantPullRequest, RelevantPullRequests};
 use super::remembered_prs::RememberedPullRequestsFile;
+use super::scrolled_list::ListCursor;
 use crate::tour::ToursOnDisk;
 
 /// The list behind the PR title: the reviewer's relevant PRs, what each has, and what was typed
@@ -25,8 +27,6 @@ pub struct PrSwitcher {
     state: LoadState,
     is_refreshing: bool,
     is_finding_local: bool,
-    /// The nth visible row under the pointer.
-    hovered: Option<usize>,
     memory: Option<RememberedPullRequestsFile>,
     /// The list from last time could not be read, or this one could not be kept for next time.
     memory_problem: Option<String>,
@@ -48,7 +48,8 @@ pub struct SwitcherRow {
     pub is_active: bool,
     /// The repo, or the folder of a local review with no repo, that the row is listed under.
     pub group: String,
-    haystack: String,
+    /// The texts the filter reads, each matched on its own.
+    searched: Vec<String>,
 }
 
 /// What a row is: a PR the host listed, or a local change set found on disk.
@@ -108,7 +109,6 @@ impl Default for PrSwitcher {
             state: LoadState::Loading,
             is_refreshing: true,
             is_finding_local: true,
-            hovered: None,
             memory: None,
             memory_problem: None,
         }
@@ -138,24 +138,6 @@ impl PrSwitcher {
         }
         switcher.memory = Some(memory);
         switcher
-    }
-
-    /// The visible row under the pointer.
-    pub fn hovered(&self) -> Option<usize> {
-        self.hovered
-    }
-
-    /// The pointer is over the `nth` visible row.
-    pub fn hover(&mut self, nth: usize) {
-        self.hovered = Some(nth);
-    }
-
-    /// The pointer left the `nth` visible row. Rows report leaving and entering in no set order, so
-    /// leaving a row the pointer is no longer over changes nothing.
-    pub fn unhover(&mut self, nth: usize) {
-        if self.hovered == Some(nth) {
-            self.hovered = None;
-        }
     }
 
     /// A read of the list starts; the rows listed so far stay until its answer.
@@ -272,6 +254,11 @@ impl PrSwitcher {
         }
     }
 
+    /// The chars of each of `parts` that the filter matches, for a row shown in parts.
+    pub fn matches_in(&self, parts: &[&str]) -> Vec<Vec<usize>> {
+        SearchQuery::new(&self.filter).highlights_in(parts)
+    }
+
     pub fn filter(&mut self, text: &str) {
         text.clone_into(&mut self.filter);
         self.apply_filter();
@@ -283,7 +270,7 @@ impl PrSwitcher {
     }
 
     pub fn select_next(&mut self) {
-        self.select((self.selected + 1).min(self.visible.len().saturating_sub(1)));
+        self.select(self.cursor().down().at());
     }
 
     pub fn select_last(&mut self) {
@@ -291,7 +278,11 @@ impl PrSwitcher {
     }
 
     pub fn select_previous(&mut self) {
-        self.select(self.selected.saturating_sub(1));
+        self.select(self.cursor().up().at());
+    }
+
+    fn cursor(&self) -> ListCursor {
+        ListCursor::on(self.selected, self.visible.len())
     }
 
     pub fn select(&mut self, nth: usize) {
@@ -426,14 +417,15 @@ impl PrSwitcher {
     }
 
     fn apply_filter(&mut self) {
-        let lowered = self.filter.to_lowercase();
-        let words: Vec<&str> = lowered.split_whitespace().collect();
-        self.visible = self
+        let rows: Vec<(usize, &SwitcherRow)> = self
             .pull_requests
             .iter()
             .chain(&self.local)
             .enumerate()
-            .filter(|(_, row)| words.iter().all(|word| row.haystack.contains(word)))
+            .collect();
+        self.visible = SearchQuery::new(&self.filter)
+            .ranked(rows, |(_, row)| row.searched.clone())
+            .into_iter()
             .map(|(index, _)| index)
             .collect();
         self.group_visible();
@@ -444,17 +436,16 @@ impl PrSwitcher {
 
 impl SwitcherRow {
     fn of_pull_request(pull_request: RelevantPullRequest, folders: &AppFolders) -> Self {
-        let haystack = format!(
-            "{} {} {}",
+        let searched = vec![
             pull_request.url.short(),
-            pull_request.title,
-            pull_request.author.login
-        );
+            pull_request.title.clone(),
+            pull_request.author.login.to_string(),
+        ];
         let group = pull_request.url.repo.to_string();
         Self::new(
             ReviewSubject::from(pull_request.url.clone()),
             RowKind::PullRequest(pull_request),
-            &haystack,
+            searched,
             group,
             folders,
         )
@@ -463,23 +454,23 @@ impl SwitcherRow {
     fn of_local(local: LocalRow, folders: &AppFolders) -> Self {
         let subject = ReviewSubject::from(local.change_set.clone());
         let repo = local.change_set.repo().map(ToString::to_string);
-        let haystack = format!(
-            "local {} {} {}",
+        let searched = vec![
+            "local".to_owned(),
             subject.short(),
             repo.unwrap_or_default(),
-            local.change_set.branch().as_str()
-        );
+            local.change_set.branch().as_str().to_owned(),
+        ];
         let group = local.change_set.repo().map_or_else(
             || local.change_set.folder().name().into_owned(),
             ToString::to_string,
         );
-        Self::new(subject, RowKind::Local(local), &haystack, group, folders)
+        Self::new(subject, RowKind::Local(local), searched, group, folders)
     }
 
     fn new(
         subject: ReviewSubject,
         kind: RowKind,
-        haystack: &str,
+        searched: Vec<String>,
         group: String,
         folders: &AppFolders,
     ) -> Self {
@@ -490,7 +481,7 @@ impl SwitcherRow {
             is_active: false,
             subject,
             kind,
-            haystack: haystack.to_lowercase(),
+            searched,
         }
     }
 

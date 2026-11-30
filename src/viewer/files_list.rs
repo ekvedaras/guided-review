@@ -4,8 +4,10 @@
 use std::collections::BTreeSet;
 
 use super::file_tree::{FileTree, FolderPath, TreeRowKind};
+use super::fuzzy::SearchQuery;
 use super::jump::JumpTarget;
 use super::screen::Screen;
+use super::scrolled_list::ListCursor;
 use crate::file_path::FilePath;
 
 /// A screen that shows a file: a step, the safety net, or a basic tour's file screen.
@@ -41,6 +43,8 @@ pub enum FilesListRowKind {
         removed: usize,
         /// Every file under it is read.
         is_read: bool,
+        /// The chars of `label` the search matched.
+        matched: Vec<usize>,
     },
     File {
         path: FilePath,
@@ -49,6 +53,8 @@ pub enum FilesListRowKind {
         removed: usize,
         is_read: bool,
         place_count: usize,
+        /// The chars of `label` the search matched.
+        matched: Vec<usize>,
     },
 }
 
@@ -74,7 +80,7 @@ pub struct FilesList {
     folded: BTreeSet<FolderPath>,
     cursor: Option<RowKey>,
     /// Lowercase words a shown file's path must all hold; none shows every file.
-    query: Vec<String>,
+    query: SearchQuery,
 }
 
 impl FilesList {
@@ -94,7 +100,7 @@ impl FilesList {
             files,
             folded: BTreeSet::new(),
             cursor,
-            query: Vec::new(),
+            query: SearchQuery::default(),
         }
     }
 
@@ -125,12 +131,12 @@ impl FilesList {
 
     /// Down from the last row goes to the first.
     pub fn cursor_down(&mut self) {
-        self.move_cursor(1);
+        self.move_cursor(ListCursor::down);
     }
 
     /// Up from the first row goes to the last.
     pub fn cursor_up(&mut self) {
-        self.move_cursor(-1);
+        self.move_cursor(ListCursor::up);
     }
 
     /// Puts the cursor on a row by its place in `rows`, as a click does.
@@ -168,10 +174,11 @@ impl FilesList {
         }
     }
 
-    /// Keeps the files whose path holds every word of `query`, ignoring case.
+    /// Keeps the files whose path every word of `query` matches, ignoring case. The tree keeps its order:
+    /// a folder's place is its structure, not a rank.
     /// The cursor moves to the first file shown when its row is not.
     pub fn set_query(&mut self, query: &str) {
-        self.query = query.split_whitespace().map(str::to_lowercase).collect();
+        self.query = SearchQuery::new(query);
         if !self.cursor.as_ref().is_some_and(|key| self.has_row(key)) {
             let rows = self.keyed_rows();
             self.cursor = rows
@@ -219,8 +226,7 @@ impl FilesList {
     }
 
     fn is_shown(&self, file: &ListedFile) -> bool {
-        let path = file.path.as_str().to_lowercase();
-        self.query.iter().all(|word| path.contains(word.as_str()))
+        self.query.find(&[file.path.as_str()]).is_some()
     }
 
     fn files_under<'a>(
@@ -250,23 +256,38 @@ impl FilesList {
             })
     }
 
+    /// What the query matched in a row's label, which is the end of the path it searched.
+    fn matched_in_label(&self, whole: &str, label: &str) -> Vec<usize> {
+        if self.query.is_empty() || !whole.ends_with(label) {
+            return Vec::new();
+        }
+        let label_starts_at = whole.chars().count() - label.chars().count();
+        self.query
+            .highlights_in(&[whole])
+            .into_iter()
+            .flatten()
+            .filter_map(|at| at.checked_sub(label_starts_at))
+            .collect()
+    }
+
     fn has_row(&self, key: &RowKey) -> bool {
         self.keyed_rows().iter().any(|(row, _)| row == key)
     }
 
-    fn move_cursor(&mut self, by: isize) {
+    /// With the cursor on no row, down goes to the first and up to the last.
+    fn move_cursor(&mut self, step: fn(ListCursor) -> ListCursor) {
         let keys: Vec<RowKey> = self.keyed_rows().into_iter().map(|(key, _)| key).collect();
-        if keys.is_empty() {
-            return;
-        }
-        let count = keys.len().cast_signed();
         let at = self
             .cursor
             .as_ref()
-            .and_then(|cursor| keys.iter().position(|key| key == cursor))
-            .map_or(if by > 0 { -1 } else { 0 }, usize::cast_signed);
-        let next = (at + by).rem_euclid(count).cast_unsigned();
-        self.cursor = keys.into_iter().nth(next);
+            .and_then(|cursor| keys.iter().position(|key| key == cursor));
+        let next = match at {
+            Some(at) => step(ListCursor::on(at, keys.len())),
+            None => step(ListCursor::on(0, keys.len()).up()),
+        };
+        if let Some(key) = keys.into_iter().nth(next.at()) {
+            self.cursor = Some(key);
+        }
     }
 
     fn keyed_rows(&self) -> Vec<(RowKey, FilesListRow)> {
@@ -298,6 +319,7 @@ impl FilesList {
                             added: self.files_under(&path).map(|file| file.added).sum(),
                             removed: self.files_under(&path).map(|file| file.removed).sum(),
                             is_read: self.files_under(&path).all(|file| file.is_read),
+                            matched: self.matched_in_label(&path.to_string(), &label),
                             path,
                             label,
                             is_folded,
@@ -312,6 +334,7 @@ impl FilesList {
                                 removed: file.removed,
                                 is_read: file.is_read,
                                 place_count: file.places.len(),
+                                matched: self.matched_in_label(path.as_str(), &label),
                                 path,
                                 label,
                             },

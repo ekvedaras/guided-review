@@ -108,16 +108,24 @@ fn a_query_matches_letters_in_order_ignoring_case() {
     );
     assert_eq!(
         labels(&review, "README"),
-        ["File README.md", "Step Readme says hello"]
+        ["Step Readme says hello", "File README.md"],
+        "both start a word: a tie keeps reading order"
     );
     assert_eq!(labels(&review, "zzz"), [] as [String; 0]);
 }
 
 #[test]
-fn letters_scattered_inside_words_match_nothing() {
+fn letters_match_with_gaps_but_not_out_of_order() {
     let review = open(shop_tour());
 
-    assert_eq!(labels(&review, "rdtl"), [] as [String; 0]);
+    assert_eq!(
+        labels(&review, "rdtl"),
+        [
+            "Step Order totals go up",
+            "Symbol app/Order.php#Order::total"
+        ]
+    );
+    assert_eq!(labels(&review, "ltdr"), [] as [String; 0]);
     assert_eq!(
         labels(&review, "otals"),
         ["Step Order totals go up"],
@@ -279,17 +287,37 @@ fn an_empty_query_groups_steps_files_and_symbols_in_reading_order_then_actions()
 }
 
 #[test]
-fn the_group_holding_the_best_match_comes_first_and_actions_come_after_places() {
+fn groups_tie_in_reading_order_with_the_actions_last() {
     let review = open(shop_tour());
 
     assert_eq!(
         palette(&review, "README"),
-        ["Files: README.md", "Steps: Readme says hello"]
+        ["Steps: Readme says hello", "Files: README.md"]
     );
     assert_eq!(
-        palette(&review, "set"),
+        palette(&review, "sett"),
         ["Actions: Settings"],
         "actions match their names too"
+    );
+}
+
+#[test]
+fn the_group_holding_the_best_kind_of_match_comes_first_actions_included() {
+    let review = open(vec![step(
+        "settings",
+        "Settings page",
+        json!([{"file": "README.md"}]),
+    )]);
+
+    assert_eq!(
+        palette(&review, "settings"),
+        ["Actions: Settings", "Steps: Settings page"],
+        "the action is the whole query; the step only starts with it"
+    );
+    assert_eq!(
+        palette(&review, "settin"),
+        ["Steps: Settings page", "Actions: Settings"],
+        "both start with it: a tie keeps the places first"
     );
 }
 

@@ -1,5 +1,6 @@
 //! The Keys section: every command with the keys it answers to, and a way to press new ones.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, FontWeight, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
@@ -12,8 +13,8 @@ use crate::viewer::{Chord, Command, KeyProblem, ShortcutGroup, in_group};
 use super::super::button::{ButtonKind, ButtonSize, button};
 use super::super::icon::{Icon, sized_icon};
 use super::super::key_cap::{CapGround, chord_caps};
-use super::super::palette::Colors;
-use super::super::step_notes::note_label;
+use super::super::palette::{Colors, Tone};
+use super::super::step_notes::list_heading;
 use super::{Editing, SettingsPanel};
 
 /// The command whose next key press is taken as its new key, for as long as the interceptor lives.
@@ -76,23 +77,24 @@ impl SettingsPanel {
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
-                .child(note_label(group.title()).text_color(colors.muted_text))
+                .gap(colors.sizes.space.s2)
+                .with_text_size(colors.sizes.text.body)
+                .child(list_heading(colors, group.title()).text_color(colors.muted_text))
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .rounded(px(colors.radii.control))
                         .border_1()
-                        .border_color(colors.subtle_border)
-                        .bg(colors.background)
+                        .border_color(colors.card_outline(colors.subtle_border))
+                        .bg(colors.well_fill())
                         .children(rows),
                 )
         });
         div()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap(colors.sizes.space.s4)
             .children(self.key_problem_lines(&problems, colors, cx))
             .children(groups)
     }
@@ -107,7 +109,7 @@ impl SettingsPanel {
             div()
                 .flex()
                 .flex_col()
-                .gap_1p5()
+                .gap(colors.sizes.space.s1p5)
                 .children(problems.iter().enumerate().map(|(at, problem)| {
                     let remove = match problem {
                         KeyProblem::UnknownCommand(name) => Some(name.clone()),
@@ -116,10 +118,14 @@ impl SettingsPanel {
                     div()
                         .flex()
                         .items_center()
-                        .gap_2()
-                        .text_xs()
+                        .gap(colors.sizes.space.s2)
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.danger)
-                        .child(sized_icon(Icon::CircleAlert, colors.danger, px(13.)))
+                        .child(sized_icon(
+                            Icon::CircleAlert,
+                            colors.mark(Tone::Danger),
+                            px(13.),
+                        ))
                         .child(div().min_w_0().child(SharedString::from(problem.message())))
                         .children(remove.map(|name| {
                             button(
@@ -172,14 +178,19 @@ impl SettingsPanel {
             div()
                 .flex()
                 .items_center()
-                .gap_1p5()
+                .gap(colors.sizes.space.s1p5)
                 .children(chords.into_iter().enumerate().map(|(at, chord)| {
                     div()
                         .flex()
                         .items_center()
-                        .gap_1p5()
+                        .gap(colors.sizes.space.s1p5)
                         .when(at > 0, |joined| {
-                            joined.child(div().text_xs().text_color(colors.muted_text).child("or"))
+                            joined.child(
+                                div()
+                                    .with_text_size(colors.sizes.text.caption)
+                                    .text_color(colors.muted_text)
+                                    .child("or"),
+                            )
                         })
                         .child(chord_caps(colors, chord, CapGround::Page))
                 }))
@@ -221,13 +232,14 @@ impl SettingsPanel {
             }))
         });
         div()
-            .px_3()
-            .py_2()
+            .px(colors.sizes.space.s3)
+            .py(colors.sizes.space.s2)
             .flex()
             .items_center()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .when(has_rule_above, |row| {
-                row.border_t_1().border_color(colors.subtle_border)
+                row.border_t_1()
+                    .border_color(colors.row_divider(colors.subtle_border))
             })
             .child(div().flex_1().min_w_0().child(command.label()))
             .child(div().w(px(190.)).flex_none().child(keys))
@@ -237,7 +249,7 @@ impl SettingsPanel {
                     .flex()
                     .flex_none()
                     .justify_end()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .child(change)
                     .children(reset),
             )

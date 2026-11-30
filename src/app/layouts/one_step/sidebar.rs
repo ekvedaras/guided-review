@@ -1,6 +1,7 @@
 //! The sidebar under the stations: the offers (changed on disk, Move to PR, a clone), the file tree
 //! or route, and the settings row.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -75,19 +76,25 @@ impl OneStepLayout {
             })),
         });
         let failure = match repin_progress {
-            JobProgress::Failed(reason) => Some(div().text_xs().text_color(colors.danger).child(
-                SelectableText::new("sidebar-repin-failure", reason.to_string()),
-            )),
+            JobProgress::Failed(reason) => Some(
+                div()
+                    .with_text_size(colors.sizes.text.caption)
+                    .text_color(colors.danger)
+                    .child(SelectableText::new(
+                        "sidebar-repin-failure",
+                        reason.to_string(),
+                    )),
+            ),
             JobProgress::Idle | JobProgress::Running { .. } => None,
         };
         div()
             .flex()
             .flex_col()
             .items_start()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.warning)
                     .child(news.line.clone()),
             )
@@ -106,10 +113,10 @@ impl OneStepLayout {
             .flex()
             .flex_col()
             .items_start()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.accent)
                     .child(offer.heading.clone()),
             )
@@ -117,7 +124,7 @@ impl OneStepLayout {
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .child(
                         icon_label_button(
                             colors,
@@ -165,7 +172,7 @@ impl OneStepLayout {
         let failure = match offer.state() {
             CloneOfferState::Failed(reason) => Some(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.danger)
                     .child(SelectableText::new(
                         "sidebar-clone-failure",
@@ -218,10 +225,10 @@ impl OneStepLayout {
         div()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.warning)
                     .child(offer.line()),
             )
@@ -230,7 +237,7 @@ impl OneStepLayout {
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .child(clone)
                     .children(other_folder)
                     .children(not_now),
@@ -428,7 +435,10 @@ impl OneStepLayout {
                             }))
                             .child(row_label(SharedString::from(label.clone())))
                             .children(repin_note.map(|note| {
-                                div().text_xs().text_color(colors.muted_text).child(note)
+                                div()
+                                    .with_text_size(colors.sizes.text.caption)
+                                    .text_color(colors.muted_text)
+                                    .child(note)
                             }))
                         }
                     }
@@ -519,18 +529,18 @@ impl OneStepLayout {
         });
         let header = div()
             .flex_none()
-            .px_4()
-            .pt_4()
-            .pb_3()
+            .px(colors.sizes.space.s4)
+            .pt(colors.sizes.space.s4)
+            .pb(colors.sizes.space.s3)
             .flex()
             .flex_col()
-            .gap_3()
-            .children(
-                sidebar
-                    .local_heading
-                    .clone()
-                    .map(|heading| div().text_xs().text_color(colors.muted_text).child(heading)),
-            )
+            .gap(colors.sizes.space.s3)
+            .children(sidebar.local_heading.clone().map(|heading| {
+                div()
+                    .with_text_size(colors.sizes.text.caption)
+                    .text_color(colors.muted_text)
+                    .child(heading)
+            }))
             .children(disk_news)
             .children(move_offer)
             .child(match sidebar.basic_mode_label {
@@ -548,7 +558,7 @@ impl OneStepLayout {
             .h_full()
             .flex()
             .flex_col()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .child(
                 TitleBarArea::new("sidebar-title-bar", gpui::transparent_black())
                     .edge(TitleBarEdge::Open)
@@ -557,7 +567,7 @@ impl OneStepLayout {
                             .pl(title_inset())
                             .flex()
                             .items_center()
-                            .gap_2()
+                            .gap(colors.sizes.space.s2)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(colors.muted_text)
                             .child("Guided review")
@@ -571,7 +581,7 @@ impl OneStepLayout {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .py_2()
+                    .py(colors.sizes.space.s2)
                     .flex()
                     .flex_col()
                     .gap_px()
@@ -590,8 +600,8 @@ impl OneStepLayout {
     fn settings_row(&self, colors: &Colors, cx: &mut Context<Self>) -> impl IntoElement {
         let foot_button = |id: &'static str, icon: Icon, name: &'static str, command, intent| {
             button(colors, id, ButtonKind::Ghost, ButtonSize::Regular)
-                .px_2()
-                .gap_1p5()
+                .px(colors.sizes.space.s2)
+                .gap(colors.sizes.space.s1p5)
                 .child(button_icon(
                     colors,
                     ButtonKind::Ghost,
@@ -604,7 +614,7 @@ impl OneStepLayout {
                 .on_click(cx.listener(move |this, _, window, cx| this.act(intent, window, cx)))
         };
         let row = div()
-            .px_2()
+            .px(colors.sizes.space.s2)
             .flex()
             .items_center()
             .justify_between()
@@ -636,11 +646,16 @@ impl OneStepLayout {
                 Command::Shortcuts,
                 Intent::ToggleShortcuts,
             ));
-        let version = div().px_4().pt_1().pb_2().flex().child(
-            version_link(colors, "sidebar-version", colors.faint_text())
-                .text_xs()
-                .line_height(px(12.)),
-        );
+        let version = div()
+            .px(colors.sizes.space.s4)
+            .pt(colors.sizes.space.s1)
+            .pb(colors.sizes.space.s2)
+            .flex()
+            .child(
+                version_link(colors, "sidebar-version", colors.faint_text())
+                    .with_text_size(colors.sizes.text.caption)
+                    .line_height(px(12.)),
+            );
         div().flex_none().child(row).child(version)
     }
 }
@@ -659,20 +674,24 @@ fn update_button(colors: &Colors, cx: &App) -> Option<impl IntoElement + use<>> 
         ButtonKind::Tinted
     };
     Some(
-        div().flex_none().px_4().pt_2().child(
-            icon_label_button(
-                colors,
-                "update-app",
-                kind,
-                ButtonSize::Regular,
-                Icon::ArrowUp,
-                action,
-            )
-            .w_full()
-            .when(!is_installing, |button| {
-                button.on_click(move |_, _, cx| updater.update(cx, Updater::act))
-            }),
-        ),
+        div()
+            .flex_none()
+            .px(colors.sizes.space.s4)
+            .pt(colors.sizes.space.s2)
+            .child(
+                icon_label_button(
+                    colors,
+                    "update-app",
+                    kind,
+                    ButtonSize::Regular,
+                    Icon::ArrowUp,
+                    action,
+                )
+                .w_full()
+                .when(!is_installing, |button| {
+                    button.on_click(move |_, _, cx| updater.update(cx, Updater::act))
+                }),
+            ),
     )
 }
 
@@ -681,7 +700,7 @@ fn progress_meter(colors: &Colors, progress: ReadProgress, unit: ReadUnit) -> im
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .child(
             div()
                 .flex()

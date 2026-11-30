@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use crate::build::Build;
 use crate::update::running_build;
 use gpui::{AnimationElement, Div, ElementId, ParentElement, Styled, div, phi, px};
@@ -12,14 +13,14 @@ pub fn chip(colors: &Colors, tone: Tone) -> Div {
         .flex_none()
         .flex()
         .items_center()
-        .gap_1()
-        .px_1p5()
-        .rounded(px(colors.radii.inner))
+        .gap(colors.sizes.space.s1)
+        .px(colors.sizes.space.s1p5)
+        .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.compact))
         .border_1()
-        .border_color(tone.border)
+        .border_color(colors.control_outline(tone.border))
         .bg(tone.background)
         .text_color(tone.text)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .line_height(phi())
 }
 
@@ -46,15 +47,15 @@ pub fn notice_band(colors: &Colors, tone: Tone) -> Div {
     let tone = colors.tone(tone);
     div()
         .flex_none()
-        .px_6()
-        .py_1p5()
+        .px(colors.sizes.space.s6)
+        .py(colors.sizes.space.s1p5)
         .flex()
         .items_center()
-        .gap_3()
+        .gap(colors.sizes.space.s3)
         .bg(tone.background)
         .border_b_1()
         .border_color(tone.border)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(tone.text)
 }
 
@@ -67,10 +68,10 @@ pub fn dropping_in(band: Div, id: impl Into<ElementId>) -> AnimationElement<Div>
 pub fn callout(colors: &Colors, tone: Tone) -> Div {
     let tone = colors.tone(tone);
     div()
-        .px_4()
-        .py_3()
+        .px(colors.sizes.space.s4)
+        .py(colors.sizes.space.s3)
         .rounded(px(colors.radii.card))
         .border_1()
-        .border_color(tone.border)
+        .border_color(colors.card_outline(tone.border))
         .bg(tone.background)
 }

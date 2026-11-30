@@ -71,15 +71,15 @@ impl RenderOnce for NewCommitsBanner {
             JobProgress::Idle | JobProgress::Running { .. } => None,
         };
         let band = notice_band(&colors, Tone::Warning)
-            .py_2()
+            .py(colors.sizes.space.s2)
             .flex_col()
             .items_start()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(message)
                     .children(button),
             )

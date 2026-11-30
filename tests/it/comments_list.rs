@@ -9,9 +9,9 @@ use guided_review::pull_request::Sha;
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::{BasicTour, GuidedTour, TourPin};
 use guided_review::viewer::{
-    Command, CommentId, CommentsList, Effect, Intent, Overlay, PageRow, PaletteAction, Review,
-    ReviewStateFile, ReviewThread, Screen, Side, ThreadComment, ThreadId, ThreadVisit,
-    WindowMoment,
+    Command, CommentId, CommentsList, CommentsRowMarks, Effect, Intent, Overlay, PageRow,
+    PaletteAction, Review, ReviewStateFile, ReviewThread, Screen, Side, ThreadComment, ThreadId,
+    ThreadVisit, WindowMoment,
 };
 use serde_json::{Value, json};
 
@@ -832,4 +832,77 @@ fn a_search_keeps_the_threads_whose_place_author_or_words_hold_every_word_resolv
     list.set_query("");
     assert_eq!(ids(&list), ["on-config"]);
     assert_eq!(list.thread_count(), 2);
+}
+
+#[test]
+fn a_search_matches_letters_with_gaps_and_puts_better_matches_first_under_a_heading() {
+    let shop = Shop::with_pull();
+    let review = shop.open_with(
+        two_steps(),
+        &[
+            thread(
+                "loose",
+                "app/Order.php",
+                7,
+                vec![comment("alice", "Re-total it")],
+            ),
+            thread(
+                "starts",
+                "app/Order.php",
+                8,
+                vec![comment("bob", "Totals differ")],
+            ),
+            thread(
+                "inside",
+                "app/Order.php",
+                9,
+                vec![comment("bob", "Subtotal differs")],
+            ),
+        ],
+    );
+    let mut list = review.comments_list();
+
+    list.set_query("");
+    assert_eq!(ids(&list), ["loose", "starts", "inside"]);
+
+    list.set_query("total");
+    assert_eq!(ids(&list), ["loose", "starts", "inside"]);
+
+    list.set_query("totals");
+    assert_eq!(
+        ids(&list),
+        ["starts", "inside"],
+        "the letters of totals appear in order in Subtotal differs, but only starts has the word"
+    );
+
+    list.set_query("differ");
+    assert_eq!(ids(&list), ["starts", "inside"]);
+
+    list.set_query("tals");
+    assert_eq!(ids(&list), ["starts", "inside"]);
+}
+
+#[test]
+fn a_search_marks_the_letters_it_matched_in_each_row_s_author_first_line_and_place() {
+    let shop = Shop::with_pull();
+    let review = shop.open_with(
+        two_steps(),
+        &[thread(
+            "on-order",
+            "app/Order.php",
+            7,
+            vec![comment("alice", "Why two?")],
+        )],
+    );
+    let mut list = review.comments_list();
+
+    list.set_query("ali order two");
+    let marks = list.sections()[0].groups[0].rows[0].matched.clone();
+    list.set_query("");
+    let unmarked = list.sections()[0].groups[0].rows[0].matched.clone();
+
+    assert_eq!(marks.author, [0, 1, 2]);
+    assert_eq!(marks.place, [4, 5, 6, 7, 8]);
+    assert_eq!(marks.first_line, [4, 5, 6]);
+    assert_eq!(unmarked, CommentsRowMarks::default());
 }

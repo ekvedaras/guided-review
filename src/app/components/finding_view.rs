@@ -1,11 +1,12 @@
 //! A finding of the AI review on the page: a card marked as AI, with its severity, under the line it is about,
 //! and marked outdated with what its lines said once new commits changed them.
 
+use crate::app::components::palette::WithTextSize;
 use std::collections::HashMap;
 
 use gpui::{
     AnyElement, App, Context, Div, FocusHandle, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, prelude::FluentBuilder as _, px,
+    Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::viewer::{KeyCap, Modifier};
@@ -51,13 +52,18 @@ pub fn talk<'a>(
             WhyAuthor::TourAgent => "Tour agent",
         };
         div()
-            .pl_3()
+            .pl(colors.sizes.space.s3)
             .border_l_2()
             .border_color(colors.border)
             .flex()
             .flex_col()
-            .gap_0p5()
-            .child(div().text_xs().text_color(colors.muted_text).child(who))
+            .gap(colors.sizes.space.s0p5)
+            .child(
+                div()
+                    .with_text_size(colors.sizes.text.caption)
+                    .text_color(colors.muted_text)
+                    .child(who),
+            )
             .child(
                 MarkdownView::new(
                     format!("finding-{id}-why-{at}"),
@@ -77,17 +83,17 @@ pub fn finding_card(
     actions: impl IntoElement,
 ) -> Div {
     card(colors)
-        .m_2()
-        .px_3()
-        .py_2()
+        .m(colors.sizes.space.s2)
+        .px(colors.sizes.space.s3)
+        .py(colors.sizes.space.s2)
         .flex()
         .flex_col()
-        .gap_1p5()
+        .gap(colors.sizes.space.s1p5)
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .children(finding_chips(colors, row.severity))
                 .children(
                     row.outdated
@@ -106,14 +112,14 @@ pub fn finding_card(
         )
         .children(row.fix.as_ref().map(|line| {
             div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child(line.to_string())
         }))
         .children(talk(colors, &row.id, &row.thread))
         .children(row.asked.as_ref().map(|line| {
             div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child(line.to_string())
         }))
@@ -258,11 +264,11 @@ impl FindingQuestions {
             div()
                 .flex()
                 .flex_col()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(
                     Field::new(&open.focus)
-                        .px_3()
-                        .h(px(36.))
+                        .px(colors.sizes.space.s3)
+                        .h(colors.sizes.control.field)
                         .flex()
                         .items_center()
                         .child(text_box),
@@ -271,8 +277,8 @@ impl FindingQuestions {
                     div()
                         .flex()
                         .items_center()
-                        .gap_3()
-                        .text_xs()
+                        .gap(colors.sizes.space.s3)
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(key_hint(
                             colors,

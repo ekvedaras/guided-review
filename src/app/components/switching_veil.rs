@@ -1,11 +1,11 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{
     App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
     Styled, Window, div, px,
 };
 
 use super::motion::{STATE, busy_dot, busy_sweep, fade_in, rise_in};
-use super::palette::{Colors, TEXT_FONT};
-use super::title_bar::TITLE_BAR_HEIGHT;
+use super::palette::Colors;
 use crate::review_subject::ReviewSubject;
 
 /// Dims the PR on screen while the picked one opens, so the window plainly says it is busy.
@@ -27,12 +27,12 @@ impl RenderOnce for SwitchingVeil {
         let colors = Colors::active(cx);
         let panel = div()
             .min_w(px(360.))
-            .px_6()
-            .pt_5()
-            .pb_6()
+            .px(colors.sizes.space.s6)
+            .pt(colors.sizes.space.s5)
+            .pb(colors.sizes.space.s6)
             .flex()
             .flex_col()
-            .gap_4()
+            .gap(colors.sizes.space.s4)
             .rounded(px(colors.radii.card))
             .border_1()
             .border_color(colors.border)
@@ -42,12 +42,12 @@ impl RenderOnce for SwitchingVeil {
                 div()
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(busy_dot(&colors, "veil-dot"))
                     .child(
                         div()
                             .text_color(colors.text)
-                            .text_lg()
+                            .with_text_size(colors.sizes.text.veil)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(self.label),
                     ),
@@ -56,7 +56,7 @@ impl RenderOnce for SwitchingVeil {
         fade_in(
             div()
                 .absolute()
-                .top(px(TITLE_BAR_HEIGHT))
+                .top(colors.sizes.control.title_bar)
                 .left_0()
                 .right_0()
                 .bottom_0()
@@ -65,7 +65,7 @@ impl RenderOnce for SwitchingVeil {
                 .justify_center()
                 .bg(colors.scrim)
                 .occlude()
-                .font_family(*TEXT_FONT),
+                .font_family(colors.fonts.text),
             "switching-veil",
             STATE,
         )

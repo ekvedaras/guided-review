@@ -1,5 +1,6 @@
 //! The one scrollbar look: a thumb on the edge of what scrolls, that shows where the view is. The page,
-//! the PR switcher, the issue card and the Definition card all draw it here, so they look the same.
+//! every list with a selection (`scrolled_list`), the issue card and the Definition card all draw it
+//! here, so they look the same.
 
 use gpui::prelude::FluentBuilder;
 use std::rc::Rc;

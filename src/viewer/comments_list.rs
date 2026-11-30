@@ -2,8 +2,10 @@
 //! the screen that shows it, so the reviewer finds a thread among the changes and goes to it.
 
 use super::findings_list::shortened_place_within;
+use super::fuzzy::{Rank, SearchQuery};
 use super::review_thread::{ReviewThread, ThreadComment, ThreadId};
 use super::screen::Screen;
+use super::scrolled_list::ListCursor;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommentsListRow {
@@ -21,6 +23,16 @@ pub struct CommentsListRow {
     pub is_resolved: bool,
     pub is_outdated: bool,
     pub is_under_cursor: bool,
+    /// The chars of the shown texts the search matched.
+    pub matched: CommentsRowMarks,
+}
+
+/// Chars of the author, the first line and the place of a row that a search matched.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommentsRowMarks {
+    pub author: Vec<usize>,
+    pub first_line: Vec<usize>,
+    pub place: Vec<usize>,
 }
 
 /// The rows of one screen, under its heading: "Step 3 · Title", "Safety net", a basic tour's file, or
@@ -74,8 +86,7 @@ pub struct CommentsList {
     threads: Vec<ListedThread>,
     cursor: usize,
     resolved_are_shown: bool,
-    /// The search's words, lowercased.
-    query: Vec<String>,
+    query: SearchQuery,
 }
 
 impl CommentsList {
@@ -90,7 +101,7 @@ impl CommentsList {
             all,
             cursor: 0,
             resolved_are_shown: false,
-            query: Vec::new(),
+            query: SearchQuery::default(),
         }
         .unfolded_without_open_threads()
     }
@@ -166,31 +177,38 @@ impl CommentsList {
         list
     }
 
-    /// Keeps the threads whose place, authors or words hold every word of `query`, ignoring case.
-    /// A search shows the resolved threads it keeps too; the fold is back when it is cleared. The
-    /// cursor goes to the first row.
+    /// Keeps the threads whose place, authors or words every word of `query` matches, ignoring case.
+    /// A search shows the resolved threads it keeps too; the fold is back when it is cleared. Under
+    /// one heading the better matches come first, since the headings and the open and resolved
+    /// sections stay as they are. The cursor goes to the first row.
     pub fn set_query(&mut self, query: &str) {
-        self.query = query.split_whitespace().map(str::to_lowercase).collect();
+        self.query = SearchQuery::new(query);
         self.threads = self.searched();
         self.cursor = 0;
     }
 
     fn searched(&self) -> Vec<ListedThread> {
-        self.all
+        let mut found: Vec<(Rank, ListedThread)> = self
+            .all
             .iter()
-            .filter(|listed| {
+            .filter_map(|listed| {
                 let thread = &listed.thread;
-                let words = std::iter::once(thread.path.to_string())
+                let fields: Vec<String> = std::iter::once(thread.path.to_string())
                     .chain(thread.comments.iter().flat_map(|comment| {
                         [comment.shown_author(), comment.shown_body().to_owned()]
                     }))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-                    .to_lowercase();
-                self.query.iter().all(|word| words.contains(word.as_str()))
+                    .collect();
+                Some((self.query.find(&fields)?.rank(), listed.clone()))
             })
-            .cloned()
-            .collect()
+            .collect();
+        found
+            .chunk_by_mut(|before, after| {
+                before.1.thread.is_resolved == after.1.thread.is_resolved
+                    && before.1.shown_on.as_ref().map(|(screen, _)| screen)
+                        == after.1.shown_on.as_ref().map(|(screen, _)| screen)
+            })
+            .for_each(|run| run.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank)));
+        found.into_iter().map(|(_, listed)| listed).collect()
     }
 
     fn resolved_shown_now(&self) -> bool {
@@ -290,9 +308,23 @@ impl CommentsList {
     }
 
     fn row_at(&self, position: usize, listed: &ListedThread) -> CommentsListRow {
+        let row = row_of(listed);
         CommentsListRow {
             is_under_cursor: self.stop_of(position) == Some(self.cursor),
-            ..row_of(listed)
+            matched: self.marks_of(&row),
+            ..row
+        }
+    }
+
+    fn marks_of(&self, row: &CommentsListRow) -> CommentsRowMarks {
+        let mut marks = self
+            .query
+            .highlights_in(&[&row.author, &row.first_line, &row.place])
+            .into_iter();
+        CommentsRowMarks {
+            author: marks.next().unwrap_or_default(),
+            first_line: marks.next().unwrap_or_default(),
+            place: marks.next().unwrap_or_default(),
         }
     }
 
@@ -303,19 +335,12 @@ impl CommentsList {
             .map(|listed| &listed.thread.id)
     }
 
-    /// Past the last stop the cursor comes round to the first.
     pub fn cursor_down(&mut self) {
-        self.cursor = (self.cursor + 1)
-            .checked_rem(self.stop_count())
-            .unwrap_or(0);
+        self.cursor = ListCursor::on(self.cursor, self.stop_count()).down().at();
     }
 
-    /// Before the first stop the cursor comes round to the last.
     pub fn cursor_up(&mut self) {
-        self.cursor = self
-            .cursor
-            .checked_sub(1)
-            .unwrap_or_else(|| self.stop_count().saturating_sub(1));
+        self.cursor = ListCursor::on(self.cursor, self.stop_count()).up().at();
     }
 }
 
@@ -341,6 +366,7 @@ fn row_of(listed: &ListedThread) -> CommentsListRow {
         is_resolved: thread.is_resolved,
         is_outdated: thread.is_outdated,
         is_under_cursor: false,
+        matched: CommentsRowMarks::default(),
     }
 }
 

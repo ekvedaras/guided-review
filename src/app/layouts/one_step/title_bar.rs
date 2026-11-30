@@ -1,5 +1,6 @@
 //! The title bar: the PR's title, its merge route, status, checks and related issues.
 
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -12,8 +13,9 @@ use gpui::{
 
 use super::OneStepLayout;
 use super::issue_card::{CardSide, issue_card};
+use super::title_bar_fit::{ActionKey, Drawn, Part, PartRole};
 use crate::app::components::button::{
-    ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button,
+    ButtonKind, button, button_keys, icon_label_button, toolbar_action,
 };
 use crate::app::components::chip::chip;
 use crate::app::components::icon::{Icon, icon, sized_icon};
@@ -21,15 +23,15 @@ use crate::app::components::key_cap::{KeyLabel, key_cap};
 use crate::app::components::markdown_view::{InlineMarkdown, PreparedMarkdown};
 use crate::app::components::motion::{glide_to, glide_to_share};
 use crate::app::components::overlay::popover;
-use crate::app::components::palette::{CODE_FONT, Colors, Tone, TrailStage};
+use crate::app::components::palette::{Colors, Tone, ToolbarLook, TrailStage};
 use crate::app::components::scrollbar::scrollbar;
 use crate::app::components::thread_view::avatar_circle;
 use crate::app::components::title_bar::{TitleBarArea, TitleBarEdge};
 use crate::app::components::tooltip::tooltip;
 use crate::viewer::RelatedIssue;
 use crate::viewer::{
-    AutoMerge, CheckList, CheckState, Checks, Command, Intent, MergeChange, MergeOffer, Merging,
-    OpenPrStatus, PrStatus, Readiness,
+    ActionForm, AutoMerge, CheckList, CheckState, Checks, Command, Intent, MergeChange, MergeOffer,
+    Merging, OpenPrStatus, PrStatus, Readiness,
 };
 
 impl OneStepLayout {
@@ -37,6 +39,7 @@ impl OneStepLayout {
     pub(super) fn title_bar(
         &self,
         is_writing_tour: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let colors = Colors::active(cx);
@@ -53,77 +56,109 @@ impl OneStepLayout {
         let status = review.pr_status();
         let merge_in_flight = review.merge_in_flight();
         let merging = review.merging();
-        let jump = button(
-            &colors,
+        let issue_label = issue_label(&self.session.read(cx).review().related_issues());
+        let mut present: Vec<(ActionKey, SharedString)> = Vec::new();
+        if review.can_open_pr() {
+            present.push((ActionKey::OpenPr, "Open PR".into()));
+        }
+        present.extend(
+            issue_label
+                .as_ref()
+                .map(|(label, _)| (ActionKey::Issue, label.clone())),
+        );
+        present.extend(host.map(|host| (ActionKey::Host, host.name().into())));
+        present.push((ActionKey::Jump, "Jump".into()));
+        let window_width = window.viewport_size().width;
+        let icon_width = colors.button_height(colors.sizes.toolbar);
+        let adapts = colors.toolbar_look() == ToolbarLook::Adapts;
+        let forms = if adapts {
+            self.title_bar_fit
+                .borrow()
+                .forms(window_width, &present, icon_width)
+        } else {
+            vec![ActionForm::Labelled; present.len()]
+        };
+        let form_of = |key: ActionKey| {
+            present
+                .iter()
+                .zip(&forms)
+                .find_map(|((acts, _), form)| (*acts == key).then_some(*form))
+                .unwrap_or(ActionForm::Labelled)
+        };
+        let jump = toolbar_action(
             "title-bar-jump",
-            ButtonKind::Ghost,
-            ButtonSize::Small,
-        )
-        .child(button_icon(
-            &colors,
-            ButtonKind::Ghost,
-            ButtonSize::Small,
             Icon::Search,
-        ))
-        .child("Jump")
-        .child(button_keys(&colors, ButtonKind::Ghost, Command::Jump, cx))
+            "Jump",
+            None,
+            Command::Jump,
+            form_of(ActionKey::Jump),
+            cx,
+        )
         .aria_label("Jump to a step or action")
         .on_click(cx.listener(|this, _, window, cx| this.act(Intent::ToggleJump, window, cx)));
         let open_on_host = host.map(|host| {
-            button(
-                &colors,
+            toolbar_action(
                 "title-bar-open-on-host",
-                ButtonKind::Ghost,
-                ButtonSize::Small,
-            )
-            .child(button_icon(
-                &colors,
-                ButtonKind::Ghost,
-                ButtonSize::Small,
                 Icon::ExternalLink,
-            ))
-            .child(host.name())
-            .child(button_keys(
-                &colors,
-                ButtonKind::Ghost,
+                host.name(),
+                None,
                 Command::OpenOnHost,
+                form_of(ActionKey::Host),
                 cx,
-            ))
+            )
             .aria_label(format!("Open on {}", host.name()))
             .on_click(cx.listener(|this, _, window, cx| this.act(Intent::OpenOnHost, window, cx)))
         });
         let open_pr = review.can_open_pr().then(|| {
-            button(
-                &colors,
+            toolbar_action(
                 "title-bar-open-pr",
-                ButtonKind::Ghost,
-                ButtonSize::Small,
-            )
-            .child(button_icon(
-                &colors,
-                ButtonKind::Ghost,
-                ButtonSize::Small,
                 Icon::PullRequest,
-            ))
-            .child("Open PR")
-            .child(button_keys(&colors, ButtonKind::Ghost, Command::OpenPr, cx))
-            .tooltip(tooltip(|_| {
-                "Ask your agent to open the PR: it types `pr it`".into()
-            }))
+                "Open PR",
+                Some("Ask your agent to open the PR: it types `pr it`".into()),
+                Command::OpenPr,
+                form_of(ActionKey::OpenPr),
+                cx,
+            )
             .aria_label("Open PR")
             .on_click(cx.listener(|this, _, window, cx| this.act(Intent::OpenPr, window, cx)))
         });
-        let mut switch_pr = div().id("title-bar-switch-pr");
+        let title_text = local_heading
+            .as_ref()
+            .map_or_else(|| title.replace('`', ""), ToString::to_string);
+        let title_width = text_width(
+            colors.fonts.text,
+            colors.sizes.text.body.to_pixels(window.rem_size()),
+            FontWeight::MEDIUM,
+            &title_text,
+            cx,
+        );
+        let bar = cx.entity_id();
+        let title_fit = Rc::clone(&self.title_bar_fit);
+        let mut switch_pr = div()
+            .on_children_prepainted(move |bounds, _, cx| {
+                // Before the chevron and the switch keys.
+                let shown = bounds
+                    .len()
+                    .checked_sub(3)
+                    .and_then(|title| bounds.get(title))
+                    .map(|title| title.size.width);
+                if let Some(shown) = shown
+                    && title_fit.borrow_mut().title_cut(title_width, shown)
+                {
+                    cx.notify(bar);
+                }
+            })
+            .id("title-bar-switch-pr");
         switch_pr.style().flex_shrink = Some(TITLE_SHRINKS_FIRST);
         let switch_pr = switch_pr
             .min_w(px(PR_TITLE_MIN_WIDTH))
             .overflow_hidden()
             .flex()
             .items_center()
-            .gap_2()
-            .px_2()
-            .py_1()
-            .rounded(px(colors.radii.control))
+            .gap(colors.sizes.space.s2)
+            .px(colors.sizes.space.s2)
+            .py(colors.sizes.space.s1)
+            .rounded(colors.control_corner(colors.button_height(colors.sizes.toolbar)))
             .cursor_pointer()
             .hover(|button| button.bg(colors.hover))
             .active(|button| button.bg(colors.pressed))
@@ -186,7 +221,7 @@ impl OneStepLayout {
             .child(sized_icon(Icon::ChevronDown, colors.muted_text, px(12.)))
             .child(button_keys(
                 &colors,
-                ButtonKind::Ghost,
+                ButtonKind::Toolbar,
                 Command::SwitchPr,
                 cx,
             ));
@@ -194,48 +229,72 @@ impl OneStepLayout {
             -self.screen_list.scroll_px_offset_for_scrollbar().y,
             self.screen_list.max_offset_for_scrollbar().y,
         );
+        let mut parts = vec![Part::new(PartRole::Title, switch_pr)];
+        parts.extend(self.merge_route_parts(&colors, window.rem_size(), cx));
+        parts.extend(status.as_ref().map(|status| {
+            let chip = match status {
+                PrStatus::Open(open) => self.status_chip(&colors, open, cx).into_any_element(),
+                PrStatus::Merged => {
+                    closed_pr_chip(&colors, Tone::Accent, Icon::GitMerge, status.label())
+                        .into_any_element()
+                }
+                PrStatus::Closed => {
+                    closed_pr_chip(&colors, Tone::Danger, Icon::Close, status.label())
+                        .into_any_element()
+                }
+            };
+            Part::new(PartRole::Fixed, chip)
+        }));
+        parts.extend(
+            merging
+                .and_then(|merging| merge_button(&colors, merging, merge_in_flight, cx))
+                .map(|button| Part::new(PartRole::Fixed, button)),
+        );
+        parts.push(Part::new(PartRole::Spacer, div().flex_1()));
+        let action = |key: ActionKey, element: AnyElement| {
+            let name = present
+                .iter()
+                .find_map(|(acts, name)| (*acts == key).then(|| name.clone()))
+                .unwrap_or_default();
+            Part::new(PartRole::Action(key, name), element)
+        };
+        parts.push(action(ActionKey::Jump, jump.into_any_element()));
+        parts.extend(
+            self.issue_button(&colors, form_of(ActionKey::Issue), cx)
+                .map(|button| action(ActionKey::Issue, button.into_any_element())),
+        );
+        parts.extend(open_pr.map(|button| action(ActionKey::OpenPr, button.into_any_element())));
+        parts.extend(open_on_host.map(|button| action(ActionKey::Host, button.into_any_element())));
+        let (roles, elements) = Part::split(parts);
+        let drawn = Drawn {
+            window_width,
+            actions: present,
+            icon_width,
+            forms,
+            gap: colors.sizes.space.s2.to_pixels(window.rem_size()),
+            padding: colors.sizes.space.s4.to_pixels(window.rem_size()),
+            roles,
+            bar: cx.entity_id(),
+        };
+        let fit = Rc::clone(&self.title_bar_fit);
+        let row = div()
+            .flex_1()
+            .min_w_0()
+            .px(colors.sizes.space.s4)
+            .flex()
+            .items_center()
+            .gap(colors.sizes.space.s2)
+            .with_text_size(colors.sizes.text.body)
+            .children(elements)
+            .when(adapts, |row| {
+                row.child(div().absolute().size_full())
+                    .on_children_prepainted(move |bounds, _, cx| {
+                        fit.borrow_mut().measure(&drawn, &bounds, cx);
+                    })
+            });
         TitleBarArea::new("title-bar", gpui::transparent_black())
             .edge(TitleBarEdge::Open)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .px_4()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_sm()
-                    .child(switch_pr)
-                    .children(self.merge_route_parts(&colors, cx))
-                    .children(status.as_ref().map(|status| {
-                        match status {
-                            PrStatus::Open(open) => {
-                                self.status_chip(&colors, open, cx).into_any_element()
-                            }
-                            PrStatus::Merged => closed_pr_chip(
-                                &colors,
-                                Tone::Accent,
-                                Icon::GitMerge,
-                                status.label(),
-                            )
-                            .into_any_element(),
-                            PrStatus::Closed => {
-                                closed_pr_chip(&colors, Tone::Danger, Icon::Close, status.label())
-                                    .into_any_element()
-                            }
-                        }
-                    }))
-                    .children(
-                        merging.and_then(|merging| {
-                            merge_button(&colors, merging, merge_in_flight, cx)
-                        }),
-                    )
-                    .child(div().flex_1())
-                    .child(jump)
-                    .children(self.issue_button(&colors, cx))
-                    .children(open_pr)
-                    .children(open_on_host),
-            )
+            .child(row)
             .when(!is_writing_tour, |bar| {
                 bar.child(page_hairline(&colors, page_share))
             })
@@ -243,7 +302,7 @@ impl OneStepLayout {
 
     /// Beside the title: the PR author's picture, the branch it merges into, and the branch it comes
     /// from. Each is a child of the bar so that the head branch alone is cut, before the title.
-    fn merge_route_parts(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn merge_route_parts(&self, colors: &Colors, rem: Pixels, cx: &mut Context<Self>) -> Vec<Part> {
         let review = self.session.read(cx).review();
         let (Some(route), Some(sentence)) = (review.merge_route(), review.merge_route_sentence())
         else {
@@ -266,17 +325,28 @@ impl OneStepLayout {
                 ))
                 .into_any_element()
         });
+        let base_name = route.base.to_string();
+        let base_full = base_chip_width(&base_name, cx);
+        let base_least = base_full.min(px(BASE_BRANCH_MIN_WIDTH));
+        let head_text = format!("← {}", route.head);
+        let head_full = text_width(
+            colors.fonts.code,
+            colors.sizes.text.caption.to_pixels(rem),
+            FontWeight::NORMAL,
+            &head_text,
+            cx,
+        );
         let mut base = explained("title-bar-base-branch");
         base.style().flex_shrink = Some(BASE_BRANCH_SHRINKS_BEFORE_TITLE);
         let mut base_chip = chip(colors, Tone::Neutral);
         base_chip.style().flex_shrink = Some(1.);
         let base = base
-            .min_w(base_branch_min_width(&route.base.to_string(), cx))
+            .min_w(base_least)
             .flex()
             .child(
                 base_chip
                     .min_w_0()
-                    .font_family(*CODE_FONT)
+                    .font_family(colors.fonts.code)
                     .child(div().min_w_0().truncate().child(route.base.to_string())),
             )
             .into_any_element();
@@ -285,59 +355,41 @@ impl OneStepLayout {
         let head = head
             .min_w_0()
             .truncate()
-            .font_family(*CODE_FONT)
-            .text_xs()
+            .font_family(colors.fonts.code)
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
-            .child(format!("← {}", route.head))
+            .child(head_text)
             .into_any_element();
-        picture.into_iter().chain([base, head]).collect()
+        picture
+            .map(|picture| Part::new(PartRole::Fixed, picture))
+            .into_iter()
+            .chain([
+                Part::new(PartRole::Cut(base_full), base),
+                Part::new(PartRole::Cut(head_full), head),
+            ])
+            .collect()
     }
 
     /// The review's issue, or how many there are; a click is the key `I`.
     fn issue_button(
         &self,
         colors: &Colors,
+        form: ActionForm,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let issues = self.session.read(cx).review().related_issues();
-        let (label, tip): (SharedString, SharedString) = match &*issues {
-            [] => return None,
-            [only] => (
-                only.link.label().into(),
-                only.title
-                    .as_deref()
-                    .map_or_else(|| format!("Open {}", only.link), str::to_owned)
-                    .into(),
-            ),
-            several => (
-                format!("{} issues", several.len()).into(),
-                "List the related issues".into(),
-            ),
-        };
+        let (label, tip) = issue_label(&issues)?;
         let several = issues.len() > 1;
         let list = (self.issue_list_open && several).then(|| self.issue_list(colors, &issues, cx));
-        let button = button(
-            colors,
+        let button = toolbar_action(
             "title-bar-issue",
-            ButtonKind::Ghost,
-            ButtonSize::Small,
-        )
-        .child(button_icon(
-            colors,
-            ButtonKind::Ghost,
-            ButtonSize::Small,
             Icon::CircleDot,
-        ))
-        .child(label)
-        .child(button_keys(
-            colors,
-            ButtonKind::Ghost,
+            label,
+            several.then_some(tip),
             Command::OpenIssue,
+            form,
             cx,
-        ))
-        .when(several, |button| {
-            button.tooltip(tooltip(move |_| tip.clone()))
-        })
+        )
         .aria_label(if several {
             "Related issues"
         } else {
@@ -401,8 +453,8 @@ impl OneStepLayout {
                 cx.notify();
             }))
             .map(|element| match side {
-                CardSide::Below => element.pt_1(),
-                CardSide::Right => element.pl_2(),
+                CardSide::Below => element.pt(colors.sizes.space.s1),
+                CardSide::Right => element.pl(colors.sizes.space.s2),
             })
             // The thumb is drawn from the scroll offset, so a wheel turn redraws the card.
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
@@ -455,10 +507,10 @@ impl OneStepLayout {
                 .id(("title-bar-issue-row", place))
                 .flex()
                 .items_center()
-                .gap_2()
-                .px_2()
-                .h(px(28.))
-                .rounded(px(colors.radii.inner))
+                .gap(colors.sizes.space.s2)
+                .px(colors.sizes.space.s2)
+                .h(colors.sizes.control.row)
+                .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.row))
                 .cursor_pointer()
                 .hover(|row| row.bg(colors.hover))
                 .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
@@ -511,16 +563,16 @@ impl OneStepLayout {
             div()
                 .id("title-bar-issue-list")
                 .relative()
-                .mt_1()
+                .mt(colors.sizes.space.s1)
                 .w(px(CHECKS_LIST_WIDTH))
-                .p_1()
+                .p(colors.sizes.space.s1)
                 .flex()
                 .flex_col()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .bg(colors.overlay)
                 .border_1()
                 .border_color(colors.border)
-                .rounded(px(colors.radii.card))
+                .rounded(px(colors.radii.panel))
                 .shadow(colors.overlay_shadow())
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.issue_list_open = false;
@@ -576,18 +628,18 @@ impl OneStepLayout {
         let chip = button(
             colors,
             "title-bar-pr-status",
-            ButtonKind::Ghost,
-            ButtonSize::Small,
+            ButtonKind::Toolbar,
+            colors.sizes.toolbar,
         )
         .bg(tinted.background)
-        .border_color(tinted.border)
+        .border_color(colors.control_outline(tinted.border))
         .text_color(tinted.text)
-        .children(mark.map(|mark| sized_icon(mark, text_color, ButtonSize::Small.icon_size())))
+        .children(mark.map(|mark| sized_icon(mark, text_color, colors.sizes.toolbar.icon_size())))
         .child(status.label())
         .when(status.viewer_may_change_readiness, |chip| {
             chip.child(button_keys(
                 colors,
-                ButtonKind::Ghost,
+                ButtonKind::Toolbar,
                 Command::ToggleDraft,
                 cx,
             ))
@@ -631,10 +683,10 @@ impl OneStepLayout {
                 .id(("title-bar-check", place))
                 .flex()
                 .items_center()
-                .gap_2()
-                .px_2()
-                .h(px(28.))
-                .rounded(px(colors.radii.inner))
+                .gap(colors.sizes.space.s2)
+                .px(colors.sizes.space.s2)
+                .h(colors.sizes.control.row)
+                .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.row))
                 .cursor_pointer()
                 .hover(|row| row.bg(colors.hover))
                 .role(gpui::Role::Button)
@@ -650,16 +702,22 @@ impl OneStepLayout {
                         .truncate()
                         .child(SharedString::from(check.name.to_string())),
                 )
-                .child(div().flex_none().text_xs().text_color(color).child(state))
+                .child(
+                    div()
+                        .flex_none()
+                        .with_text_size(colors.sizes.text.caption)
+                        .text_color(color)
+                        .child(state),
+                )
         });
         let more = (list.hidden > 0).then(|| {
             div()
                 .id("title-bar-checks-more")
                 .flex()
                 .items_center()
-                .px_2()
-                .h(px(28.))
-                .rounded(px(colors.radii.inner))
+                .px(colors.sizes.space.s2)
+                .h(colors.sizes.control.row)
+                .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.row))
                 .cursor_pointer()
                 .text_color(colors.muted_text)
                 .hover(|row| row.bg(colors.hover).text_color(colors.text))
@@ -685,14 +743,14 @@ impl OneStepLayout {
                     div()
                         .id("title-bar-checks-list")
                         .w(px(CHECKS_LIST_WIDTH))
-                        .p_1()
+                        .p(colors.sizes.space.s1)
                         .flex()
                         .flex_col()
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .bg(colors.overlay)
                         .border_1()
                         .border_color(colors.border)
-                        .rounded(px(colors.radii.card))
+                        .rounded(px(colors.radii.panel))
                         .shadow(colors.overlay_shadow())
                         .children(rows)
                         .children(more),
@@ -704,6 +762,24 @@ impl OneStepLayout {
 const CHECKS_LIST_WIDTH: f32 = 340.;
 /// The keys that open the issue list's rows, in order.
 const ISSUE_KEYS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+/// The issue button's name, and what its tooltip says: one issue's title, or that several are listed.
+fn issue_label(issues: &[RelatedIssue]) -> Option<(SharedString, SharedString)> {
+    match issues {
+        [] => None,
+        [only] => Some((
+            only.link.label().into(),
+            only.title
+                .as_deref()
+                .map_or_else(|| format!("Open {}", only.link), str::to_owned)
+                .into(),
+        )),
+        several => Some((
+            format!("{} issues", several.len()).into(),
+            "List the related issues".into(),
+        )),
+    }
+}
+
 /// What the PR's name and title keep of the bar: its icon, the name (which never truncates), the
 /// chevron and the switch keys, with a few characters of title. Past it the title is cut with an ellipsis, down to
 /// nothing, and the controls to its right keep their width.
@@ -714,19 +790,36 @@ const HEAD_BRANCH_SHRINKS_BEFORE_TITLE: f32 = TITLE_SHRINKS_FIRST * 100.;
 const BASE_BRANCH_SHRINKS_BEFORE_TITLE: f32 = TITLE_SHRINKS_FIRST * 10.;
 const BASE_BRANCH_MIN_WIDTH: f32 = 120.;
 
-/// The base branch keeps `BASE_BRANCH_MIN_WIDTH` when the title bar is short of room, but never
-/// more than its chip: a fixed minimum left a short name like `main` with a gap beside its chip.
-fn base_branch_min_width(name: &str, cx: &App) -> Pixels {
-    // The chip's `text_xs` code, its padding and its border, as `chip` draws them.
+/// The base branch's chip at its full width: its `text_xs` code, its padding and its border, as `chip` draws
+/// them. The title bar keeps `BASE_BRANCH_MIN_WIDTH` of it when short of room, but never more than the chip:
+/// a fixed minimum left a short name like `main` with a gap beside its chip.
+fn base_chip_width(name: &str, cx: &App) -> Pixels {
     const CHIP_TEXT_SIZE: f32 = 12.;
     const CHIP_EDGES: f32 = 14.;
-    let text = cx.text_system();
-    let font_id = text.resolve_font(&gpui::font(*CODE_FONT));
-    let name_width = name
-        .chars()
-        .filter_map(|ch| text.advance(font_id, px(CHIP_TEXT_SIZE), ch).ok())
-        .fold(px(CHIP_EDGES), |width, glyph| width + glyph.width);
-    name_width.min(px(BASE_BRANCH_MIN_WIDTH))
+    text_width(
+        Colors::active(cx).fonts.code,
+        px(CHIP_TEXT_SIZE),
+        FontWeight::NORMAL,
+        name,
+        cx,
+    ) + px(CHIP_EDGES)
+}
+
+/// How wide `text` sets on one line, from each letter's advance; kerning is left out.
+fn text_width(
+    font: &'static str,
+    size: Pixels,
+    weight: FontWeight,
+    text: &str,
+    cx: &App,
+) -> Pixels {
+    let system = cx.text_system();
+    let mut font = gpui::font(font);
+    font.weight = weight;
+    let font_id = system.resolve_font(&font);
+    text.chars()
+        .filter_map(|ch| system.advance(font_id, size, ch).ok())
+        .fold(Pixels::ZERO, |width, glyph| width + glyph.width)
 }
 const ROUTE_AVATAR_SIZE: f32 = 18.;
 /// The PR's name and title shrink this many times faster than the status chip, so they give up
@@ -741,12 +834,16 @@ fn closed_pr_chip(colors: &Colors, tone: Tone, mark: Icon, label: &'static str) 
         .bg(strong.background)
         .border_color(strong.border)
         .text_color(strong.text)
-        .h(ButtonSize::Small.height())
-        .px_2()
-        .gap_1p5()
-        .rounded(px(colors.radii.control))
+        .h(colors.button_height(colors.sizes.toolbar))
+        .px(colors.sizes.space.s2)
+        .gap(colors.sizes.space.s1p5)
+        .rounded(colors.control_corner(colors.button_height(colors.sizes.toolbar)))
         .font_weight(FontWeight::MEDIUM)
-        .child(sized_icon(mark, strong.text, ButtonSize::Small.icon_size()))
+        .child(sized_icon(
+            mark,
+            strong.text,
+            colors.sizes.toolbar.icon_size(),
+        ))
         .child(label)
 }
 
@@ -777,7 +874,7 @@ fn merge_button(
     };
     let kind = match merging.auto_merge {
         AutoMerge::On(_) => ButtonKind::Pressed,
-        AutoMerge::Off => ButtonKind::Ghost,
+        AutoMerge::Off => ButtonKind::Toolbar,
     };
     let method = match merging.auto_merge {
         AutoMerge::On(method) => Some(method.label()),
@@ -788,7 +885,7 @@ fn merge_button(
             colors,
             "title-bar-merge",
             kind,
-            ButtonSize::Small,
+            colors.sizes.toolbar,
             icon,
             label,
         )

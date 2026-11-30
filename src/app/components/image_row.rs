@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -105,9 +106,9 @@ impl RenderOnce for ImageRow {
         let colors = Colors::active(cx);
         let Some(preview) = self.preview else {
             return div()
-                .px_2()
-                .py_1()
-                .text_sm()
+                .px(colors.sizes.space.s2)
+                .py(colors.sizes.space.s1)
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child("Loading the picture...")
                 .into_any_element();
@@ -126,13 +127,13 @@ impl RenderOnce for ImageRow {
         div()
             .flex()
             .flex_col()
-            .gap_2()
-            .p_2()
+            .gap(colors.sizes.space.s2)
+            .p(colors.sizes.space.s2)
             .child(facts_row(&preview, &colors))
             .child(
                 div()
                     .flex()
-                    .gap_4()
+                    .gap(colors.sizes.space.s4)
                     .children(preview.base.as_ref().map(|side| {
                         side_column("before", preview.mark(), side, base, &path, &colors)
                     }))
@@ -165,8 +166,8 @@ fn facts_row(preview: &ImagePreview, colors: &Colors) -> impl IntoElement {
     div()
         .flex()
         .flex_wrap()
-        .gap_4()
-        .text_sm()
+        .gap(colors.sizes.space.s4)
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .children(side("before", &preview.base))
         .children(side("after", &preview.head))
@@ -184,12 +185,12 @@ fn side_column(
     div()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(colors.sizes.space.s1)
         .child(
             div()
                 .flex()
-                .gap_2()
-                .text_xs()
+                .gap(colors.sizes.space.s2)
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(label.to_owned())
                 .children(mark.map(|mark| {
@@ -203,7 +204,7 @@ fn side_column(
         .child(match picture {
             Some(picture) => drawn(picture, path, label, colors).into_any_element(),
             None => div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child(match side {
                     ImageSide::TooLarge { .. } => "No preview: the file is too large.",

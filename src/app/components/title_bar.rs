@@ -8,9 +8,6 @@ use gpui::{
 use super::palette::Colors;
 use crate::platform::Os;
 
-/// Tall enough for the window buttons the platform puts on it.
-pub const TITLE_BAR_HEIGHT: f32 = 40.;
-
 /// Where a title bar's own content starts: past the window buttons, or one margin in where the
 /// window manager draws none.
 pub fn title_inset() -> Pixels {
@@ -76,7 +73,7 @@ impl RenderOnce for TitleBarArea {
             .id(self.id)
             .window_control_area(WindowControlArea::Drag)
             .flex_none()
-            .h(px(TITLE_BAR_HEIGHT))
+            .h(colors.sizes.control.title_bar)
             .flex()
             .items_center()
             .relative()

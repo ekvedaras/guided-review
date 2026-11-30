@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Div, ElementId, FontWeight, InteractiveElement, ParentElement, Pixels, Rgba, Role,
@@ -9,7 +10,7 @@ use super::key_cap::{CapGround, chord_caps};
 use super::palette::{Colors, inside_edge};
 use super::tooltip::tooltip;
 use crate::app::keymap::keymap;
-use crate::viewer::{Chord, Command};
+use crate::viewer::{ActionForm, Chord, Command};
 
 /// How loud a button is. A screen has one `Primary`: the step the reader takes next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,9 @@ pub enum ButtonKind {
     Done,
     /// Takes something away: remove a clone, discard a draft.
     Danger,
+    /// A control of the window's title bar: quiet as `Ghost` where controls are outlined, on the raised
+    /// fill of a macOS toolbar's items where they are filled.
+    Toolbar,
     /// One part of a `joined` group, which draws the edge and the ground for all its parts.
     Joined,
     /// A part of a `joined` group whose option is on.
@@ -44,50 +48,36 @@ impl ButtonKind {
             Self::Primary => (colors.on_accent_fill, colors.on_accent_fill),
             Self::Secondary | Self::Joined => (colors.muted_text, colors.accent),
             Self::Tinted | Self::Pressed | Self::JoinedOn => (colors.accent, colors.accent),
-            Self::Ghost => (colors.muted_text, colors.text),
+            Self::Ghost | Self::Toolbar => (colors.muted_text, colors.text),
             Self::Done => (colors.success, colors.success),
             Self::Danger => (colors.danger, colors.danger),
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ButtonSize {
-    /// The way on of a screen or a form, at its foot.
-    Large,
-    Regular,
-    /// Inside a header band, a card or next to a line.
-    Small,
-}
+pub use super::palette::ButtonSize;
 
 impl ButtonSize {
-    pub fn height(self) -> Pixels {
-        match self {
-            Self::Large => px(40.),
-            Self::Regular => px(32.),
-            Self::Small => px(26.),
-        }
-    }
-
     fn padding(self) -> Pixels {
         match self {
             Self::Large => px(20.),
             Self::Regular => px(14.),
             Self::Small => px(10.),
+            Self::Toolbar => px(8.),
         }
     }
 
     fn gap(self) -> Pixels {
         match self {
             Self::Large => px(8.),
-            Self::Regular | Self::Small => px(6.),
+            Self::Regular | Self::Small | Self::Toolbar => px(6.),
         }
     }
 
     pub fn icon_size(self) -> Pixels {
         match self {
             Self::Large => px(16.),
-            Self::Regular => px(14.),
+            Self::Regular | Self::Toolbar => px(14.),
             Self::Small => px(13.),
         }
     }
@@ -105,9 +95,9 @@ pub fn button(
     size: ButtonSize,
 ) -> Stateful<Div> {
     let height = if kind.is_joined() {
-        size.height() - px(2.)
+        colors.button_height(size) - px(2.)
     } else {
-        size.height()
+        colors.button_height(size)
     };
     let base = div()
         .id(id)
@@ -124,17 +114,19 @@ pub fn button(
         .cursor_pointer()
         .font_weight(FontWeight::MEDIUM)
         .map(|button| match size {
-            ButtonSize::Large | ButtonSize::Regular => button.text_sm(),
-            ButtonSize::Small => button.text_xs(),
+            ButtonSize::Large | ButtonSize::Regular | ButtonSize::Toolbar => {
+                button.with_text_size(colors.sizes.text.body)
+            }
+            ButtonSize::Small => button.with_text_size(colors.sizes.text.caption),
         })
         .when(!kind.is_joined(), |button| {
-            button.rounded(px(colors.radii.control)).border_1()
+            button.rounded(colors.control_corner(height)).border_1()
         });
     match kind {
         ButtonKind::Primary => base
             .bg(colors.primary_fill())
             .border_color(colors.accent_fill.end)
-            .shadow(colors.primary_shadow())
+            .shadow(colors.control_lift(colors.primary_shadow()))
             .text_color(colors.on_accent_fill)
             .hover(|button| {
                 button
@@ -149,44 +141,59 @@ pub fn button(
             }),
         ButtonKind::Secondary => base
             .bg(colors.raised_fill())
-            .border_color(colors.border)
-            .shadow(colors.control_shadow())
+            .border_color(colors.control_outline(colors.border))
+            .shadow(colors.control_lift(colors.control_shadow()))
             .text_color(colors.text)
             .hover(|button| {
                 button
-                    .border_color(colors.accent_border)
+                    .bg(colors.raised_hover_fill())
+                    .border_color(colors.control_outline(colors.accent_border))
                     .text_color(colors.accent)
             })
             .active(|button| {
                 button
                     .bg(colors.pressed)
-                    .border_color(colors.border)
+                    .border_color(colors.control_outline(colors.border))
                     .shadow_none()
             }),
         ButtonKind::Tinted => base
-            .bg(colors.raised_fill())
-            .border_color(colors.current_border)
-            .shadow(colors.control_shadow())
+            .bg(colors.tinted_fill())
+            .border_color(colors.control_outline(colors.current_border))
+            .shadow(colors.control_lift(colors.control_shadow()))
             .text_color(colors.accent)
-            .hover(|button| button.bg(colors.current).border_color(colors.accent_border))
+            .hover(|button| {
+                button
+                    .bg(colors.current)
+                    .border_color(colors.control_outline(colors.accent_border))
+            })
             .active(|button| button.bg(colors.pressed).shadow_none()),
         ButtonKind::Ghost => base
             .border_color(gpui::transparent_black())
             .text_color(colors.muted_text)
             .hover(|button| button.bg(colors.hover).text_color(colors.text))
             .active(|button| button.bg(colors.pressed).text_color(colors.text)),
+        ButtonKind::Toolbar => base
+            .bg(colors.toolbar_fill())
+            .border_color(gpui::transparent_black())
+            .text_color(colors.muted_text)
+            .hover(|button| {
+                button
+                    .bg(colors.toolbar_hover_fill())
+                    .text_color(colors.text)
+            })
+            .active(|button| button.bg(colors.pressed).text_color(colors.text)),
         ButtonKind::Pressed => base
             .bg(colors.current)
-            .border_color(colors.current_border)
+            .border_color(colors.control_outline(colors.current_border))
             .text_color(colors.accent)
-            .hover(|button| button.border_color(colors.accent_border))
+            .hover(|button| button.border_color(colors.control_outline(colors.accent_border)))
             .active(|button| button.bg(colors.pressed)),
         ButtonKind::Done => base
             .bg(colors.success_fill.top_down())
-            .border_color(colors.success_border)
-            .shadow(colors.control_shadow())
+            .border_color(colors.control_outline(colors.success_border))
+            .shadow(colors.control_lift(colors.control_shadow()))
             .text_color(colors.success)
-            .hover(|button| button.border_color(colors.success))
+            .hover(|button| button.border_color(colors.control_outline(colors.success)))
             .active(|button| button.bg(colors.success_background).shadow_none()),
         ButtonKind::Danger => base
             .border_color(gpui::transparent_black())
@@ -194,12 +201,12 @@ pub fn button(
             .hover(|button| {
                 button
                     .bg(colors.danger_background)
-                    .border_color(colors.danger_border)
+                    .border_color(colors.control_outline(colors.danger_border))
             })
             .active(|button| {
                 button
                     .bg(colors.danger_background)
-                    .border_color(colors.danger)
+                    .border_color(colors.control_outline(colors.danger))
             }),
         ButtonKind::Joined => base
             .text_color(colors.text)
@@ -246,34 +253,111 @@ pub fn icon_button(
 ) -> Stateful<Div> {
     button(colors, id, kind, size)
         .aria_label(name)
-        .w(size.height())
+        .w(colors.button_height(size))
         .px_0()
         .child(button_icon(colors, kind, size, icon))
         .tooltip(tooltip(move |_| name.into()))
 }
 
-/// Buttons that belong together drawn as one raised control, split by hairlines: the toggles of
+/// Small buttons that belong together drawn as one raised control, split by hairlines: the toggles of
 /// a toolbar, or one action with a variant ("Comment and ask agent" and "now"). Each part is a `Joined` or
 /// `JoinedOn` button.
 pub fn joined(colors: &Colors, parts: Vec<Stateful<Div>>) -> Div {
     let last = parts.len().saturating_sub(1);
-    let inner = px(inside_edge(colors.radii.control));
+    let corner = colors.control_corner(colors.button_height(ButtonSize::Small));
+    let inner = px(inside_edge(f32::from(corner)));
     div()
         .flex()
         .flex_none()
         .items_center()
-        .rounded(px(colors.radii.control))
+        .rounded(corner)
         .border_1()
-        .border_color(colors.border)
+        .border_color(colors.control_outline(colors.border))
         .bg(colors.raised_fill())
-        .shadow(colors.control_shadow())
+        .shadow(colors.control_lift(colors.control_shadow()))
         .children(parts.into_iter().enumerate().map(move |(index, part)| {
             part.when(index == 0, |part| part.rounded_l(inner))
                 .when(index == last, |part| part.rounded_r(inner))
                 .when(index > 0, |part| {
-                    part.border_l_1().border_color(colors.border)
+                    part.border_l_1()
+                        .border_color(colors.control_outline(colors.border))
                 })
         }))
+}
+
+/// A macOS 26 switch: an accent capsule with a white capsule knob at the end when on, a grey capsule when
+/// off. The caller adds the click.
+pub fn switch(
+    colors: &Colors,
+    id: impl Into<ElementId>,
+    is_on: bool,
+    label: impl Into<SharedString>,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(label)
+        .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
+        .flex_none()
+        .w(px(SWITCH_WIDTH))
+        .h(px(SWITCH_HEIGHT))
+        .p(px(SWITCH_PADDING))
+        .rounded_full()
+        .flex()
+        .cursor_pointer()
+        .when(is_on, |track| track.justify_end().bg(colors.primary_fill()))
+        .when(!is_on, |track| track.bg(colors.key_cap_fill()))
+        .child(
+            div()
+                .h_full()
+                .w(px(SWITCH_KNOB_WIDTH))
+                .rounded_full()
+                .bg(colors.on_accent_fill)
+                .shadow(colors.card_shadow()),
+        )
+}
+
+/// The size of macOS 26's regular switch, whose knob is a capsule wider than it is tall.
+const SWITCH_WIDTH: f32 = 38.;
+const SWITCH_HEIGHT: f32 = 22.;
+const SWITCH_PADDING: f32 = 2.;
+const SWITCH_KNOB_WIDTH: f32 = 26.;
+
+/// An action of the window's title bar: the icon, the name and the key, or only the icon in a circle with the
+/// name and the key in its tooltip, as `form` says. `tip` says more than the name where the action has more
+/// to say; the labelled form always shows the name.
+pub fn toolbar_action(
+    id: impl Into<ElementId>,
+    icon: Icon,
+    name: impl Into<SharedString>,
+    tip: Option<SharedString>,
+    command: Command,
+    form: ActionForm,
+    cx: &App,
+) -> Stateful<Div> {
+    let colors = &Colors::active(cx);
+    let (kind, size) = (ButtonKind::Toolbar, colors.sizes.toolbar);
+    let name = name.into();
+    match form {
+        ActionForm::Labelled => icon_label_button(colors, id, kind, size, icon, name)
+            .child(button_keys(colors, kind, command, cx))
+            .when_some(tip, |button, tip| {
+                button.tooltip(tooltip(move |_| tip.clone()))
+            }),
+        ActionForm::IconOnly => {
+            let key = keymap(cx).first_chord(command).map(Chord::spelled);
+            let tip = tip.unwrap_or_else(|| name.clone());
+            button(colors, id, kind, size)
+                .aria_label(name)
+                .w(colors.button_height(size))
+                .px_0()
+                .child(button_icon(colors, kind, size, icon))
+                .tooltip(tooltip(move |_| match &key {
+                    Some(key) => format!("{tip}  {key}").into(),
+                    None => tip.clone(),
+                }))
+        }
+    }
 }
 
 /// A button that stays pressed while its option is on.
@@ -299,7 +383,7 @@ pub fn button_keys(colors: &Colors, kind: ButtonKind, command: Command, cx: &App
 /// The same for a key already looked up; no key draws nothing.
 pub fn chord_keys(colors: &Colors, kind: ButtonKind, chord: Option<Chord>) -> Div {
     let caps = chord.map(|chord| chord_caps(colors, chord, cap_ground(kind)));
-    div().flex_none().ml_1().children(caps)
+    div().flex_none().ml(colors.sizes.space.s1).children(caps)
 }
 
 /// A cap inside a button stands on that button's ground.

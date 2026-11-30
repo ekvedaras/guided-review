@@ -66,7 +66,7 @@ use components::comments_sheet::CommentsSheet;
 use components::files_sheet::FilesSheet;
 use components::findings_sheet::FindingsSheet;
 use components::jump_palette::JumpPalette;
-use components::palette::Theme;
+use components::palette::{Colors, Theme};
 use components::picture_zoom::PictureZoom;
 use components::pr_switcher::{PrSwitcherView, PrSwitching};
 use components::settings_panel::SettingsPanel;
@@ -1167,8 +1167,7 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
 }
 
 fn open_window(opened: OpenedReview, cx: &mut App) -> anyhow::Result<WindowHandle<OneStepLayout>> {
-    let options = window_options(window_title(&opened), cx);
-    cx.open_window(options, |window, cx| {
+    cx.open_window(window_options(window_title(&opened), cx), |window, cx| {
         Theme::follow_window(window, cx);
         cx.new(|cx| new_layout(opened, None, window, cx))
     })
@@ -1230,12 +1229,20 @@ fn raise(window: &mut Window) {
     }
 }
 
+/// The size a review window opens at.
+pub(crate) fn opening_window_size() -> gpui::Size<gpui::Pixels> {
+    size(px(1200.), px(800.))
+}
+
 fn window_options(title: String, cx: &App) -> WindowOptions {
-    let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
+    let bounds = Bounds::centered(None, opening_window_size(), cx);
     WindowOptions {
         focus: takes_focus(),
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: Some(Os::RUNNING.titlebar(marked_with_build(title).into())),
+        titlebar: Some(Os::RUNNING.titlebar(
+            marked_with_build(title).into(),
+            Colors::active(cx).sizes.control.title_bar,
+        )),
         app_id: Some(platform::APP_ID.to_owned()),
         ..Default::default()
     }
@@ -1279,6 +1286,12 @@ fn new_layout(
     cx.observe_window_appearance(window, |_, window, cx| {
         Theme::follow_window(window, cx);
         cx.notify();
+    })
+    .detach();
+    cx.observe_window_activation(window, |_, window, cx| {
+        if window.is_window_active() {
+            Theme::follow_window(window, cx);
+        }
     })
     .detach();
     if !keeps_settings_focused {

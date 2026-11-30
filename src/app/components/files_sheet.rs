@@ -1,30 +1,35 @@
 //! The files list: every changed file as a folder tree with its line counts and read tick, and on the
 //! right the screens that show the picked file. The window does the going, since only it scrolls.
 
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement, Render, ScrollHandle, StatefulInteractiveElement,
+    AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, StatefulInteractiveElement,
     Styled, Window, div, px,
 };
 
 use crate::app::keymap::{chord_of, keymap};
 use crate::viewer::{
-    Command, FilePlace, FilesList, FilesListRow, FilesListRowKind, JumpTarget, ListedFile, Presence,
+    Command, FilePlace, FilesList, FilesListRow, FilesListRowKind, JumpTarget, ListedFile,
+    Presence, ScrolledLine, ScrolledList,
 };
 
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
+use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
-use super::palette::{CODE_FONT, Colors};
+use super::palette::Colors;
+use super::scrolled_list::ScrolledRows;
 use super::search_row::search_row;
+use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
 use super::text_input::Lines;
 
@@ -43,9 +48,9 @@ pub struct FilesSheet {
     /// What the search box holds; `?` gives it the keys.
     query: String,
     search_focus: FocusHandle,
-    scroll: ScrollHandle,
-    /// The keys moved the cursor: the next draw scrolls its row into view.
-    cursor_moved: bool,
+    /// The list's rows as drawn, taken again whenever it changes.
+    rows: Vec<FilesListRow>,
+    scrolled: ScrolledRows,
 }
 
 impl EventEmitter<FilesEvent> for FilesSheet {}
@@ -57,6 +62,10 @@ const INDENT: f32 = 20.;
 const CHEVRON_ROOM: f32 = 20.;
 const DETAIL_WIDTH: f32 = 380.;
 const COUNTS_WIDTH: f32 = 96.;
+/// The rows' part of the sheet, as tall as the screens beside them.
+const BODY_HEIGHT: f32 = 460.;
+/// The room above and below the rows.
+const ROWS_GAP: f32 = 8.;
 
 impl FilesSheet {
     pub const KEY_CONTEXT: &str = "FilesSheet";
@@ -69,8 +78,8 @@ impl FilesSheet {
             list: FilesList::default(),
             query: String::new(),
             search_focus: cx.focus_handle(),
-            scroll: ScrollHandle::new(),
-            cursor_moved: false,
+            rows: Vec::new(),
+            scrolled: ScrolledRows::default(),
         }
     }
 
@@ -80,7 +89,9 @@ impl FilesSheet {
         } else {
             self.list = list;
             self.query.clear();
-            self.cursor_moved = true;
+            self.rows_changed(cx);
+            self.scrolled.scroll_to_top();
+            self.reveal_cursor();
             self.presence.open(Instant::now());
             window.focus(&self.focus, cx);
             cx.notify();
@@ -92,7 +103,8 @@ impl FilesSheet {
     pub fn stage_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         query.clone_into(&mut self.query);
         self.list.set_query(query);
-        self.cursor_moved = true;
+        self.rows_changed(cx);
+        self.reveal_cursor();
         window.focus(&self.search_focus, cx);
         cx.notify();
     }
@@ -107,7 +119,28 @@ impl FilesSheet {
             return;
         }
         self.list = self.list.refreshed_to(list);
+        self.rows_changed(cx);
         cx.notify();
+    }
+
+    /// Every row is a line of the same height: a file and a folder alike.
+    fn rows_changed(&mut self, cx: &App) {
+        self.rows = self.list.rows();
+        let row = f32::from(Colors::active(cx).sizes.control.row);
+        self.scrolled.set_lines(ScrolledList::new(
+            self.rows.iter().map(|_| ScrolledLine::Row(row)),
+            BODY_HEIGHT - 2. * ROWS_GAP,
+        ));
+    }
+
+    fn cursor_row(&self) -> Option<usize> {
+        self.rows.iter().position(|row| row.is_under_cursor)
+    }
+
+    fn reveal_cursor(&self) {
+        if let Some(row) = self.cursor_row() {
+            self.scrolled.reveal(row);
+        }
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -134,7 +167,8 @@ impl FilesSheet {
                 "up" => self.list.cursor_up(),
                 _ => return,
             }
-            self.cursor_moved = true;
+            self.rows_changed(cx);
+            self.reveal_cursor();
             cx.stop_propagation();
             cx.notify();
             return;
@@ -149,14 +183,8 @@ impl FilesSheet {
             _ if event.keystroke.key_char.as_deref() == Some("?") || key == "?" => {
                 window.focus(&self.search_focus, cx);
             }
-            "down" | "j" => {
-                self.list.cursor_down();
-                self.cursor_moved = true;
-            }
-            "up" | "k" => {
-                self.list.cursor_up();
-                self.cursor_moved = true;
-            }
+            "down" | "j" => self.list.cursor_down(),
+            "up" | "k" => self.list.cursor_up(),
             "right" | "l" => self.list.unfold_under_cursor(),
             "left" | "h" => self.list.fold_under_cursor(),
             "enter" if self.list.is_on_folder() => self.list.toggle_fold_under_cursor(),
@@ -171,6 +199,8 @@ impl FilesSheet {
                 }
             }
         }
+        self.rows_changed(cx);
+        self.reveal_cursor();
         cx.notify();
     }
 
@@ -188,7 +218,8 @@ impl FilesSheet {
             on_edit.update(cx, |this, cx| {
                 this.list.set_query(&query);
                 this.query = query;
-                this.cursor_moved = true;
+                this.rows_changed(cx);
+                this.reveal_cursor();
                 cx.notify();
             });
         })
@@ -199,7 +230,8 @@ impl FilesSheet {
             on_cancel.update(cx, |this, cx| {
                 this.query.clear();
                 this.list.set_query("");
-                this.cursor_moved = true;
+                this.rows_changed(cx);
+                this.reveal_cursor();
                 window.focus(&this.focus, cx);
                 cx.notify();
             });
@@ -213,22 +245,35 @@ impl FilesSheet {
         )
     }
 
+    /// The row on line `position` of the list.
+    fn line(&self, position: usize, cx: &mut Context<Self>) -> AnyElement {
+        let colors = Colors::active(cx);
+        let Some(row) = self.rows.get(position) else {
+            return div().into_any_element();
+        };
+        let above = position.checked_sub(1);
+        let below = (position + 1 < self.rows.len()).then_some(position + 1);
+        let place = touching_places(
+            position,
+            above,
+            below,
+            self.cursor_row().unwrap_or(usize::MAX),
+            self.scrolled.hovered_line(),
+        );
+        Self::row(&colors, position, row, place, cx).into_any_element()
+    }
+
     fn row(
         colors: &Colors,
         position: usize,
         row: &FilesListRow,
-        selected: Option<usize>,
-        count: usize,
+        place: (RowPlace, Option<RowPlace>),
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let above = position.checked_sub(1);
-        let below = (position + 1 < count).then_some(position + 1);
-        let (place, _) =
-            touching_places(position, above, below, selected.unwrap_or(usize::MAX), None);
-        let base = picker_row_at(colors, ("files-row", position), place, None)
+        let base = picker_row_at(colors, ("files-row", position), place.0, place.1)
             .flex_none()
-            .py_1()
-            .gap_2()
+            .h(colors.sizes.control.row)
+            .gap(colors.sizes.space.s2)
             .pl(px(8.
                 + INDENT * row.depth as f32
                 + match row.kind {
@@ -243,6 +288,7 @@ impl FilesSheet {
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.list.put_cursor_on(position);
                 this.list.toggle_fold_under_cursor();
+                this.rows_changed(cx);
                 cx.notify();
             }));
         match &row.kind {
@@ -251,6 +297,7 @@ impl FilesSheet {
                 is_folded,
                 added,
                 removed,
+                matched,
                 ..
             } => base
                 .text_color(colors.sidebar_text)
@@ -278,7 +325,7 @@ impl FilesSheet {
                         .min_w_0()
                         .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(label.clone()),
+                        .child(matched_text(colors, label.clone(), matched)),
                 )
                 .child(line_counts(colors, *added, *removed)),
             FilesListRowKind::File {
@@ -287,6 +334,7 @@ impl FilesSheet {
                 removed,
                 is_read,
                 place_count,
+                matched,
                 ..
             } => base
                 .text_color(if *is_read {
@@ -295,11 +343,15 @@ impl FilesSheet {
                     colors.text
                 })
                 .child(read_mark(colors, *is_read))
-                .child(div().flex_1().min_w_0().truncate().child(label.clone()))
+                .child(div().flex_1().min_w_0().truncate().child(matched_text(
+                    colors,
+                    label.clone(),
+                    matched,
+                )))
                 .children((*place_count > 1).then(|| {
                     div()
                         .flex_none()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(format!("{place_count} steps"))
                 }))
@@ -314,10 +366,10 @@ impl FilesSheet {
             .flex_none()
             .border_l_1()
             .border_color(colors.subtle_border)
-            .p_4()
+            .p(colors.sizes.space.s4)
             .flex()
             .flex_col()
-            .gap_2();
+            .gap(colors.sizes.space.s2);
         let Some(file) = picked else {
             return panel
                 .text_color(colors.muted_text)
@@ -327,14 +379,14 @@ impl FilesSheet {
         panel
             .child(
                 div()
-                    .font_family(*CODE_FONT)
-                    .text_xs()
+                    .font_family(colors.fonts.code)
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .child(file.path.to_string()),
             )
             .child(
                 div()
-                    .pt_2()
+                    .pt(colors.sizes.space.s2)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(shown_in(file)),
             )
@@ -355,12 +407,12 @@ impl FilesSheet {
     ) -> impl IntoElement + use<> {
         div()
             .id(("files-place", nth))
-            .px_2()
-            .py_1p5()
+            .px(colors.sizes.space.s2)
+            .py(colors.sizes.space.s1p5)
             .flex()
             .items_center()
-            .gap_2()
-            .rounded(px(colors.radii.inner))
+            .gap(colors.sizes.space.s2)
+            .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.row))
             .cursor_pointer()
             .hover(|row| row.bg(colors.hover))
             .when(place.is_current, |row| row.bg(colors.current))
@@ -372,7 +424,7 @@ impl FilesSheet {
                 div()
                     .flex_none()
                     .w(px(14.))
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .children((nth < 9).then(|| (nth + 1).to_string())),
             )
@@ -400,9 +452,9 @@ fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElemen
         .w(px(COUNTS_WIDTH))
         .flex()
         .justify_end()
-        .gap_1()
-        .font_family(*CODE_FONT)
-        .text_xs()
+        .gap(colors.sizes.space.s1)
+        .font_family(colors.fonts.code)
+        .with_text_size(colors.sizes.text.caption)
         .child(div().text_color(colors.success).child(format!("+{added}")))
         .child(div().text_color(colors.danger).child(format!("−{removed}")))
 }
@@ -436,8 +488,6 @@ impl Render for FilesSheet {
             return div().into_any_element();
         }
         let colors = Colors::active(cx);
-        let rows = self.list.rows();
-        let selected = rows.iter().position(|row| row.is_under_cursor);
         let close_keys: Vec<KeyLabel> = std::iter::once(KeyLabel::Text("esc"))
             .chain(
                 keymap(cx)
@@ -457,18 +507,18 @@ impl Render for FilesSheet {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .pl_5()
-                    .pr_4()
-                    .pt_4()
-                    .pb_3()
+                    .pl(colors.sizes.space.s5)
+                    .pr(colors.sizes.space.s4)
+                    .pt(colors.sizes.space.s4)
+                    .pb(colors.sizes.space.s3)
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(sized_icon(Icon::FolderOpen, colors.accent, px(18.)))
                     .child(
                         div()
                             .flex_1()
-                            .text_base()
+                            .with_text_size(colors.sizes.text.heading)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format!("Files ({})", self.list.file_count())),
                     ),
@@ -477,13 +527,13 @@ impl Render for FilesSheet {
                 div()
                     .w(px(DETAIL_WIDTH))
                     .flex_none()
-                    .pr_5()
-                    .pt_4()
-                    .pb_3()
+                    .pr(colors.sizes.space.s5)
+                    .pt(colors.sizes.space.s4)
+                    .pb(colors.sizes.space.s3)
                     .flex()
                     .items_center()
                     .justify_end()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(line_counts(&colors, added, removed))
                     .child(
                         icon_button(
@@ -497,51 +547,30 @@ impl Render for FilesSheet {
                         .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
                     ),
             );
-        let count = rows.len();
-        let row_elements: Vec<AnyElement> = rows
-            .iter()
-            .enumerate()
-            .map(|(position, row)| {
-                Self::row(&colors, position, row, selected, count, cx).into_any_element()
-            })
-            .collect();
-        // The rows have no bounds before their first layout, so a list that just opened scrolls on
-        // the frame after.
-        if self.cursor_moved
-            && let Some(row) = selected
-        {
-            self.scroll.scroll_to_item(row);
-            if self.scroll.bounds_for_item(row).is_some() {
-                self.cursor_moved = false;
-            } else {
-                cx.notify();
-            }
-        }
         let picked = self.list.picked().cloned();
+        let rows = if self.rows.is_empty() {
+            div()
+                .px(colors.sizes.space.s4)
+                .py(colors.sizes.space.s3)
+                .text_color(colors.muted_text)
+                .child("No file path holds every word.")
+                .into_any_element()
+        } else {
+            self.scrolled
+                .element(
+                    "files-rows",
+                    &colors,
+                    |this: &mut Self| &mut this.scrolled,
+                    |this, line, _, cx| this.line(line, cx),
+                    None,
+                    cx,
+                )
+                .into_any_element()
+        };
         let body = div()
             .flex()
-            .h(px(460.))
-            .child(
-                div()
-                    .id("files-rows")
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_y_scroll()
-                    .py_2()
-                    .flex()
-                    .flex_col()
-                    .track_scroll(&self.scroll)
-                    .when(row_elements.is_empty(), |rows| {
-                        rows.child(
-                            div()
-                                .px_4()
-                                .py_3()
-                                .text_color(colors.muted_text)
-                                .child("No file path holds every word."),
-                        )
-                    })
-                    .children(row_elements),
-            )
+            .h(px(BODY_HEIGHT))
+            .child(div().flex_1().min_w_0().py(px(ROWS_GAP)).child(rows))
             .child(Self::detail(&colors, picked.as_ref(), cx));
         modal_layer_for(&colors, "files-scrim", &self.presence)
             .on_mouse_down(

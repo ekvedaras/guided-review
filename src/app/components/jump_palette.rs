@@ -1,34 +1,38 @@
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
 
 use crate::pieces::PieceId;
 use crate::viewer::{
-    JumpPlace, JumpTarget, PaletteAction, PaletteEntry, PaletteGroup, PaletteGroupKind, PieceLabel,
-    Presence,
+    JumpPlace, JumpTarget, ListCursor, PaletteAction, PaletteEntry, PaletteGroup, PaletteGroupKind,
+    PieceLabel, PieceMarks, Presence, ScrolledLine, ScrolledList, SearchQuery,
 };
 
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{CapGround, KeyLabel, chord_caps, key_hint};
 use super::markdown_view::InlineMarkdown;
+use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
 use super::palette::Colors;
+use super::scrolled_list::ScrolledRows;
 use super::search_row::search_row;
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
 use super::text_input::Lines;
 use crate::app::keymap::keymap;
 
-/// Rows of the list on show at once, headings included.
-const VISIBLE_ROWS: usize = 13;
+/// How many rows tall the list is at most.
+const VISIBLE_ROWS: f32 = 13.;
 
 pub enum JumpEvent {
     /// The list must be asked again for this text.
@@ -44,11 +48,10 @@ pub struct JumpPalette {
     presence: Presence,
     query: String,
     rows: Vec<ShownRow>,
+    scrolled: ScrolledRows,
     /// Of the entries, headings not counted.
     entry_count: usize,
     selected: usize,
-    /// The entry under the mouse, so the selected row squares the corner it shares with it.
-    hovered: Option<usize>,
     focus: FocusHandle,
     owner_focus: FocusHandle,
 }
@@ -68,31 +71,41 @@ struct ShownEntry {
     detail: Option<SharedString>,
 }
 
+/// A label with the chars of its shown text that the query matched.
 enum ShownLabel {
-    Step(SharedString),
-    Piece(PieceLabel),
-    Action(&'static str),
+    Step(SharedString, Vec<usize>),
+    Piece(PieceLabel, PieceMarks),
+    Action(&'static str, Vec<usize>),
 }
 
 impl ShownEntry {
-    fn of(entry: PaletteEntry) -> Self {
+    fn of(entry: PaletteEntry, query: &SearchQuery) -> Self {
+        let piece = |id: &PieceId| {
+            let label = PieceLabel::of(id);
+            let marks = label.matched_by(query);
+            ShownLabel::Piece(label, marks)
+        };
         let (label, detail) = match &entry {
             PaletteEntry::Place(target) => (
                 match &target.place {
                     JumpPlace::StepTop | JumpPlace::Overview => {
-                        ShownLabel::Step(target.label().into_owned().into())
+                        let title = InlineMarkdown::plain_text(&target.label());
+                        let marks = query.highlights_in(&[&title]).concat();
+                        ShownLabel::Step(target.label().into_owned().into(), marks)
                     }
-                    JumpPlace::File(path) => {
-                        ShownLabel::Piece(PieceLabel::of(&PieceId::whole_file(path.clone())))
-                    }
-                    JumpPlace::Line(line) => {
-                        ShownLabel::Piece(PieceLabel::of(&PieceId::whole_file(line.path.clone())))
-                    }
-                    JumpPlace::Piece(id) => ShownLabel::Piece(PieceLabel::of(id)),
+                    JumpPlace::File(path) => piece(&PieceId::whole_file(path.clone())),
+                    JumpPlace::Line(line) => piece(&PieceId::whole_file(line.path.clone())),
+                    JumpPlace::Piece(id) => piece(id),
                 },
                 target.detail().map(|detail| detail.to_owned().into()),
             ),
-            PaletteEntry::Action(action) => (ShownLabel::Action(action.label()), None),
+            PaletteEntry::Action(action) => (
+                ShownLabel::Action(
+                    action.label(),
+                    query.highlights_in(&[action.label()]).concat(),
+                ),
+                None,
+            ),
         };
         Self {
             entry,
@@ -160,9 +173,9 @@ impl JumpPalette {
             presence: Presence::lasting(OVERLAY),
             query: String::new(),
             rows: Vec::new(),
+            scrolled: ScrolledRows::default(),
             entry_count: 0,
             selected: 0,
-            hovered: None,
             focus: cx.focus_handle(),
             owner_focus,
         }
@@ -175,16 +188,27 @@ impl JumpPalette {
     pub fn open(&mut self, groups: Vec<PaletteGroup>, window: &mut Window, cx: &mut Context<Self>) {
         self.presence.open(Instant::now());
         self.query.clear();
-        self.set_groups(groups);
+        self.set_groups(groups, cx);
         window.focus(&self.focus, cx);
         cx.notify();
     }
 
     /// The palette as it is after typing `query`, for a picture.
     #[cfg(feature = "snapshots")]
-    pub fn stage_query(&mut self, query: &str, groups: Vec<PaletteGroup>) {
+    pub fn stage_query(&mut self, query: &str, groups: Vec<PaletteGroup>, cx: &App) {
         query.clone_into(&mut self.query);
-        self.set_groups(groups);
+        self.set_groups(groups, cx);
+    }
+
+    /// The palette after the down arrow, then the up arrow, were pressed this many times, for a picture.
+    #[cfg(feature = "snapshots")]
+    pub fn stage_moves(&mut self, downs: usize, ups: usize) {
+        for _ in 0..downs {
+            self.select(self.cursor().down());
+        }
+        for _ in 0..ups {
+            self.select(self.cursor().up());
+        }
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -196,7 +220,9 @@ impl JumpPalette {
         cx.notify();
     }
 
-    pub fn set_groups(&mut self, groups: Vec<PaletteGroup>) {
+    pub fn set_groups(&mut self, groups: Vec<PaletteGroup>, cx: &App) {
+        let colors = Colors::active(cx);
+        let query = SearchQuery::new(&self.query);
         self.rows.clear();
         let mut index = 0;
         for group in groups {
@@ -204,14 +230,68 @@ impl JumpPalette {
             for entry in group.entries {
                 self.rows.push(ShownRow::Entry {
                     index,
-                    entry: Box::new(ShownEntry::of(entry)),
+                    entry: Box::new(ShownEntry::of(entry, &query)),
                 });
                 index += 1;
             }
         }
         self.entry_count = index;
         self.selected = 0;
-        self.hovered = None;
+        let (heading, row) = (
+            f32::from(colors.sizes.control.row),
+            f32::from(colors.sizes.control.regular),
+        );
+        self.scrolled.set_lines(ScrolledList::new(
+            self.rows.iter().map(|shown| match shown {
+                ShownRow::Heading(_) => ScrolledLine::Heading(heading),
+                ShownRow::Entry { .. } => ScrolledLine::Row(row),
+            }),
+            row * VISIBLE_ROWS,
+        ));
+        self.scrolled.scroll_to_top();
+    }
+
+    fn cursor(&self) -> ListCursor {
+        ListCursor::on(self.selected, self.entry_count)
+    }
+
+    /// Selects the entry under `cursor` and scrolls only as far as it needs to be in sight.
+    fn select(&mut self, cursor: ListCursor) {
+        self.selected = cursor.at();
+        if let Some(line) = self.line_of_entry(self.selected) {
+            self.scrolled.reveal(line);
+        }
+    }
+
+    fn line_of_entry(&self, entry: usize) -> Option<usize> {
+        self.rows
+            .iter()
+            .position(|row| matches!(row, ShownRow::Entry { index, .. } if *index == entry))
+    }
+
+    fn entry_at(&self, line: Option<usize>) -> Option<usize> {
+        match line.and_then(|at| self.rows.get(at)) {
+            Some(ShownRow::Entry { index, .. }) => Some(*index),
+            _ => None,
+        }
+    }
+
+    fn line_element(&self, line: usize, cx: &mut Context<Self>) -> AnyElement {
+        let colors = Colors::active(cx);
+        match self.rows.get(line) {
+            Some(ShownRow::Heading(group)) => heading_row(&colors, *group).into_any_element(),
+            Some(ShownRow::Entry { index, entry }) => {
+                let place = touching_places(
+                    *index,
+                    self.entry_at(line.checked_sub(1)),
+                    self.entry_at(Some(line + 1)),
+                    self.selected,
+                    self.entry_at(self.scrolled.hovered_line()),
+                );
+                self.row(*index, entry, place, cx).into_any_element()
+            }
+            None => div().into_any_element(),
+        }
     }
 
     fn pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -234,8 +314,8 @@ impl JumpPalette {
     /// Up and down pick a target; the query box takes every other key.
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
-            "down" => self.selected = (self.selected + 1).min(self.entry_count.saturating_sub(1)),
-            "up" => self.selected = self.selected.saturating_sub(1),
+            "down" => self.select(self.cursor().down()),
+            "up" => self.select(self.cursor().up()),
             _ => return,
         }
         cx.notify();
@@ -266,13 +346,19 @@ impl JumpPalette {
         let colors = Colors::active(cx);
         let is_selected = index == self.selected;
         let label = match &shown.label {
-            ShownLabel::Step(title) => div()
+            ShownLabel::Step(title, marks) => div()
                 .min_w_0()
                 .truncate()
-                .child(InlineMarkdown::new(format!("jump-label-{index}"), title))
+                .child(InlineMarkdown::new(format!("jump-label-{index}"), title).matching(marks))
                 .into_any_element(),
-            ShownLabel::Piece(label) => piece_label(&colors, label.clone()).into_any_element(),
-            ShownLabel::Action(name) => div().min_w_0().truncate().child(*name).into_any_element(),
+            ShownLabel::Piece(label, marks) => {
+                piece_label(&colors, label.clone(), marks).into_any_element()
+            }
+            ShownLabel::Action(name, marks) => div()
+                .min_w_0()
+                .truncate()
+                .child(matched_text(&colors, *name, marks))
+                .into_any_element(),
         };
         let detail = shown.detail.as_ref().map(|detail| {
             div()
@@ -280,7 +366,7 @@ impl JumpPalette {
                 .min_w(px(80.))
                 .max_w(px(260.))
                 .truncate()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(InlineMarkdown::new(format!("jump-detail-{index}"), detail))
         });
@@ -297,18 +383,10 @@ impl JumpPalette {
             place.0,
             place.1,
         )
-        .h(px(32.))
-        .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
-            if *is_hovered {
-                this.hovered = Some(index);
-            } else if this.hovered == Some(index) {
-                this.hovered = None;
-            }
-            cx.notify();
-        }))
+        .h(colors.sizes.control.regular)
         .aria_label(match &shown.label {
-            ShownLabel::Action(name) => (*name).to_owned(),
-            ShownLabel::Step(_) | ShownLabel::Piece(_) => format!("Jump to result {}", index + 1),
+            ShownLabel::Action(name, _) => (*name).to_owned(),
+            ShownLabel::Step(..) | ShownLabel::Piece(..) => format!("Jump to result {}", index + 1),
         })
         .on_click(cx.listener(move |this, _, window, cx| {
             this.selected = index;
@@ -329,12 +407,15 @@ impl JumpPalette {
     }
 }
 
+/// As tall as `ScrolledLine::Heading` says, its name on the row's foot.
 fn heading_row(colors: &Colors, group: PaletteGroupKind) -> impl IntoElement {
     div()
-        .px_4()
-        .pt_2()
-        .pb_1()
-        .text_xs()
+        .h(colors.sizes.control.row)
+        .flex()
+        .items_end()
+        .px(colors.sizes.space.s4)
+        .pb(colors.sizes.space.s1)
+        .with_text_size(colors.sizes.text.list_heading)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(colors.muted_text)
         .child(group.title())
@@ -342,7 +423,7 @@ fn heading_row(colors: &Colors, group: PaletteGroupKind) -> impl IntoElement {
 
 /// A file or symbol target as `folder/` dim, then the file name, then the symbol, so the end of a
 /// long path is what stays readable.
-fn piece_label(colors: &Colors, label: PieceLabel) -> impl IntoElement {
+fn piece_label(colors: &Colors, label: PieceLabel, marks: &PieceMarks) -> impl IntoElement {
     let PieceLabel {
         folder,
         file_name: file,
@@ -354,34 +435,36 @@ fn piece_label(colors: &Colors, label: PieceLabel) -> impl IntoElement {
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .min_w_0()
         .whitespace_nowrap()
         .children(symbol_name.map(|name| {
             div()
                 .flex_none()
                 .font_weight(FontWeight::MEDIUM)
-                .child(SharedString::from(name))
+                .child(matched_text(colors, name, &marks.symbol_name))
         }))
         .child(
             div()
                 .flex()
                 .min_w_0()
                 .overflow_hidden()
-                .when(symbol.is_some(), Styled::text_xs)
+                .when(symbol.is_some(), |line| {
+                    line.with_text_size(colors.sizes.text.caption)
+                })
                 .child(
                     div()
                         .min_w_0()
                         .overflow_hidden()
                         .text_ellipsis_start()
                         .text_color(colors.muted_text)
-                        .child(SharedString::from(folder)),
+                        .child(matched_text(colors, folder, &marks.folder)),
                 )
                 .child(
                     div()
                         .flex_none()
                         .when(symbol.is_some(), |file| file.text_color(colors.muted_text))
-                        .child(SharedString::from(file)),
+                        .child(matched_text(colors, file, &marks.file_name)),
                 ),
         )
 }
@@ -392,36 +475,14 @@ impl Render for JumpPalette {
         if self.presence.shown().is_none() {
             return div().into_any_element();
         }
-        let selected_row = self
-            .rows
-            .iter()
-            .position(|row| matches!(row, ShownRow::Entry { index, .. } if *index == self.selected))
-            .unwrap_or(0);
-        let first_shown = selected_row.saturating_sub(VISIBLE_ROWS - 1);
-        let entry_at = |position: Option<usize>| match position.and_then(|at| self.rows.get(at)) {
-            Some(ShownRow::Entry { index, .. }) => Some(*index),
-            _ => None,
-        };
-        let rows: Vec<_> = self
-            .rows
-            .iter()
-            .enumerate()
-            .skip(first_shown)
-            .take(VISIBLE_ROWS)
-            .map(|(position, row)| match row {
-                ShownRow::Heading(group) => heading_row(&colors, *group).into_any_element(),
-                ShownRow::Entry { index, entry } => {
-                    let place = touching_places(
-                        *index,
-                        entry_at(position.checked_sub(1)),
-                        entry_at(Some(position + 1)),
-                        self.selected,
-                        self.hovered,
-                    );
-                    self.row(*index, entry, place, cx).into_any_element()
-                }
-            })
-            .collect();
+        let rows = self.scrolled.element(
+            "jump-palette-list",
+            &colors,
+            |this: &mut Self| &mut this.scrolled,
+            |this, line, _, cx| this.line_element(line, cx),
+            None,
+            cx,
+        );
         modal_layer_for(&colors, "jump-palette-scrim", &self.presence)
             .on_mouse_down(
                 gpui::MouseButton::Left,
@@ -437,11 +498,11 @@ impl Render for JumpPalette {
                     .w(px(720.))
                     .h_auto()
                     .child(search_row(&colors, self.query_box(cx), "", false, None))
-                    .child(div().py_2().flex().flex_col().children(rows).when(
+                    .child(div().py(colors.sizes.space.s2).flex().flex_col().child(rows).when(
                         self.entry_count == 0,
                         |list| {
                             list.child(
-                                div().px_4().py_3().text_color(colors.muted_text).child(
+                                div().px(colors.sizes.space.s4).py(colors.sizes.space.s3).text_color(colors.muted_text).child(
                                     "Nothing matches. Try part of a file, symbol or step name, or > for actions.",
                                 ),
                             )

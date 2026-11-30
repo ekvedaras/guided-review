@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::{
@@ -10,7 +11,7 @@ use crate::viewer::{Toast, ToastTone, Toasts};
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::icon::{Icon, sized_icon};
 use super::motion::rise_in;
-use super::palette::{Colors, TEXT_FONT};
+use super::palette::Colors;
 use super::selectable_text::SelectableText;
 
 /// The window's toasts. It lives in a global, so a toast posted just before the PR reopens (after
@@ -144,13 +145,13 @@ impl Render for ToastShelf {
                 rise_in(
                     div()
                         .w(px(380.))
-                        .pl_3()
-                        .pr_1()
-                        .py_1()
+                        .pl(colors.sizes.space.s3)
+                        .pr(colors.sizes.space.s1)
+                        .py(colors.sizes.space.s1)
                         .min_h(px(44.))
                         .flex()
                         .items_center()
-                        .gap_3()
+                        .gap(colors.sizes.space.s3)
                         .bg(colors.overlay)
                         .border_1()
                         .border_color(if toast.tone == ToastTone::Danger {
@@ -158,14 +159,14 @@ impl Render for ToastShelf {
                         } else {
                             colors.border
                         })
-                        .rounded(px(colors.radii.card))
+                        .rounded(px(colors.radii.panel))
                         .shadow(colors.overlay_shadow())
                         .child(tone_icon(&colors, toast.tone))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_sm()
+                                .with_text_size(colors.sizes.text.body)
                                 .text_color(colors.text)
                                 .child(SelectableText::new(
                                     format!("toast-text-{}", id.get()),
@@ -186,8 +187,8 @@ impl Render for ToastShelf {
             .flex()
             .flex_col()
             .items_end()
-            .gap_2()
-            .font_family(*TEXT_FONT)
+            .gap(colors.sizes.space.s2)
+            .font_family(colors.fonts.text)
             .occlude()
             .on_hover(cx.listener(|this, is_over: &bool, _, cx| this.hover(*is_over, cx)))
             .children(toasts)

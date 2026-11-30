@@ -12,18 +12,6 @@ field-leak guided_review::app::components::diagram::memory::DiagramMemory::pendi
 field-leak guided_review::app::components::markdown_view::InlineText::links
 field-leak guided_review::app::components::markdown_view::InlineText::text
 field-leak guided_review::app::components::markdown_view::PreparedMarkdown::blocks
-field-leak guided_review::app::components::palette::Colors::accent
-field-leak guided_review::app::components::palette::Colors::background
-field-leak guided_review::app::components::palette::Colors::danger
-field-leak guided_review::app::components::palette::Colors::icon_tile
-field-leak guided_review::app::components::palette::Colors::muted_text
-field-leak guided_review::app::components::palette::Colors::on_accent_fill
-field-leak guided_review::app::components::palette::Colors::success
-field-leak guided_review::app::components::palette::Colors::success_fill
-field-leak guided_review::app::components::palette::Colors::text
-field-leak guided_review::app::components::palette::Colors::trail
-field-leak guided_review::app::components::palette::Colors::trail_done
-field-leak guided_review::app::components::palette::Colors::warning
 field-leak guided_review::app::components::text_box::EditState::draft
 field-leak guided_review::app::components::text_box::EditState::focus
 field-leak guided_review::app::components::text_box::EditState::is_dragging
@@ -63,7 +51,6 @@ field-leak guided_review::viewer::page::Page::images_to_load
 field-leak guided_review::viewer::page::Page::rows
 field-leak guided_review::viewer::page::Page::screen
 field-leak guided_review::viewer::pr_reviewers::YourReview::avatar_url
-field-leak guided_review::viewer::pr_switcher::PrSwitcher::hovered
 field-leak guided_review::viewer::pr_switcher::PrSwitcher::selected
 field-leak guided_review::viewer::press_again::PressAgain::to_send
 field-leak guided_review::viewer::review::ReviewCore::ai_review_run

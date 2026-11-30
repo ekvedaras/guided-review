@@ -1,5 +1,6 @@
 //! The rows of the page: steps, files, the summary, the overview, the toolbar and the screen's footer.
 
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -14,7 +15,6 @@ use super::{OneStepLayout, ai_review_icon};
 use crate::app::code_selection::TextSpot;
 use crate::app::components::button::{
     ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button, joined,
-    toggle_button,
 };
 use crate::app::components::card::card;
 use crate::app::components::chip::{callout, chip};
@@ -32,10 +32,10 @@ use crate::app::components::markdown_view::{
     InlineMarkdown, MarkdownView, PreparedMarkdown, UnderPicture, bullet, parsed_markdown,
 };
 use crate::app::components::motion::{grow_when_shown, pop_in, turn_to};
-use crate::app::components::palette::{CODE_FONT, Colors, Tone};
+use crate::app::components::palette::{Colors, Tone};
 use crate::app::components::safety_net_view::SafetyNetIntro;
 use crate::app::components::sidebar_row::check_flag;
-use crate::app::components::step_notes::{StepNotesCard, note_label};
+use crate::app::components::step_notes::{StepNotesCard, list_heading, note_label};
 use crate::app::components::tooltip::tooltip;
 use crate::app::page_rows::DESCRIPTION_KEY;
 use crate::app::review_session::ReviewSession;
@@ -74,15 +74,15 @@ impl OneStepLayout {
         match row {
             PageRow::SummaryColumns(columns) => self.summary_columns(&columns, index, cx),
             PageRow::SummaryTitle(title) => div()
-                .pb_5()
+                .pb(colors.sizes.space.s5)
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(tour_place(&colors, "SUMMARY", TourStop::On))
                 .child(
                     div()
-                        .text_2xl()
+                        .with_text_size(colors.sizes.text.title)
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(InlineMarkdown::new("summary-title", &title).selectable()),
                 )
@@ -90,15 +90,15 @@ impl OneStepLayout {
             PageRow::SummaryStats(stats) => {
                 summary_stats(&colors, &stats, Self::stat_clicks(cx)).into_any_element()
             }
-            PageRow::RouteHeading => note_label("THE TOUR")
-                .pt_6()
-                .pb_2()
+            PageRow::RouteHeading => note_label(&colors, "THE TOUR")
+                .pt(colors.sizes.space.s6)
+                .pb(colors.sizes.space.s2)
                 .text_color(colors.muted_text)
                 .into_any_element(),
             PageRow::RouteStop(stop) => route_stop(&stop, cx).into_any_element(),
             PageRow::TourLead(lead) => div()
-                .pt_5()
-                .pb_2()
+                .pt(colors.sizes.space.s5)
+                .pb(colors.sizes.space.s2)
                 .max_w(READING_WIDTH)
                 .flex()
                 .children(match lead.as_ref() {
@@ -128,12 +128,12 @@ impl OneStepLayout {
                 })
                 .into_any_element(),
             PageRow::SummaryBullet(summary_bullet) => div()
-                .pb_2()
+                .pb(colors.sizes.space.s2)
                 .flex()
                 .items_start()
-                .gap_3()
+                .gap(colors.sizes.space.s3)
                 .max_w(READING_WIDTH)
-                .child(bullet(&colors, SUMMARY_LINE))
+                .child(bullet(&colors, colors.sizes.line.prose))
                 .child(
                     div().flex_1().child(
                         InlineMarkdown::new(format!("summary-bullet-{index}"), &summary_bullet)
@@ -264,7 +264,10 @@ impl OneStepLayout {
                 let thread = self.thread_element(&view, cx);
                 match place {
                     ThreadRowPlace::UnderLine => hung_row().child(thread).into_any_element(),
-                    ThreadRowPlace::AfterCode => div().pb_3().child(thread).into_any_element(),
+                    ThreadRowPlace::AfterCode => div()
+                        .pb(colors.sizes.space.s3)
+                        .child(thread)
+                        .into_any_element(),
                 }
             }
             PageRow::Finding(finding) => {
@@ -283,7 +286,10 @@ impl OneStepLayout {
                 let card = finding_card(&colors, &finding, question, actions);
                 match finding.place {
                     ThreadRowPlace::UnderLine => hung_row().child(card).into_any_element(),
-                    ThreadRowPlace::AfterCode => div().pb_3().child(card).into_any_element(),
+                    ThreadRowPlace::AfterCode => div()
+                        .pb(colors.sizes.space.s3)
+                        .child(card)
+                        .into_any_element(),
                 }
             }
             PageRow::QueuedComment(queued) => hung_row()
@@ -292,7 +298,7 @@ impl OneStepLayout {
             PageRow::Composer { place, .. } => hung_row()
                 .children(self.composer(&place, cx))
                 .into_any_element(),
-            PageRow::PieceEnd => piece_end(),
+            PageRow::PieceEnd => piece_end(&colors),
         }
     }
 
@@ -305,6 +311,7 @@ impl OneStepLayout {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         const INNER_ROWS: usize = 1_000_000;
+        let colors = Colors::active(cx);
         let summary: Vec<AnyElement> = columns
             .summary
             .iter()
@@ -338,7 +345,7 @@ impl OneStepLayout {
                 .max_w(READING_WIDTH)
                 .flex()
                 .flex_col()
-                .gap_6()
+                .gap(colors.sizes.space.s6)
                 .children(reviewer_summary)
                 .children(description)
         });
@@ -346,7 +353,7 @@ impl OneStepLayout {
             .flex()
             .flex_wrap()
             .items_start()
-            .gap_x_10()
+            .gap_x(colors.sizes.space.s10)
             .child(
                 div()
                     .flex_none()
@@ -417,11 +424,11 @@ impl OneStepLayout {
             };
             div()
                 .id(SharedString::from(format!("overview-file-{}", file.path)))
-                .px_3()
-                .py_1p5()
+                .px(colors.sizes.space.s3)
+                .py(colors.sizes.space.s1p5)
                 .flex()
                 .items_center()
-                .gap_3()
+                .gap(colors.sizes.space.s3)
                 .cursor_pointer()
                 .hover(|row| row.bg(colors.hover))
                 .role(gpui::Role::Button)
@@ -431,7 +438,8 @@ impl OneStepLayout {
                 }))
                 .child(div().flex_none().w(px(14.)).flex().justify_center().child(
                     if file.is_read {
-                        sized_icon(Icon::Check, colors.success, px(14.)).into_any_element()
+                        sized_icon(Icon::Check, colors.mark(Tone::Success), px(14.))
+                            .into_any_element()
                     } else {
                         div()
                             .size(px(8.))
@@ -448,8 +456,8 @@ impl OneStepLayout {
                         .flex()
                         .overflow_hidden()
                         .whitespace_nowrap()
-                        .font_family(*CODE_FONT)
-                        .text_sm()
+                        .font_family(colors.fonts.code)
+                        .with_text_size(colors.sizes.text.body)
                         .children(folder.map(|folder| {
                             div()
                                 .flex_none()
@@ -471,11 +479,11 @@ impl OneStepLayout {
                 "Write guided tour",
             );
             div()
-                .pt_6()
+                .pt(colors.sizes.space.s6)
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(if refusal.is_none() {
                     button
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -487,28 +495,33 @@ impl OneStepLayout {
                 })
                 .children(refusal.map(|refusal| {
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(refusal.reason())
                 }))
         });
         div()
-            .pb_8()
+            .pb(colors.sizes.space.s8)
             .w_full()
             .max_w(READING_WIDTH)
             .flex()
             .flex_col()
             .child(
                 div()
-                    .pb_5()
+                    .pb(colors.sizes.space.s5)
                     .flex()
                     .flex_col()
                     .items_start()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .child(tour_place(&colors, "OVERVIEW", TourStop::On))
-                    .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).child(
-                        InlineMarkdown::new("overview-title", &overview.title).selectable(),
-                    )),
+                    .child(
+                        div()
+                            .with_text_size(colors.sizes.text.title)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(
+                                InlineMarkdown::new("overview-title", &overview.title).selectable(),
+                            ),
+                    ),
             )
             .child(overview_stats(
                 &colors,
@@ -519,12 +532,18 @@ impl OneStepLayout {
             .children(local)
             .child(
                 div()
-                    .pb_4()
+                    .pb(colors.sizes.space.s4)
                     .flex()
                     .flex_col()
-                    .gap_2()
-                    .child(note_label("CHANGED FILES").text_color(colors.muted_text))
-                    .child(card(&colors).py_1().flex().flex_col().children(files)),
+                    .gap(colors.sizes.space.s2)
+                    .child(list_heading(&colors, "CHANGED FILES").text_color(colors.muted_text))
+                    .child(
+                        card(&colors)
+                            .py(colors.sizes.space.s1)
+                            .flex()
+                            .flex_col()
+                            .children(files),
+                    ),
             )
             .children(write_guided_tour)
     }
@@ -555,14 +574,20 @@ impl OneStepLayout {
     ) -> Div {
         let colors = Colors::active(cx);
         div()
-            .pb_4()
+            .pb(colors.sizes.space.s4)
             .w_full()
             .max_w(READING_WIDTH)
             .flex()
             .flex_col()
-            .gap_2()
-            .child(note_label(label).text_color(colors.muted_text))
-            .child(card(&colors).px_5().py_4().text_sm().child(markdown))
+            .gap(colors.sizes.space.s2)
+            .child(list_heading(&colors, label).text_color(colors.muted_text))
+            .child(
+                card(&colors)
+                    .px(colors.sizes.space.s5)
+                    .py(colors.sizes.space.s4)
+                    .with_text_size(colors.sizes.text.body)
+                    .child(markdown),
+            )
     }
 
     fn toolbar(&self, toolbar: &Toolbar, cx: &mut Context<Self>) -> impl IntoElement {
@@ -589,12 +614,22 @@ impl OneStepLayout {
         });
         let full_diff = toolbar.full_diff.as_ref().map(|control| {
             let subject = control.subject.clone();
-            toggle_button(
+            let is_on = control.is_showing_full_diff;
+            button(
                 &colors,
                 "full-diff-toggle",
-                control.is_showing_full_diff,
+                if is_on {
+                    ButtonKind::Pressed
+                } else {
+                    ButtonKind::Secondary
+                },
                 ButtonSize::Small,
             )
+            .aria_toggled(if is_on {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            })
             .aria_label("Full diff, not only the change since your read")
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.change_review(cx, |review| review.toggle_full_diff_of(&subject));
@@ -664,11 +699,11 @@ impl OneStepLayout {
         });
         div()
             .w_full()
-            .pb_3()
+            .pb(colors.sizes.space.s3)
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .children(toolbar.change.map(|change| change_chip(&colors, change)))
             .children(fold)
             .children(full_diff)
@@ -692,7 +727,7 @@ impl OneStepLayout {
             .max_w(READING_WIDTH)
             .flex()
             .flex_col()
-            .gap_4()
+            .gap(colors.sizes.space.s4)
             .child(div().text_color(colors.muted_text).child(MarkdownView::new(
                 format!("step-why-{index}"),
                 parsed_markdown(&intro.why),
@@ -705,7 +740,7 @@ impl OneStepLayout {
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(DiagramView::new(self.diagrams.clone()))
                 .children(diagram.notes_button.as_ref().map(|state| {
                     notes_button(
@@ -719,12 +754,12 @@ impl OneStepLayout {
                 }))
         });
         div()
-            .pb_4()
+            .pb(colors.sizes.space.s4)
             .flex()
             .flex_wrap()
             .items_start()
-            .gap_x_8()
-            .gap_y_4()
+            .gap_x(colors.sizes.space.s8)
+            .gap_y(colors.sizes.space.s4)
             .child(text)
             .children(diagram)
     }
@@ -799,13 +834,11 @@ const READING_WIDTH: Pixels = px(760.);
 /// Narrower than this beside the summary, the description goes under it instead.
 const DESCRIPTION_MIN_WIDTH: Pixels = px(420.);
 
-/// The line height of the summary's bullets, which their dots centre on.
-const SUMMARY_LINE: Pixels = px(26.);
 fn step_heading(heading: &StepHeading, cx: &mut Context<OneStepLayout>) -> impl IntoElement {
     let colors = Colors::active(cx);
     let title = div()
         .id("step-title")
-        .text_2xl()
+        .with_text_size(colors.sizes.text.title)
         .font_weight(FontWeight::SEMIBOLD)
         .child(
             InlineMarkdown::new("step-title", &heading.title)
@@ -825,10 +858,10 @@ fn step_heading(heading: &StepHeading, cx: &mut Context<OneStepLayout>) -> impl 
     };
     div()
         .w_full()
-        .pb_2()
+        .pb(colors.sizes.space.s2)
         .flex()
         .items_end()
-        .gap_4()
+        .gap(colors.sizes.space.s4)
         .when(heading.is_gone, |row| row.text_color(colors.muted_text))
         .child(
             div()
@@ -837,7 +870,7 @@ fn step_heading(heading: &StepHeading, cx: &mut Context<OneStepLayout>) -> impl 
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(step_place(&colors, heading))
                 .child(title),
         )
@@ -877,7 +910,7 @@ fn tour_place(colors: &Colors, text: impl Into<SharedString>, stop: TourStop) ->
     div()
         .flex()
         .items_center()
-        .gap_1p5()
+        .gap(colors.sizes.space.s1p5)
         .text_color(colors.muted_text)
         .when(stop == TourStop::On, |place| {
             place.child(
@@ -887,16 +920,20 @@ fn tour_place(colors: &Colors, text: impl Into<SharedString>, stop: TourStop) ->
                     .bg(colors.trail.left_right()),
             )
         })
-        .child(note_label(text))
+        .child(note_label(colors, text))
 }
 
 fn repin_notes(colors: &Colors, gone_pieces: usize, text_may_be_old: bool) -> impl IntoElement {
-    let note = |text: String| chip(colors, Tone::Warning).py_0p5().child(text);
+    let note = |text: String| {
+        chip(colors, Tone::Warning)
+            .py(colors.sizes.space.s0p5)
+            .child(text)
+    };
     div()
-        .pb_3()
+        .pb(colors.sizes.space.s3)
         .flex()
-        .gap_2()
-        .text_xs()
+        .gap(colors.sizes.space.s2)
+        .with_text_size(colors.sizes.text.caption)
         .when(gone_pieces > 0, |row| {
             row.child(note(match gone_pieces {
                 1 => "1 piece gone since last version".to_owned(),
@@ -959,11 +996,11 @@ fn screen_footer(footer: &ScreenFooter, cx: &mut Context<OneStepLayout>) -> AnyE
         _ => None,
     }) {
         return div()
-            .pt_8()
-            .pb_10()
+            .pt(colors.sizes.space.s8)
+            .pb(colors.sizes.space.s10)
             .flex()
             .items_center()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .children(previous)
             .child(finish_card(
                 count,
@@ -1018,9 +1055,9 @@ fn screen_footer(footer: &ScreenFooter, cx: &mut Context<OneStepLayout>) -> AnyE
             .min_w_0()
             .flex()
             .flex_col()
-            .gap_0p5()
+            .gap(colors.sizes.space.s0p5)
             .child(
-                note_label("Up next:")
+                note_label(&colors, "Up next:")
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.muted_text),
             )
@@ -1035,7 +1072,7 @@ fn screen_footer(footer: &ScreenFooter, cx: &mut Context<OneStepLayout>) -> AnyE
     let file_place = footer.file_place.map(|(number, count)| {
         div()
             .flex_none()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .child(format!("File {number} of {count}"))
     });
@@ -1043,27 +1080,27 @@ fn screen_footer(footer: &ScreenFooter, cx: &mut Context<OneStepLayout>) -> AnyE
         div()
             .flex_1()
             .min_w_0()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .child(the_end_note(footer))
     });
     div()
-        .pt_8()
-        .pb_10()
+        .pt(colors.sizes.space.s8)
+        .pb(colors.sizes.space.s10)
         .flex()
         .items_center()
-        .gap_3()
+        .gap(colors.sizes.space.s3)
         .children(previous)
         .child(
             card(&colors)
                 .flex_1()
                 .min_w_0()
-                .pl_5()
-                .pr_3()
-                .py_3()
+                .pl(colors.sizes.space.s5)
+                .pr(colors.sizes.space.s3)
+                .py(colors.sizes.space.s3)
                 .flex()
                 .items_center()
-                .gap_4()
+                .gap(colors.sizes.space.s4)
                 .children(file_place)
                 .children(up_next)
                 .children(the_end)
@@ -1086,7 +1123,7 @@ fn stat_opening(
         .id(id)
         .flex()
         .items_center()
-        .gap_1p5()
+        .gap(colors.sizes.space.s1p5)
         .rounded(px(colors.radii.control))
         .cursor_pointer()
         .hover(move |stat| stat.text_color(hover_text))
@@ -1126,18 +1163,18 @@ fn summary_stats(colors: &Colors, stats: &SummaryStatsRow, clicks: StatClicks) -
         div()
             .flex()
             .items_center()
-            .gap_1p5()
+            .gap(colors.sizes.space.s1p5)
             .child(sized_icon(icon_name, colors.muted_text, px(14.)))
             .child(text)
     };
     let dot = || div().size(px(3.)).rounded_full().bg(colors.border);
     div()
-        .pb_5()
+        .pb(colors.sizes.space.s5)
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_3()
-        .text_sm()
+        .gap(colors.sizes.space.s3)
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(item(Icon::Milestone, SharedString::from(&stats.steps)))
         .child(dot())
@@ -1152,8 +1189,8 @@ fn summary_stats(colors: &Colors, stats: &SummaryStatsRow, clicks: StatClicks) -
         .child(
             div()
                 .flex()
-                .gap_2()
-                .font_family(*CODE_FONT)
+                .gap(colors.sizes.space.s2)
+                .font_family(colors.fonts.code)
                 .child(
                     div()
                         .text_color(colors.success)
@@ -1169,7 +1206,7 @@ fn summary_stats(colors: &Colors, stats: &SummaryStatsRow, clicks: StatClicks) -
             div()
                 .flex()
                 .items_center()
-                .gap_3()
+                .gap(colors.sizes.space.s3)
                 .child(dot())
                 .child(stat_opening(
                     colors,
@@ -1183,7 +1220,7 @@ fn summary_stats(colors: &Colors, stats: &SummaryStatsRow, clicks: StatClicks) -
             div()
                 .flex()
                 .items_center()
-                .gap_3()
+                .gap(colors.sizes.space.s3)
                 .child(dot())
                 .child(item(Icon::Check, SharedString::from(started_read)))
         }))
@@ -1207,12 +1244,12 @@ fn local_fact(colors: &Colors, label: &'static str, value: impl IntoElement) -> 
     div()
         .flex()
         .items_baseline()
-        .gap_3()
+        .gap(colors.sizes.space.s3)
         .child(
             div()
                 .flex_none()
                 .w(px(96.))
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(label),
         )
@@ -1237,29 +1274,29 @@ fn local_overview_card(colors: &Colors, local: &LocalFacts) -> impl IntoElement 
                 div()
                     .flex()
                     .items_start()
-                    .gap_3()
-                    .child(bullet(colors, SUMMARY_LINE))
+                    .gap(colors.sizes.space.s3)
+                    .child(bullet(colors, colors.sizes.line.prose))
                     .child(div().flex_1().min_w_0().child(subject.clone()))
                     .into_any_element()
             })
             .collect()
     };
     div()
-        .pb_4()
+        .pb(colors.sizes.space.s4)
         .w_full()
         .max_w(READING_WIDTH)
         .flex()
         .flex_col()
-        .gap_2()
-        .child(note_label("LOCAL CHANGES").text_color(colors.muted_text))
+        .gap(colors.sizes.space.s2)
+        .child(list_heading(colors, "LOCAL CHANGES").text_color(colors.muted_text))
         .child(
             card(colors)
-                .px_5()
-                .py_4()
+                .px(colors.sizes.space.s5)
+                .py(colors.sizes.space.s4)
                 .flex()
                 .flex_col()
-                .gap_2()
-                .text_sm()
+                .gap(colors.sizes.space.s2)
+                .with_text_size(colors.sizes.text.body)
                 .children(
                     local
                         .origin
@@ -1297,12 +1334,12 @@ fn local_overview_card(colors: &Colors, local: &LocalFacts) -> impl IntoElement 
 fn overview_stats(colors: &Colors, stats: OverviewStats, clicks: StatClicks) -> impl IntoElement {
     let dot = || div().size(px(3.)).rounded_full().bg(colors.border);
     div()
-        .pb_5()
+        .pb(colors.sizes.space.s5)
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_3()
-        .text_sm()
+        .gap(colors.sizes.space.s3)
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(stat_opening(
             colors,
@@ -1317,7 +1354,7 @@ fn overview_stats(colors: &Colors, stats: OverviewStats, clicks: StatClicks) -> 
             div()
                 .flex()
                 .items_center()
-                .gap_3()
+                .gap(colors.sizes.space.s3)
                 .child(dot())
                 .child(stat_opening(
                     colors,
@@ -1334,9 +1371,9 @@ fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElemen
     div()
         .flex_none()
         .flex()
-        .gap_2()
-        .text_sm()
-        .font_family(*CODE_FONT)
+        .gap(colors.sizes.space.s2)
+        .with_text_size(colors.sizes.text.body)
+        .font_family(colors.fonts.code)
         .child(div().text_color(colors.success).child(format!("+{added}")))
         .child(
             div()
@@ -1355,14 +1392,14 @@ fn route_stop(stop: &RouteStopRow, cx: &mut Context<OneStepLayout>) -> impl Into
         .flex()
         .items_center()
         .justify_center()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .font_weight(FontWeight::SEMIBOLD)
         .border_1()
         .map(|disc| {
             if stop.is_read {
                 disc.bg(colors.success_background)
                     .border_color(colors.success_border)
-                    .child(sized_icon(Icon::Check, colors.success, px(13.)))
+                    .child(sized_icon(Icon::Check, colors.mark(Tone::Success), px(13.)))
             } else {
                 disc.bg(colors.background)
                     .border_color(colors.current_border)
@@ -1381,8 +1418,8 @@ fn route_stop(stop: &RouteStopRow, cx: &mut Context<OneStepLayout>) -> impl Into
         .id(SharedString::from(format!("route-{}", stop.id)))
         .max_w(READING_WIDTH)
         .flex()
-        .gap_3()
-        .px_2()
+        .gap(colors.sizes.space.s3)
+        .px(colors.sizes.space.s2)
         .rounded(px(colors.radii.control))
         .cursor_pointer()
         .hover(|row| row.bg(colors.hover))
@@ -1413,15 +1450,15 @@ fn route_stop(stop: &RouteStopRow, cx: &mut Context<OneStepLayout>) -> impl Into
             div()
                 .flex_1()
                 .min_w_0()
-                .py_2p5()
+                .py(colors.sizes.space.s2p5)
                 .flex()
                 .flex_col()
-                .gap_0p5()
+                .gap(colors.sizes.space.s0p5)
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .child(
                             div()
                                 .min_w_0()
@@ -1440,14 +1477,14 @@ fn route_stop(stop: &RouteStopRow, cx: &mut Context<OneStepLayout>) -> impl Into
                         .children(stop.details.clone().map(|details| {
                             div()
                                 .flex_none()
-                                .text_xs()
+                                .with_text_size(colors.sizes.text.caption)
                                 .text_color(colors.muted_text)
                                 .child(SharedString::from(details))
                         })),
                 )
                 .children((!stop.why.is_empty()).then(|| {
                     div()
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .text_color(colors.muted_text)
                         .line_clamp(2)
                         .child(InlineMarkdown::new(
@@ -1514,7 +1551,7 @@ fn lead_button(
             div()
                 .flex()
                 .min_w_0()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(div().flex_none().child("Continue at"))
                 .child(div().min_w_0().truncate().child(next.path.to_string()))
                 .into_any_element(),
@@ -1525,7 +1562,7 @@ fn lead_button(
             div()
                 .flex()
                 .min_w_0()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(div().flex_none().child("Continue at"))
                 .child(
                     div()
@@ -1612,11 +1649,11 @@ fn finish_card(
     callout(&colors, Tone::Success)
         .flex_1()
         .min_w_0()
-        .pl_4()
-        .pr_3()
+        .pl(colors.sizes.space.s4)
+        .pr(colors.sizes.space.s3)
         .flex()
         .items_center()
-        .gap_4()
+        .gap(colors.sizes.space.s4)
         .child(
             div()
                 .flex_none()
@@ -1637,14 +1674,14 @@ fn finish_card(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap_0p5()
+                .gap(colors.sizes.space.s0p5)
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(colors.text)
                         .child(title),
                 )
-                .child(div().text_sm().text_color(colors.muted_text).child(
+                .child(div().with_text_size(colors.sizes.text.body).text_color(colors.muted_text).child(
                     match (unit, finish) {
                         (ReadUnit::Steps, Some(FinishAction::FinishReview)) => {
                             "Every step of the tour is read. Send your review when you are ready."
@@ -1701,7 +1738,7 @@ fn toolbar_toggle(
             gpui::Toggled::False
         })
         .child(button_keys(colors, kind, command, cx))
-        .when(is_on, |toggle| {
+        .when(kind == ButtonKind::JoinedOn, |toggle| {
             toggle.child(sized_icon(Icon::Check, colors.accent, px(12.)))
         })
 }
@@ -1729,14 +1766,14 @@ pub(super) fn tick_button(
         })
         .on_click(cx.listener(move |this, _, _, cx| this.toggle_tick(&id, cx)))
         .child(grow_when_shown(
-            sized_icon(Icon::Check, colors.success, px(14.)),
+            sized_icon(Icon::Check, colors.mark(Tone::Success), px(14.)),
             "tick-check",
             is_ticked,
             px(14.),
             px(6.),
         ))
         .child(if is_ticked { "Read" } else { "Mark as read" })
-        .child(button_keys(&colors, kind, Command::ToggleRead, cx).ml_2())
+        .child(button_keys(&colors, kind, Command::ToggleRead, cx).ml(colors.sizes.space.s2))
 }
 
 /// The words of a button that puts something under Notes in the PR description.
@@ -1808,7 +1845,7 @@ fn notes_button(
             Some(
                 div()
                     .flex()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .child("Could not add it:")
                     .child(SharedString::from(Arc::clone(reason))),
             ),
@@ -1817,8 +1854,8 @@ fn notes_button(
     div()
         .flex()
         .items_center()
-        .gap_2()
-        .text_xs()
+        .gap(colors.sizes.space.s2)
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .child(shown)
         .children(failure)

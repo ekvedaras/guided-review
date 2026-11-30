@@ -4,7 +4,7 @@
 
 ## The list
 
-`C` (and the palette's Comments list) opens a sheet with one row per thread. It opens on every review: with no thread it says "No comments yet" (2026-11-26, #198: a key that did nothing looked broken). It has a search row (`CommentsList::set_query`): threads whose path, authors or comment words hold every word; resolved threads it keeps show while a search runs and the fold comes back when it is cleared. `?` gives the box the keys.
+`C` (and the palette's Comments list) opens a sheet with one row per thread. It opens on every review: with no thread it says "No comments yet" (2026-11-26, #198: a key that did nothing looked broken). It has a search row (`CommentsList::set_query`): threads whose path, authors or comment words every word matches (fuzzy; under one heading the better matches come first); resolved threads it keeps show while a search runs and the fold comes back when it is cleared. `?` gives the box the keys.
 
 - **Two sections**, "Open · N" then "Resolved · N" (a section with no thread is left out). The Resolved section folds, as the findings list's Dismissed section does: folded at first unless no thread is open; Enter, Right or a click unfolds it, Left, Enter or a click folds it. The open section does not fold.
 - **Reading order.** Inside a section the rows sit under one small heading per screen, the screens in the order the reviewer reads them, each screen's threads in the order placement holds them. The heading is "Step 3 · <title>" (the number the page's "Step 3 of 8" shows), "Safety net", a basic tour's file path, or "Not in this tour" for a thread no screen shows (a basic tour's thread on a file the PR does not change), which comes last and opens on the host.

@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -272,7 +273,7 @@ impl RenderOnce for CommentComposer {
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .children(buttons)
                 .child(div().flex_1())
                 .child(button(
@@ -289,29 +290,34 @@ impl RenderOnce for CommentComposer {
             .id(id)
             .flex()
             .flex_col()
-            .gap_2p5()
-            .m_2()
-            .p_3()
-            .font_family(*super::palette::TEXT_FONT)
+            .gap(colors.sizes.space.s2p5)
+            .m(colors.sizes.space.s2)
+            .p(colors.sizes.space.s3)
+            .font_family(colors.fonts.text)
             .on_click(move |_, window, cx| on_focus(window, cx))
             .child(
-                div().flex().items_center().justify_between().gap_2().child(
-                    div()
-                        .text_xs()
-                        .text_color(colors.muted_text)
-                        .child(place.describe()),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(colors.sizes.space.s2)
+                    .child(
+                        div()
+                            .with_text_size(colors.sizes.text.caption)
+                            .text_color(colors.muted_text)
+                            .child(place.describe()),
+                    ),
             )
             .child(
                 Field::new(&self.focus)
-                    .px_2()
-                    .py_1p5()
+                    .px(colors.sizes.space.s2)
+                    .py(colors.sizes.space.s1p5)
                     .min_h(px(64.))
                     .child(body),
             )
             .children(self.problem.map(|problem| {
                 div()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(colors.danger)
                     .child(SelectableText::new(
                         format!("composer-problem-{problem}"),
@@ -322,8 +328,8 @@ impl RenderOnce for CommentComposer {
                 div()
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .text_sm()
+                    .gap(colors.sizes.space.s2)
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(colors.muted_text)
                     .child(busy_dot(&colors, "composer-posting-dot"))
                     .child(if sending.to_host() {
@@ -367,22 +373,26 @@ impl RenderOnce for QueuedCommentNote {
         callout(&colors, Tone::Warning)
             .flex()
             .flex_col()
-            .gap_1()
-            .m_2()
-            .text_sm()
+            .gap(colors.sizes.space.s1)
+            .m(colors.sizes.space.s2)
+            .with_text_size(colors.sizes.text.body)
             .children((!self.queued.draft.from_findings.is_empty()).then(|| {
-                div().flex().items_center().gap_2().children(
-                    self.queued
-                        .draft
-                        .from_findings
-                        .iter()
-                        .flat_map(|finding| finding_chips(&colors, finding.severity)),
-                )
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(colors.sizes.space.s2)
+                    .children(
+                        self.queued
+                            .draft
+                            .from_findings
+                            .iter()
+                            .flat_map(|finding| finding_chips(&colors, finding.severity)),
+                    )
             }))
             .child(self.queued.draft.body.clone())
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.warning)
                     .child(SelectableText::new(
                         format!("queued-failure-{}", self.queued.failed_because),

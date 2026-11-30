@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+pub mod accent_color;
 /// Plain files, so it compiles and is tested on every host.
 pub mod app_bundle;
 #[cfg(target_os = "macos")]
@@ -8,10 +10,22 @@ pub mod word_keys;
 use std::sync::Arc;
 
 use super::{
-    Adapter, AppMenu, FontChoice, HerdrRaise, KeySpelling, PrimaryKey, RaiseFailed, TextEdit,
-    WindowButtons,
+    Adapter, AppMenu, FontChoice, HerdrRaise, KeySpelling, NativeLook, PrimaryKey, RaiseFailed,
+    TextEdit, WindowButtons,
 };
 use app_bundle::AppBundle;
+
+/// `AppleAccentColor` from the user's preferences, none for Multicolor.
+fn accent_preference() -> Option<i64> {
+    #[cfg(target_os = "macos")]
+    {
+        accent_color::preference()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
 
 pub(super) const ADAPTER: Adapter = Adapter {
     triple_system: "apple-darwin",
@@ -60,6 +74,8 @@ pub(super) const ADAPTER: Adapter = Adapter {
         args: &["-a", "Herdr"],
         when_it_fails: RaiseFailed::FailsShowing,
     },
+    native_look: Some(NativeLook::MacOs),
+    accent_preference,
     omarchy_theme: |_| None,
     desktop_entry: |home, bin_link| Arc::new(AppBundle::in_home(home, bin_link)),
 };

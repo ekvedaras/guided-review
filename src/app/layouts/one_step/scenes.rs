@@ -16,6 +16,7 @@ use crate::app::components::diff_view::RowGesture;
 use crate::app::components::finding_view::FindingBox;
 use crate::app::components::pr_switcher::PrSwitching;
 use crate::app::components::toast_stack::{ToastShelf, Toaster};
+use crate::app::opening_window_size;
 use crate::app::review_session::{ReviewSession, StagedReReview};
 use crate::app::snapshots::{Camera, StagedFinishReview, StagedGallery, sample_pr};
 use crate::app::updater::Updates;
@@ -123,12 +124,17 @@ enum Scene {
     GithubCardLongState,
     FilesList,
     FilesListSearch,
+    /// The jump palette after typing a query, which marks the letters it matched.
+    JumpPaletteSearch,
     AgentPicker,
     AgentThread,
+    JumpPaletteScrolled,
+    TitleBarWide,
+    TitleBarTight,
 }
 
 impl Scene {
-    const ALL: [Self; 78] = [
+    const ALL: [Self; 82] = [
         Self::Settings,
         Self::JumpPalette,
         Self::PrSwitcher,
@@ -205,8 +211,12 @@ impl Scene {
         Self::GithubCardLongState,
         Self::FilesList,
         Self::FilesListSearch,
+        Self::JumpPaletteSearch,
         Self::AgentPicker,
         Self::AgentThread,
+        Self::JumpPaletteScrolled,
+        Self::TitleBarWide,
+        Self::TitleBarTight,
     ];
 
     fn file_name(self) -> &'static str {
@@ -287,8 +297,21 @@ impl Scene {
             Self::GithubCardLongState => "101-sidebar-github-card-long-state",
             Self::FilesList => "97-files-list",
             Self::FilesListSearch => "98-files-list-search",
+            Self::JumpPaletteSearch => "100-jump-palette-search",
             Self::AgentPicker => "99-agent-picker",
             Self::AgentThread => "100-agent-thread",
+            Self::JumpPaletteScrolled => "102-jump-palette-scrolled",
+            Self::TitleBarWide => "103-title-bar-wide",
+            Self::TitleBarTight => "104-title-bar-tight",
+        }
+    }
+
+    /// The window width a scene is drawn at, where it is not the opening one.
+    const fn staged_window_width(self) -> Option<f32> {
+        match self {
+            Self::TitleBarWide => Some(1800.),
+            Self::TitleBarTight => Some(1100.),
+            _ => None,
         }
     }
 
@@ -308,7 +331,9 @@ impl Scene {
             )
         };
         match self {
-            Self::TitleBarIssue => vec![titled(9001, "Show the issue a review is about")],
+            Self::TitleBarIssue | Self::TitleBarWide | Self::TitleBarTight => {
+                vec![titled(9001, "Show the issue a review is about")]
+            }
             Self::TitleBarIssueCard => {
                 let title = "Show the issue a review is about in the title bar";
                 let details = IssueDetails {
@@ -957,10 +982,14 @@ impl OneStepLayout {
             Scene::Settings => self
                 .settings
                 .update(cx, |settings, cx| settings.open(window, cx)),
-            Scene::JumpPalette => {
+            Scene::JumpPalette | Scene::JumpPaletteScrolled => {
                 let groups = self.session.read(cx).review().palette("", running_build());
-                self.jump
-                    .update(cx, |palette, cx| palette.open(groups, window, cx));
+                self.jump.update(cx, |palette, cx| {
+                    palette.open(groups, window, cx);
+                    if scene == Scene::JumpPaletteScrolled {
+                        palette.stage_moves(20, 3);
+                    }
+                });
             }
             Scene::PrSwitcher => {
                 ReviewSession::stage_local_review_on_disk(cx);
@@ -1381,11 +1410,24 @@ impl OneStepLayout {
                 }
                 self.checks_hover.chip = scene == Scene::TitleBarChecksList;
             }
-            Scene::TitleBarIssue | Scene::TitleBarIssueCard | Scene::TitleBarIssueList => {
+            Scene::TitleBarIssue
+            | Scene::TitleBarIssueCard
+            | Scene::TitleBarIssueList
+            | Scene::TitleBarWide
+            | Scene::TitleBarTight => {
+                if let Some(width) = scene.staged_window_width() {
+                    window.resize(gpui::size(px(width), opening_window_size().height));
+                }
                 let issues = scene.staged_issues();
                 self.session.update(cx, |session, cx| {
                     session.stage_related_issues(issues, cx);
                 });
+                if matches!(scene, Scene::TitleBarWide | Scene::TitleBarTight)
+                    && let Some(origin) = Scene::staged_origin()
+                {
+                    self.session
+                        .update(cx, |session, cx| session.stage_pr_origin(origin, cx));
+                }
                 self.issue_hover.target = (scene == Scene::TitleBarIssueCard).then_some(0);
                 self.issue_list_open = scene == Scene::TitleBarIssueList;
             }
@@ -1394,6 +1436,18 @@ impl OneStepLayout {
                     self.session
                         .update(cx, |session, cx| session.stage_pr_origin(origin, cx));
                 }
+            }
+            Scene::JumpPaletteSearch => {
+                let query = "sett pan";
+                let groups = self
+                    .session
+                    .read(cx)
+                    .review()
+                    .palette(query, running_build());
+                self.jump.update(cx, |palette, cx| {
+                    palette.open(Vec::new(), window, cx);
+                    palette.stage_query(query, groups, cx);
+                });
             }
             Scene::JumpActions => {
                 let query = ">";
@@ -1404,7 +1458,7 @@ impl OneStepLayout {
                     .palette(query, running_build());
                 self.jump.update(cx, |palette, cx| {
                     palette.open(Vec::new(), window, cx);
-                    palette.stage_query(query, groups);
+                    palette.stage_query(query, groups, cx);
                 });
             }
         }
@@ -1421,7 +1475,10 @@ impl OneStepLayout {
             | Scene::SettingsComments => self
                 .settings
                 .update(cx, |settings, cx| settings.close(window, cx)),
-            Scene::JumpPalette | Scene::JumpActions => self
+            Scene::JumpPalette
+            | Scene::JumpActions
+            | Scene::JumpPaletteSearch
+            | Scene::JumpPaletteScrolled => self
                 .jump
                 .update(cx, |palette, cx| palette.close(window, cx)),
             Scene::PrSwitcher | Scene::PrSwitcherEnd => self
@@ -1618,9 +1675,17 @@ impl OneStepLayout {
                 self.session.update(cx, ReviewSession::unstage_pr_status);
                 self.checks_hover.chip = false;
             }
-            Scene::TitleBarIssue | Scene::TitleBarIssueCard | Scene::TitleBarIssueList => {
+            Scene::TitleBarIssue
+            | Scene::TitleBarIssueCard
+            | Scene::TitleBarIssueList
+            | Scene::TitleBarWide
+            | Scene::TitleBarTight => {
+                window.resize(opening_window_size());
                 self.session
                     .update(cx, ReviewSession::unstage_related_issues);
+                if matches!(scene, Scene::TitleBarWide | Scene::TitleBarTight) {
+                    self.session.update(cx, ReviewSession::unstage_pr_origin);
+                }
                 self.issue_hover = IssueHover::default();
                 self.issue_list_open = false;
             }

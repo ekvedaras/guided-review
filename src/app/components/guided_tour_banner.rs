@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{
     App, ClickEvent, IntoElement, ParentElement, RenderOnce, StatefulInteractiveElement, Styled,
     Window, div,
@@ -52,11 +53,11 @@ pub fn switch_button(
         Some(refusal) => div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(button.opacity(0.5).cursor_not_allowed())
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .child(refusal.reason()),
             ),
@@ -67,7 +68,7 @@ impl RenderOnce for GuidedTourReadyBanner {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = Colors::active(cx);
         let band = notice_band(&colors, Tone::Success)
-            .py_2()
+            .py(colors.sizes.space.s2)
             .child(self.banner.text)
             .child(switch_button(
                 &colors,

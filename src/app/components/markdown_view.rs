@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::Image;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -19,14 +20,15 @@ use crate::app::code_links::open_link;
 use crate::app::prose_selection::ProseSelections;
 use crate::image_facts::{PixelSize, is_svg_path};
 use crate::viewer::{
-    Block, Capture, ColumnAlignment, FenceLine, Markdown, Run, Span, Table, fence_lines,
+    Block, Capture, ColumnAlignment, FenceLine, Markdown, Run, Span, Table, byte_runs, fence_lines,
 };
 
 use super::diagram::{DiagramSet, DiagramView};
-use super::diff_view::with_selection;
+use super::diff_view::{laid_over, with_selection};
 use super::icon::{Icon, sized_icon};
+use super::matched_text::match_style;
 use super::motion::turn_to;
-use super::palette::{CODE_FONT, Colors, Tone, inside_edge};
+use super::palette::{Colors, Tone, inside_edge};
 use super::picture_zoom::{ZoomedPicture, zoom_picture};
 use super::selectable_text::selectable_text;
 use super::svg_picture;
@@ -40,9 +42,6 @@ pub fn bullet(colors: &Colors, line_height: gpui::Pixels) -> Div {
         .items_center()
         .child(div().size(px(5.)).rounded_full().bg(colors.muted_text))
 }
-
-/// The line height of `text_sm`, which markdown on cards is set in.
-const SMALL_LINE: gpui::Pixels = px(22.);
 
 /// The `<details>` the reader opened, by the key of the body they are in. Kept in one place, not in each
 /// body, so the layout can see them: an open one makes its row taller.
@@ -521,7 +520,7 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
     let row = |line: SharedString, sign: &'static str, background: gpui::Rgba| {
         div()
             .flex()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .bg(background)
             .whitespace_nowrap()
             .min_h(px(14.))
@@ -535,13 +534,13 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
         .border_1()
         .border_color(colors.subtle_border)
         .bg(colors.background)
-        .font_family(*CODE_FONT)
-        .text_sm()
+        .font_family(colors.fonts.code)
+        .with_text_size(colors.sizes.text.code)
         .overflow_hidden()
         .child(
             div()
-                .px_2()
-                .py_1()
+                .px(colors.sizes.space.s2)
+                .py(colors.sizes.space.s1)
                 .rounded_t(px(inside_edge(colors.radii.control)))
                 .bg(colors.header_band())
                 .border_b_1()
@@ -573,10 +572,11 @@ fn blocks(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let colors = Colors::active(cx);
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .children(items.iter().enumerate().map(|(index, block)| {
             block_element(
                 block,
@@ -617,7 +617,7 @@ fn block_element(
         } => div()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .children(items.iter().enumerate().map(|(index, item)| {
                 let marker = match first_number {
                     Some(first) => div()
@@ -626,11 +626,11 @@ fn block_element(
                     None => div()
                         .flex()
                         .justify_end()
-                        .child(bullet(&colors, SMALL_LINE)),
+                        .child(bullet(&colors, colors.sizes.line.body)),
                 };
                 div()
                     .flex()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .child(marker.flex_none().w(px(20.)))
                     .child(div().flex_1().min_w_0().child(blocks(
                         item,
@@ -655,7 +655,7 @@ fn block_element(
             }
         }
         PreparedBlock::Quote(inner) => div()
-            .pl_3()
+            .pl(colors.sizes.space.s3)
             .border_l_1()
             .border_color(colors.border)
             .text_color(colors.muted_text)
@@ -712,7 +712,7 @@ fn block_element(
             div()
                 .flex()
                 .flex_col()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(picture)
                 .children(
                     embeds
@@ -747,8 +747,8 @@ fn table_view(
                     let mut cell_view = div()
                         .flex_basis(px(column.natural_width()))
                         .min_w(px(column.least_width()))
-                        .px_3()
-                        .py_1()
+                        .px(colors.sizes.space.s3)
+                        .py(colors.sizes.space.s1)
                         .when(index > 0, |cell| {
                             cell.border_l_1().border_color(colors.subtle_border)
                         })
@@ -758,6 +758,7 @@ fn table_view(
                             &format!("{row_key}-{index}"),
                             selectable_as,
                             Tone::Neutral,
+                            &[],
                             cx,
                         ));
                     cell_view.style().flex_grow = Some(column.weight);
@@ -778,7 +779,7 @@ fn table_view(
         .rounded(px(colors.radii.control))
         .border_1()
         .border_color(colors.subtle_border)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .child(row(
             &table.header,
             format!("{key}-head"),
@@ -809,7 +810,7 @@ fn details(
     let header = div()
         .id(SharedString::from(format!("details-toggle-{key}")))
         .flex()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .cursor_pointer()
         .role(gpui::Role::Button)
         .aria_label("Show or hide details")
@@ -820,7 +821,7 @@ fn details(
         .child(
             div()
                 .flex_none()
-                .h(SMALL_LINE)
+                .h(colors.sizes.line.body)
                 .flex()
                 .items_center()
                 .child(turn_to(
@@ -841,16 +842,16 @@ fn details(
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .child(header)
-        .when_open(open, blocks(body, key, &[], embeds, window, cx))
+        .when_open(&colors, open, blocks(body, key, &[], embeds, window, cx))
         .into_any_element()
 }
 
 trait WhenOpen: ParentElement + Sized {
-    fn when_open(self, open: bool, content: AnyElement) -> Self {
+    fn when_open(self, colors: &Colors, open: bool, content: AnyElement) -> Self {
         if open {
-            self.child(div().pl_4().child(content))
+            self.child(div().pl(colors.sizes.space.s4).child(content))
         } else {
             self
         }
@@ -864,13 +865,13 @@ fn code_block(colors: &Colors, key: &str, lines: &[CodeLine]) -> AnyElement {
     div()
         .id(SharedString::from(format!("code-block-{key}")))
         .flex()
-        .py_1p5()
+        .py(colors.sizes.space.s1p5)
         .rounded(px(colors.radii.control))
         .bg(colors.background)
         .border_1()
         .border_color(colors.subtle_border)
-        .font_family(*CODE_FONT)
-        .text_sm()
+        .font_family(colors.fonts.code)
+        .with_text_size(colors.sizes.text.code)
         .overflow_x_scroll()
         .child(
             div()
@@ -898,7 +899,7 @@ fn code_line(colors: &Colors, line: &CodeLine) -> Div {
         })
         .collect();
     let row = div()
-        .px_2()
+        .px(colors.sizes.space.s2)
         .whitespace_nowrap()
         .min_h(px(14.))
         .child(StyledText::new(line.text.clone()).with_highlights(highlights));
@@ -917,6 +918,8 @@ pub struct InlineMarkdown {
     text: Rc<InlineText>,
     ground: Tone,
     selectable: bool,
+    /// The chars of the shown text (`plain_text`) a search matched.
+    matched: Vec<usize>,
 }
 
 impl InlineMarkdown {
@@ -926,7 +929,19 @@ impl InlineMarkdown {
             text: parsed_inline(source),
             ground: Tone::Neutral,
             selectable: false,
+            matched: Vec::new(),
         }
+    }
+
+    /// What `source` shows as text, with its markup gone: the text a search's matches count in.
+    pub fn plain_text(source: &str) -> SharedString {
+        parsed_inline(source).text.clone()
+    }
+
+    /// The letters at `marks` of the plain text drawn in the theme's match colour.
+    pub fn matching(mut self, marks: &[usize]) -> Self {
+        self.matched = marks.to_vec();
+        self
     }
 
     /// The reader can drag over it and copy it, as a body of its own under its key. Not for text
@@ -958,6 +973,7 @@ impl RenderOnce for InlineMarkdown {
             &self.key,
             self.selectable.then_some(&self.key),
             self.ground,
+            &self.matched,
             cx,
         )
     }
@@ -1013,13 +1029,14 @@ fn inline_text(
     cx: &mut App,
 ) -> AnyElement {
     div()
-        .text_size(gpui::rems(scale))
+        .with_text_size(colors.prose_size(scale))
         .child(styled_text(
             colors,
             text,
             key,
             selectable_as,
             Tone::Neutral,
+            &[],
             cx,
         ))
         .into_any_element()
@@ -1122,6 +1139,7 @@ fn styled_text(
     key: &str,
     selectable_as: Option<&SharedString>,
     ground: Tone,
+    matched: &[usize],
     cx: &mut App,
 ) -> AnyElement {
     let row = selectable_as.map(|body| {
@@ -1131,6 +1149,7 @@ fn styled_text(
         )
     });
     let highlights = inline.highlights(colors);
+    let highlights = matched_over(colors, &inline.text, highlights, matched);
     let highlights = match row
         .as_ref()
         .and_then(|(body, row)| ProseSelections::range_on(body, *row, inline.text.len(), cx))
@@ -1138,7 +1157,7 @@ fn styled_text(
         Some(selected) => with_selection(&highlights, selected, colors.text_selection),
         None => highlights,
     };
-    let code_font = SharedString::from(*CODE_FONT);
+    let code_font = SharedString::from(colors.fonts.code);
     let styled = StyledText::new(inline.text.clone())
         .with_highlights(highlights)
         .with_font_family_overrides(
@@ -1158,6 +1177,21 @@ fn styled_text(
             .into_any_element(),
         None => text,
     }
+}
+
+/// The theme's match style laid over the runs' own, for the chars at `marks`.
+fn matched_over(
+    colors: &Colors,
+    text: &str,
+    highlights: Vec<(Range<usize>, HighlightStyle)>,
+    marks: &[usize],
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    let style = match_style(colors);
+    byte_runs(text, marks)
+        .into_iter()
+        .fold(highlights, |highlights, run| {
+            laid_over(&highlights, run, style)
+        })
 }
 
 fn styled_links(styled: StyledText, inline: &Rc<InlineText>, key: &str) -> AnyElement {

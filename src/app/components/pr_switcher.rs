@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use crate::app_folders::AppFolders;
 use std::sync::Arc;
 use std::time::Instant;
@@ -5,9 +6,8 @@ use std::time::Instant;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, FontWeight, Global,
-    InteractiveElement, IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState,
-    ParentElement, Pixels, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Window, div, list, px,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
 
 use crate::app::tour_writer;
@@ -17,8 +17,8 @@ use crate::opened_subject::OpenedChangeSet;
 use crate::review_subject::ReviewSubject;
 use crate::viewer::{
     ActivePr, LineAnchor, ListLine, LocalRow, Pick, PrSwitcher, Presence, PullsOfBranchPort,
-    RelevantPullRequestsPort, RowKind, SwitcherRow, TourAgentPort, TourFact, WhyListed,
-    WritingFact,
+    RelevantPullRequestsPort, RowKind, ScrolledLine, ScrolledList, SwitcherRow, TourAgentPort,
+    TourFact, WhyListed, WritingFact,
 };
 
 use super::button::{ButtonKind, ButtonSize, icon_label_button};
@@ -26,13 +26,14 @@ use super::chip::{chip, notice_band};
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
 use super::markdown_view::InlineMarkdown;
+use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
-use super::palette::{CODE_FONT, Colors, Tone};
-use super::scrollbar::{ScrollbarDrag, TRACK_WIDTH, drag_listener, scrollbar};
+use super::palette::{Colors, Tone};
+use super::scrolled_list::ScrolledRows;
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
 use super::text_input::Lines;
@@ -148,9 +149,8 @@ pub struct PrSwitcherView {
     /// The list as drawn, and what each line holds, to find it again when the list changes.
     lines: Vec<ListLine>,
     anchors: Vec<Option<LineAnchor>>,
-    list_state: ListState,
-    /// The line under the pointer, which stays where it is when the list changes.
-    hovered_line: Option<usize>,
+    /// Its line under the pointer stays where it is when the list changes.
+    scrolled: ScrolledRows,
     /// Why the picked row did not open.
     refusal: Option<SharedString>,
     notice: Option<SharedString>,
@@ -158,7 +158,6 @@ pub struct PrSwitcherView {
     focus: FocusHandle,
     owner_focus: FocusHandle,
     _list_changes: Subscription,
-    drag: ScrollbarDrag,
     /// A snapshot scene keeps the last row selected as the rows come in.
     #[cfg(feature = "snapshots")]
     staged_at_end: bool,
@@ -170,7 +169,11 @@ struct RowWords {
     lead: Lead,
     title: SharedString,
     title_is_branch: bool,
+    /// The chars of the title as drawn (a PR's with its markup gone) that the filter matched.
+    title_marks: Vec<usize>,
     facts: SharedString,
+    /// Likewise for the facts: only the author's login there is searched.
+    facts_marks: Vec<usize>,
     is_draft: bool,
 }
 
@@ -200,34 +203,46 @@ struct ShownRow {
 impl ShownRow {
     fn of(row: &SwitcherRow, switcher: &PrSwitcher) -> Self {
         let words = match &row.kind {
-            RowKind::PullRequest(pull_request) => RowWords {
-                lead: Lead::Author {
-                    login: pull_request.author.login.to_string().into(),
-                    avatar_url: pull_request
-                        .author
-                        .avatar_url
-                        .as_deref()
-                        .map(|url| url.to_owned().into()),
-                },
-                title: pull_request.title.clone().into(),
-                title_is_branch: false,
-                facts: format!(
-                    "#{} · {} · {}",
-                    pull_request.url.number,
-                    pull_request.author.login,
-                    match pull_request.why_listed {
-                        WhyListed::Mine => "mine",
-                        WhyListed::ReviewRequested => "review requested",
-                        WhyListed::Involved => "involved",
-                    }
-                )
-                .into(),
-                is_draft: pull_request.is_draft,
-            },
+            RowKind::PullRequest(pull_request) => {
+                let title_shown = InlineMarkdown::plain_text(&pull_request.title);
+                let login = pull_request.author.login.to_string();
+                let [title_marks, login_marks] = two(switcher.matches_in(&[&title_shown, &login]));
+                let facts_start = format!("#{} · ", pull_request.url.number).chars().count();
+                RowWords {
+                    lead: Lead::Author {
+                        login: pull_request.author.login.to_string().into(),
+                        avatar_url: pull_request
+                            .author
+                            .avatar_url
+                            .as_deref()
+                            .map(|url| url.to_owned().into()),
+                    },
+                    title: pull_request.title.clone().into(),
+                    title_is_branch: false,
+                    title_marks,
+                    facts_marks: login_marks.into_iter().map(|at| at + facts_start).collect(),
+                    facts: format!(
+                        "#{} · {} · {}",
+                        pull_request.url.number,
+                        pull_request.author.login,
+                        match pull_request.why_listed {
+                            WhyListed::Mine => "mine",
+                            WhyListed::ReviewRequested => "review requested",
+                            WhyListed::Involved => "involved",
+                        }
+                    )
+                    .into(),
+                    is_draft: pull_request.is_draft,
+                }
+            }
             RowKind::Local(local) => RowWords {
                 lead: Lead::LocalFolder,
                 title: local.change_set.branch().as_str().to_owned().into(),
                 title_is_branch: true,
+                title_marks: switcher
+                    .matches_in(&[local.change_set.branch().as_str()])
+                    .concat(),
+                facts_marks: Vec::new(),
                 facts: std::iter::once("local review".to_owned())
                     .chain(Some(changes_of(local)).filter(|changes| !changes.is_empty()))
                     .collect::<Vec<_>>()
@@ -250,6 +265,15 @@ impl ShownRow {
             offers_drop_review: row.local().is_some_and(LocalRow::offers_drop_review),
         }
     }
+}
+
+/// The two lists of marks of two parts.
+fn two(marks: Vec<Vec<usize>>) -> [Vec<usize>; 2] {
+    let mut marks = marks.into_iter();
+    [
+        marks.next().unwrap_or_default(),
+        marks.next().unwrap_or_default(),
+    ]
 }
 
 /// "1 commit, 2 uncommitted files": what the reviewer would find in the folder.
@@ -293,15 +317,13 @@ impl PrSwitcherView {
             shown: Vec::new(),
             lines: Vec::new(),
             anchors: Vec::new(),
-            list_state: ListState::new(0, ListAlignment::Top, px(200.)).measure_all(),
-            hovered_line: None,
+            scrolled: ScrolledRows::default(),
             refusal: None,
             notice: None,
             switching,
             focus: cx.focus_handle(),
             owner_focus,
             _list_changes: list_changes,
-            drag: ScrollbarDrag::default(),
             #[cfg(feature = "snapshots")]
             staged_at_end: false,
         };
@@ -327,7 +349,7 @@ impl PrSwitcherView {
             list.select_active();
         });
         self.refresh_shown(cx);
-        self.list_state.scroll_to(ListOffset::default());
+        self.scrolled.scroll_to_top();
         self.reveal_selected(cx);
         window.focus(&self.focus, cx);
         self.switching.refresh(cx);
@@ -396,20 +418,17 @@ impl PrSwitcherView {
         if self.staged_at_end {
             self.switching.list.update(cx, |list, _| list.select_last());
         }
-        let scrolled = self.scrolled();
         let kept_line = self
-            .hovered_line
-            .filter(|line| {
-                let top = top_of(&self.lines, *line);
-                top >= scrolled && top < scrolled + self.list_height()
-            })
-            .unwrap_or_else(|| self.list_state.logical_scroll_top().item_ix);
+            .scrolled
+            .hovered_line()
+            .filter(|line| self.scrolled.starts_in_view(*line))
+            .unwrap_or_else(|| self.scrolled.top_line());
         let kept = self
             .anchors
             .get(kept_line)
             .cloned()
             .flatten()
-            .map(|anchor| (anchor, top_of(&self.lines, kept_line) - scrolled));
+            .map(|anchor| (anchor, self.scrolled.below_top(kept_line)));
         let list = self.switching.list.read(cx);
         self.shown = list.visible().map(|row| ShownRow::of(row, list)).collect();
         self.notice = list.notice().map(Into::into);
@@ -419,13 +438,21 @@ impl PrSwitcherView {
         }
         let line_now = kept
             .as_ref()
-            .map(|(anchor, on_screen)| (list.line_after_change(anchor, kept_line), *on_screen));
+            .map(|(anchor, below_top)| (list.line_after_change(anchor, kept_line), *below_top));
         self.anchors = (0..lines.len()).map(|line| list.anchor_at(line)).collect();
         self.lines = lines;
-        self.hovered_line = None;
-        self.list_state.reset(self.lines.len());
-        if let Some((line, on_screen)) = line_now {
-            self.scroll_to_px(top_of(&self.lines, line) - on_screen);
+        self.scrolled.set_lines(
+            ScrolledList::new(
+                self.lines.iter().map(|line| match line {
+                    ListLine::Heading { .. } => ScrolledLine::Heading(f32::from(HEADING_HEIGHT)),
+                    ListLine::Row(_) => ScrolledLine::Row(f32::from(ROW_HEIGHT)),
+                }),
+                f32::from(ROW_HEIGHT * 8. + HEADING_HEIGHT),
+            )
+            .with_headings_pinned(),
+        );
+        if let Some((line, below_top)) = line_now {
+            self.scrolled.keep_on_screen(line, below_top);
         }
         #[cfg(feature = "snapshots")]
         if self.staged_at_end {
@@ -433,47 +460,12 @@ impl PrSwitcherView {
         }
     }
 
-    /// How far the list is scrolled, from its lines' fixed heights, so it is right before gpui has
-    /// measured them.
-    fn scrolled(&self) -> Pixels {
-        let top = self.list_state.logical_scroll_top();
-        top_of(&self.lines, top.item_ix) + top.offset_in_item
-    }
-
-    fn scroll_to_px(&self, scrolled: Pixels) {
-        let most = (content_height(&self.lines) + END_GAP - self.list_height()).max(px(0.));
-        self.list_state
-            .scroll_to(offset_at(&self.lines, scrolled.clamp(px(0.), most)));
-    }
-
-    /// The list's height: all of it, up to eight rows and a repo's name.
-    fn list_height(&self) -> Pixels {
-        (content_height(&self.lines) + END_GAP).min(ROW_HEIGHT * 8. + HEADING_HEIGHT)
-    }
-
     /// Scrolls only as far as the selected row needs to be in full sight, below the repo name that
     /// stays at the top.
     fn reveal_selected(&mut self, cx: &mut Context<Self>) {
         let list = self.switching.list.read(cx);
-        let Some(line) = list.line_of_row(list.selected()) else {
-            return;
-        };
-        let (top, scrolled, height) = (
-            top_of(&self.lines, line),
-            self.scrolled(),
-            self.list_height(),
-        );
-        let bottom = top
-            + ROW_HEIGHT
-            + if line + 1 == self.lines.len() {
-                END_GAP
-            } else {
-                px(0.)
-            };
-        if top - HEADING_HEIGHT < scrolled {
-            self.scroll_to_px(top - HEADING_HEIGHT);
-        } else if bottom > scrolled + height {
-            self.scroll_to_px(bottom - height);
+        if let Some(line) = list.line_of_row(list.selected()) {
+            self.scrolled.reveal(line);
         }
     }
 
@@ -566,7 +558,7 @@ impl PrSwitcherView {
                     this.query = query;
                     this.refusal = None;
                     this.refresh_shown(cx);
-                    this.list_state.scroll_to(ListOffset::default());
+                    this.scrolled.scroll_to_top();
                     cx.notify();
                 });
             })
@@ -611,21 +603,29 @@ impl PrSwitcherView {
                 colors.text
             })
             .when(shown.words.title_is_branch, |title| {
-                title.font_family(*CODE_FONT).text_size(px(13.))
+                title
+                    .font_family(colors.fonts.code)
+                    .with_text_size(colors.sizes.text.branch)
             })
             .child(if shown.words.title_is_branch {
-                shown.words.title.clone().into_any_element()
+                matched_text(&colors, shown.words.title.clone(), &shown.words.title_marks)
+                    .into_any_element()
             } else {
                 InlineMarkdown::new(format!("switcher-title-{index}"), &shown.words.title)
+                    .matching(&shown.words.title_marks)
                     .into_any_element()
             });
         let facts = div()
             .min_w_0()
             .truncate()
             .line_height(px(16.))
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
-            .child(shown.words.facts.clone());
+            .child(matched_text(
+                &colors,
+                shown.words.facts.clone(),
+                &shown.words.facts_marks,
+            ));
         let (place, hovered_touching) = place;
         picker_row_at(
             &colors,
@@ -634,25 +634,7 @@ impl PrSwitcherView {
             hovered_touching,
         )
         .h(ROW_HEIGHT)
-        .px_3()
-        .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
-            let line = this
-                .lines
-                .iter()
-                .position(|line| *line == ListLine::Row(index));
-            if *is_hovered {
-                this.hovered_line = line;
-            } else if this.hovered_line == line {
-                this.hovered_line = None;
-            }
-            this.switching.list.update(cx, |list, _| {
-                if *is_hovered {
-                    list.hover(index);
-                } else {
-                    list.unhover(index);
-                }
-            });
-        }))
+        .px(colors.sizes.space.s3)
         .aria_label(shown.words.title.to_string())
         .on_click(cx.listener(move |this, _, window, cx| {
             this.switching.list.update(cx, |list, _| list.select(index));
@@ -689,7 +671,7 @@ impl PrSwitcherView {
             .flex_none()
             .flex()
             .items_center()
-            .gap_1p5()
+            .gap(colors.sizes.space.s1p5)
             .when(shown.words.is_draft, |states| {
                 states.child(chip(colors, Tone::Neutral).child("draft"))
             })
@@ -745,16 +727,16 @@ impl PrSwitcherView {
             .child(
                 div()
                     .h(LINE_HEIGHT)
-                    .mx_2()
+                    .mx(colors.sizes.space.s2)
                     .px(px(13.))
                     .flex()
                     .items_end()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .pb(px(5.))
                     .when(!is_first, |heading| {
                         heading.border_t_1().border_color(colors.subtle_border)
                     })
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.list_heading)
                     .child(
                         div()
                             .min_w_0()
@@ -795,8 +777,12 @@ impl PrSwitcherView {
                 Self::heading(&name, rows, ix == 0, &colors).into_any_element()
             }
             Some(ListLine::Row(nth)) => {
-                let list = self.switching.list.read(cx);
-                let (selected, hovered) = (list.selected(), list.hovered());
+                let selected = self.switching.list.read(cx).selected();
+                let hovered = row_at(
+                    self.scrolled
+                        .hovered_line()
+                        .and_then(|line| self.lines.get(line)),
+                );
                 let above = ix
                     .checked_sub(1)
                     .and_then(|above| row_at(self.lines.get(above)));
@@ -814,7 +800,7 @@ impl PrSwitcherView {
     /// The name of the repo whose rows are at the top, stuck there while they scroll under it, and
     /// pushed up by the next repo's name as it arrives.
     fn sticky_heading(&self, colors: &Colors) -> Option<impl IntoElement + use<>> {
-        let top = self.list_state.logical_scroll_top().item_ix;
+        let top = self.scrolled.top_line();
         let (name, rows) = self
             .lines
             .get(..=top)?
@@ -830,7 +816,7 @@ impl PrSwitcherView {
             .enumerate()
             .skip(top + 1)
             .find(|(_, line)| matches!(line, ListLine::Heading { .. }))
-            .map(|(line, _)| top_of(&self.lines, line) - self.scrolled());
+            .map(|(line, _)| px(self.scrolled.below_top(line)));
         let pushed = next.map_or(px(0.), |next_top| (next_top - HEADING_HEIGHT).min(px(0.)));
         Some(
             div()
@@ -863,25 +849,7 @@ impl Render for PrSwitcherView {
         .into_iter()
         .flatten()
         .collect();
-        let overflows = content_height(&self.lines) + END_GAP > self.list_height();
-        let is_dragging = self.drag.is_dragging();
-        let scrollbar = scrollbar(
-            &colors,
-            "pr-switcher-scrollbar",
-            &self.list_state,
-            &self.drag,
-        )
-        .filter(|_| overflows)
-        .map(|bar| {
-            bar.top_0().on_mouse_down(
-                gpui::MouseButton::Left,
-                cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.drag.press(&this.list_state, event.position);
-                    cx.notify();
-                }),
-            )
-        });
+        let overflows = self.scrolled.overflows();
         let sticky = self.sticky_heading(&colors).filter(|_| overflows);
         let empty_text = if is_loading {
             LOADING.as_str()
@@ -892,44 +860,25 @@ impl Render for PrSwitcherView {
         let closes_on_scrim = self.place == SwitcherPlace::OverReview;
         let rows = if self.shown.is_empty() {
             div()
-                .px_4()
-                .py_3()
+                .px(colors.sizes.space.s4)
+                .py(colors.sizes.space.s3)
                 .text_color(colors.muted_text)
                 .child(empty_text)
                 .into_any_element()
         } else {
             div()
-                .id("pr-switcher-list")
-                .relative()
-                .h(self.list_height())
-                .overflow_hidden()
-                .when(overflows, |list| list.pr(TRACK_WIDTH - px(8.)))
-                .child(
-                    list(
-                        self.list_state.clone(),
-                        cx.processor(|this, ix, _window, cx| this.line_element(ix, cx)),
-                    )
-                    .pb(END_GAP)
-                    .size_full(),
-                )
-                .children(sticky)
-                .children(scrollbar)
+                .pb(END_GAP)
+                .child(self.scrolled.element(
+                    "pr-switcher-list",
+                    &colors,
+                    |this: &mut Self| &mut this.scrolled,
+                    |this, line, _, cx| this.line_element(line, cx),
+                    sticky.map(IntoElement::into_any_element),
+                    cx,
+                ))
                 .into_any_element()
         };
         modal_layer_for(&colors, "pr-switcher-scrim", &self.presence)
-            .when(is_dragging, |layer| {
-                layer.child(drag_listener(
-                    cx.weak_entity(),
-                    |this: &mut Self, pointer, cx| {
-                        this.drag.drag_to(&this.list_state, pointer);
-                        cx.notify();
-                    },
-                    |this: &mut Self, _, cx| {
-                        this.drag.release(&this.list_state);
-                        cx.notify();
-                    },
-                ))
-            })
             .when(closes_on_scrim, |scrim| {
                 scrim.on_mouse_down(
                     gpui::MouseButton::Left,
@@ -947,12 +896,12 @@ impl Render for PrSwitcherView {
                     .h_auto()
                     .child(
                         div()
-                            .px_4()
-                            .py_3()
+                            .px(colors.sizes.space.s4)
+                            .py(colors.sizes.space.s3)
                             .flex()
                             .items_center()
-                            .gap_3()
-                            .text_base()
+                            .gap(colors.sizes.space.s3)
+                            .with_text_size(colors.sizes.text.heading)
                             .border_b_1()
                             .border_color(colors.subtle_border)
                             .child(sized_icon(Icon::Search, colors.muted_text, px(16.)))
@@ -961,9 +910,9 @@ impl Render for PrSwitcherView {
                     .child(rows)
                     .children(message.map(|message| {
                         notice_band(&colors, Tone::Warning)
-                            .px_4()
+                            .px(colors.sizes.space.s4)
                             .border_t_1()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .child(message)
                     }))
                     .child(
@@ -985,45 +934,5 @@ impl Render for PrSwitcherView {
                 &self.presence,
             ))
             .into_any_element()
-    }
-}
-
-/// A line's height: every row and every repo name is drawn at a fixed height, so where a line sits is
-/// known before gpui measures it.
-fn line_height(line: &ListLine) -> Pixels {
-    match line {
-        ListLine::Heading { .. } => HEADING_HEIGHT,
-        ListLine::Row(_) => ROW_HEIGHT,
-    }
-}
-
-fn top_of(lines: &[ListLine], line: usize) -> Pixels {
-    lines
-        .iter()
-        .take(line)
-        .map(line_height)
-        .fold(px(0.), |sum, height| sum + height)
-}
-
-fn content_height(lines: &[ListLine]) -> Pixels {
-    top_of(lines, lines.len())
-}
-
-/// The line `scrolled` falls in, and how far into it.
-fn offset_at(lines: &[ListLine], scrolled: Pixels) -> ListOffset {
-    let mut top = px(0.);
-    for (item_ix, line) in lines.iter().enumerate() {
-        let height = line_height(line);
-        if scrolled < top + height {
-            return ListOffset {
-                item_ix,
-                offset_in_item: scrolled - top,
-            };
-        }
-        top += height;
-    }
-    ListOffset {
-        item_ix: lines.len().saturating_sub(1),
-        offset_in_item: px(0.),
     }
 }

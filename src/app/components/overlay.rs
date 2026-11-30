@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
@@ -10,7 +11,7 @@ use gpui::{
 use crate::viewer::{Closing, Motion, Presence, Shown};
 
 use super::motion::{OVERLAY_RISE, STATE, along, fade_in, fade_out, panel_level, scrim_level};
-use super::palette::{Colors, TEXT_FONT, inside_edge};
+use super::palette::{Colors, ListKind, inside_edge};
 use super::sidebar_row::RowPlace;
 
 /// The layer a modal overlay sits in: it covers the window, takes every click, and fades its
@@ -245,10 +246,10 @@ pub fn overlay_panel(colors: &Colors) -> Div {
         .bg(colors.overlay)
         .border_1()
         .border_color(colors.border)
-        .rounded(px(colors.radii.card))
+        .rounded(px(colors.radii.panel))
         .shadow(colors.overlay_shadow())
-        .font_family(*TEXT_FONT)
-        .text_sm()
+        .font_family(colors.fonts.text)
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.text)
 }
 
@@ -285,29 +286,43 @@ pub fn touching_places<T: PartialEq + Copy>(
 }
 
 /// A picker row that touches its neighbours: the selected row and a hovered neighbour square the
-/// corners where they meet, as sidebar rows do.
+/// corners where they meet, as sidebar rows do. Pickers list content.
 pub fn picker_row_at(
     colors: &Colors,
     id: impl Into<ElementId>,
     place: RowPlace,
     hovered_touching: Option<RowPlace>,
 ) -> Stateful<Div> {
+    list_row_at(colors, id, ListKind::Content, place, hovered_touching)
+}
+
+/// A row of a list of the given kind that touches its neighbours, like `picker_row_at`; a settings list
+/// selects its row as the theme selects a settings pane.
+pub fn list_row_at(
+    colors: &Colors,
+    id: impl Into<ElementId>,
+    list: ListKind,
+    place: RowPlace,
+    hovered_touching: Option<RowPlace>,
+) -> Stateful<Div> {
+    let selected = colors.selected_row(list);
     div()
         .id(id)
         .role(Role::Button)
-        .mx_2()
-        .px_2()
+        .mx(colors.sizes.space.s2)
+        .px(colors.sizes.space.s2)
         .flex()
         .items_center()
-        .gap_3()
+        .gap(colors.sizes.space.s3)
         .rounded(px(colors.radii.control))
         .border_1()
         .overflow_hidden()
         .cursor_pointer()
         .map(|row| match place {
             RowPlace::Current => row
-                .bg(colors.current)
-                .border_color(colors.current_border)
+                .bg(selected.fill)
+                .border_color(selected.edge)
+                .when_some(selected.text, Styled::text_color)
                 .map(|row| match hovered_touching {
                     Some(RowPlace::JustAboveCurrent) => row.rounded_t(px(0.)),
                     Some(RowPlace::JustBelowCurrent) => row.rounded_b(px(0.)),
@@ -329,16 +344,16 @@ pub fn picker_row_at(
 /// The strip under a picker's rows that names its keys, at the foot of an `overlay_panel`.
 pub fn picker_footer(colors: &Colors) -> Div {
     div()
-        .rounded_b(px(inside_edge(colors.radii.card)))
-        .px_4()
-        .py_2()
+        .rounded_b(px(inside_edge(colors.radii.panel)))
+        .px(colors.sizes.space.s4)
+        .py(colors.sizes.space.s2)
         .flex()
         .items_center()
-        .gap_4()
+        .gap(colors.sizes.space.s4)
         .border_t_1()
         .border_color(colors.subtle_border)
         .bg(colors.header_band())
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
 }
 

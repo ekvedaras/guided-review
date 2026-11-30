@@ -64,6 +64,9 @@ pub(super) const ADAPTER: Adapter = Adapter {
         ],
         when_it_fails: RaiseFailed::LeavesHerdrBehind,
     },
+    // Linux desktops differ; the Omarchy theme is the one the app follows.
+    native_look: None,
+    accent_preference: || None,
     omarchy_theme: OmarchyTheme::in_home,
     desktop_entry: |home, bin_link| Arc::new(DesktopFile::in_home(home, bin_link)),
 };

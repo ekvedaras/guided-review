@@ -1,4 +1,13 @@
+mod controls;
+mod mac;
+mod mixing;
 mod omarchy;
+mod sizes;
+
+pub use controls::{ControlStyle, Fills, ListKind, OnOffLook, SelectedRow, ToolbarLook};
+pub use mac::MacAccent;
+
+pub use sizes::{ButtonSize, Sizes, TextSize, WithTextSize};
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -6,27 +15,42 @@ use std::sync::LazyLock;
 use usvg::fontdb::{Database, Family, Source};
 
 use crate::app_icon::{AppIcon, Look};
-use crate::platform::{FontRole, OmarchyPalette, Os, WindowRounding};
+use crate::platform::{FontRole, NativeLook, OmarchyPalette, Os, WindowRounding};
 use crate::update::running_build;
 
 use gpui::{
-    App, Background, BoxShadow, Global, Rgba, Window, WindowAppearance, linear_color_stop,
+    App, Background, BoxShadow, Global, Pixels, Rgba, Window, WindowAppearance, linear_color_stop,
     linear_gradient, px, rgb,
 };
 
 use crate::viewer::{Capture, ReadProgress};
 
-/// GPUI has no usable default font outside Zed, so every text names its family.
-pub static TEXT_FONT: LazyLock<&'static str> = LazyLock::new(|| {
-    Os::RUNNING.font(FontRole::Text, is_installed, || {
+/// The families a theme sets its text and its code in. gpui has no usable default font outside Zed,
+/// so every text names its family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fonts {
+    pub text: &'static str,
+    pub code: &'static str,
+    /// The text family as the font database names it, for what is drawn as SVG, like a diagram:
+    /// gpui knows names the database does not, like `.SystemUIFont`.
+    pub drawn_text: &'static str,
+}
+
+/// The fonts this OS's adapter picks, which the app's own theme sets its text in.
+pub static OS_FONTS: LazyLock<Fonts> = LazyLock::new(|| {
+    let text = Os::RUNNING.font(FontRole::Text, is_installed, || {
         INSTALLED_FONTS.family_name(&Family::SansSerif)
-    })
+    });
+    Fonts {
+        text,
+        code: Os::RUNNING.font(FontRole::Code, is_installed, || {
+            INSTALLED_FONTS.family_name(&Family::Monospace)
+        }),
+        drawn_text: text,
+    }
 });
-pub static CODE_FONT: LazyLock<&'static str> = LazyLock::new(|| {
-    Os::RUNNING.font(FontRole::Code, is_installed, || {
-        INSTALLED_FONTS.family_name(&Family::Monospace)
-    })
-});
+
+static MAC_FONTS: LazyLock<Fonts> = LazyLock::new(|| Fonts::mac(is_installed));
 
 /// The fonts on this machine, read once: reading them is slow.
 pub static INSTALLED_FONTS: LazyLock<Database> = LazyLock::new(|| {
@@ -54,9 +78,20 @@ pub fn font_files(family: &str) -> Vec<PathBuf> {
     files
 }
 
+/// How the page meets the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageEdge {
+    /// On top of the sidebar, with rounded corners and a shadow.
+    Lifted,
+    /// Square, beside the sidebar, parted from it by a thin line.
+    Flush,
+}
+
 /// The corner radii, so corners agree.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Radii {
+    /// A sheet, a popover and a floating panel: rounder than the cards that lie inside it.
+    pub panel: f32,
     /// Every card on the page, sheet and callout.
     pub card: f32,
     /// Every button, field, row and segmented track.
@@ -71,6 +106,7 @@ pub struct Radii {
 
 impl Radii {
     pub const OWN: Self = Self {
+        panel: 12.,
         card: 12.,
         control: 8.,
         inner: 6.,
@@ -83,6 +119,7 @@ impl Radii {
         const ROUNDEST_CARD: f32 = 16.;
         let no_rounder_than = |most| rounding.pixels().min(most);
         Self {
+            panel: no_rounder_than(ROUNDEST_CARD),
             card: no_rounder_than(ROUNDEST_CARD),
             control: no_rounder_than(Self::OWN.control),
             inner: no_rounder_than(Self::OWN.inner),
@@ -138,10 +175,11 @@ impl Appearance {
     }
 }
 
-/// Where the app's colours come from: its own look, or the theme of an Omarchy desktop.
+/// Where the app's colours come from: its own look, the look of macOS, or the theme of an Omarchy desktop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Theme {
     Own(Appearance),
+    Mac(Appearance, MacAccent),
     Omarchy(OmarchyPalette),
 }
 
@@ -151,15 +189,60 @@ impl Global for Theme {}
 impl Theme {
     /// Sets the theme before the app has a window, and gives the appearance it has.
     pub fn start(omarchy: Option<OmarchyPalette>, cx: &mut App) -> Appearance {
-        let theme = omarchy.map_or_else(|| Self::Own(Appearance::of_system(cx)), Self::Omarchy);
+        #[cfg(feature = "snapshots")]
+        let native = Os::RUNNING
+            .native_look()
+            .filter(|_| !crate::app::snapshots::stages_own_theme());
+        #[cfg(not(feature = "snapshots"))]
+        let native = Os::RUNNING.native_look();
+        let theme = Self::first(native, omarchy, Appearance::of_system(cx), system_accent());
         theme.activate(cx);
         theme.appearance()
     }
 
-    /// The window's light or dark picks the app's own look; it says nothing about an Omarchy theme.
+    /// The theme the app opens in: the desktop's Omarchy theme, else the look of the OS, else its own.
+    pub fn first(
+        native: Option<NativeLook>,
+        omarchy: Option<OmarchyPalette>,
+        appearance: Appearance,
+        accent: MacAccent,
+    ) -> Self {
+        match (omarchy, native) {
+            (Some(palette), _) => Self::Omarchy(palette),
+            (None, Some(NativeLook::MacOs)) => Self::Mac(appearance, accent),
+            (None, None) => Self::Own(appearance),
+        }
+    }
+
+    /// The window's light or dark picks the app's own look and the Mac's, and the Mac's accent is the one
+    /// System Settings has now. Both say nothing about an Omarchy theme. Called when a window opens, when
+    /// its appearance changes and when it becomes active, which is where a Mac comes back from changing
+    /// the accent in System Settings.
     pub fn follow_window(window: &Window, cx: &mut App) {
-        if let Self::Own(_) = Self::active(cx) {
-            Self::show(Self::Own(Appearance::of(window)), cx);
+        let shown = Self::active(cx);
+        let next = shown.followed(Appearance::of(window), system_accent());
+        if next == shown {
+            return;
+        }
+        Self::show(next, cx);
+        if next.accent() != shown.accent() {
+            cx.refresh_windows();
+        }
+    }
+
+    /// This theme moved to the window's appearance and the system's accent; an Omarchy theme stays.
+    pub fn followed(self, appearance: Appearance, accent: MacAccent) -> Self {
+        match self {
+            Self::Own(_) => Self::Own(appearance),
+            Self::Mac(..) => Self::Mac(appearance, accent),
+            Self::Omarchy(_) => self,
+        }
+    }
+
+    fn accent(self) -> Option<MacAccent> {
+        match self {
+            Self::Mac(_, accent) => Some(accent),
+            Self::Own(_) | Self::Omarchy(_) => None,
         }
     }
 
@@ -176,7 +259,7 @@ impl Theme {
 
     pub fn appearance(self) -> Appearance {
         match self {
-            Self::Own(appearance) => appearance,
+            Self::Own(appearance) | Self::Mac(appearance, _) => appearance,
             Self::Omarchy(palette) => omarchy::appearance_of(palette),
         }
     }
@@ -186,6 +269,8 @@ impl Theme {
         match self {
             Self::Own(Appearance::Light) => Some(Self::Own(Appearance::Dark)),
             Self::Own(Appearance::Dark) => Some(Self::Own(Appearance::Light)),
+            Self::Mac(Appearance::Light, accent) => Some(Self::Mac(Appearance::Dark, accent)),
+            Self::Mac(Appearance::Dark, accent) => Some(Self::Mac(Appearance::Light, accent)),
             Self::Omarchy(_) => None,
         }
     }
@@ -193,6 +278,7 @@ impl Theme {
     pub fn colors(self) -> Colors {
         match self {
             Self::Own(appearance) => Colors::of(appearance),
+            Self::Mac(appearance, accent) => mac::colors_of(appearance, accent),
             Self::Omarchy(palette) => omarchy::colors_of(palette),
         }
     }
@@ -210,16 +296,25 @@ impl Theme {
         theme.activate(cx);
     }
 
+    /// Keeps the radii of the theme before, which may follow the desktop's window corners; the first
+    /// theme brings its own. A theme never changes kind while the app runs, so the radii stay its own.
     fn activate(self, cx: &mut App) {
+        let colors = self.colors();
         let radii = cx
             .try_global::<Colors>()
-            .map_or(Radii::OWN, |colors| colors.radii);
+            .map_or(colors.radii, |shown| shown.radii);
         cx.set_global(self);
-        cx.set_global(Colors {
-            radii,
-            ..self.colors()
-        });
+        cx.set_global(Colors { radii, ..colors });
     }
+}
+
+/// The accent System Settings has now. Pictures take the accent they are staged with.
+fn system_accent() -> MacAccent {
+    #[cfg(feature = "snapshots")]
+    if let Some(staged) = crate::app::snapshots::accent() {
+        return staged;
+    }
+    MacAccent::from_preference(Os::RUNNING.accent_preference())
 }
 
 /// The colour ladders the roles are picked from (OKLCH-derived, chroma falling near white and
@@ -401,10 +496,16 @@ impl Gradient {
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
     pub radii: Radii,
+    pub sizes: Sizes,
+    pub fonts: Fonts,
     /// The canvas and the ground of code.
     pub background: Rgba,
     /// The coloured rail on the left, top to bottom; draw it with `sidebar_ground`.
     pub sidebar: Gradient,
+    /// Whether the page lies on the sidebar, lifted and rounded, or flat against it as in Mail.
+    pub page_edge: PageEdge,
+    /// Whether controls are outlined and lifted, or told apart by a fill; ask `control_outline` and the like.
+    pub control_style: ControlStyle,
     /// Raised parts of the page: piece headers, bands, cards.
     pub surface: Rgba,
     /// A header band's surface runs to this a step darker; draw it with `header_band`.
@@ -435,6 +536,11 @@ pub struct Colors {
     pub muted_text: Rgba,
     /// Behind text the reader selected.
     pub text_selection: Rgba,
+    /// The letters of a result that the search matched; it reads on every ground a list's row takes.
+    pub search_match: Rgba,
+    /// The system colours of a state, for marks that hold no text (a status dot, an icon), where the
+    /// text colours of a state had to be darkened to read. None where the text colours are the marks.
+    vivid_marks: Option<VividMarks>,
     /// The selected row, the open screen in the sidebar, a toggle that is on.
     pub current: Rgba,
     /// The 1 px edge of a `current` ground.
@@ -486,6 +592,14 @@ pub struct Colors {
     pub checker_light: Rgba,
     pub checker_dark: Rgba,
     code: CodeColors,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct VividMarks {
+    accent: Rgba,
+    success: Rgba,
+    warning: Rgba,
+    danger: Rgba,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -544,11 +658,26 @@ impl TrailStage {
 impl Global for Colors {}
 
 impl Colors {
+    pub fn button_height(&self, size: ButtonSize) -> Pixels {
+        self.sizes.control.of_button(size)
+    }
+
+    /// The size of a paragraph of written text, or of a heading, which is a factor of it.
+    pub fn prose_size(&self, factor: f32) -> TextSize {
+        self.sizes.text.prose_scaled(factor)
+    }
+
+    pub fn code_text_pixels(&self, rem_size: Pixels) -> Pixels {
+        self.sizes.text.code.to_pixels(rem_size)
+    }
+
     fn light() -> Self {
         let text = rgb(ink::S13);
         let muted_text = rgb(0x5a5d6c);
         Self {
             radii: Radii::OWN,
+            sizes: Sizes::OWN,
+            fonts: *OS_FONTS,
             background: rgb(WHITE),
             sidebar: Gradient::of(0xf4f5fc, 0xeaecfa),
             surface: rgb(0xf7f8fd),
@@ -570,6 +699,8 @@ impl Colors {
             current: rgb(0xe4e8fe),
             current_border: rgb(iris::S200),
             text_selection: rgb(iris::S200),
+            search_match: rgb(iris::S700),
+            vivid_marks: None,
             removed_line: rgb(0xfee9e6),
             added_line: rgb(0xe4f8e9),
             removed_gutter: rgb(0xffd2cd),
@@ -597,6 +728,8 @@ impl Colors {
             scrim: translucent(ink::S15, 0.32),
             shadow: translucent(ink::S15, 0.16),
             accent_shadow: translucent(iris::S900, 0.4),
+            page_edge: PageEdge::Lifted,
+            control_style: ControlStyle::Outlined,
             card_shadow: translucent(ink::S15, 0.06),
             control_shadow: translucent(ink::S15, 0.12),
             page_wash: Gradient::of(0xeff1fe, WHITE),
@@ -625,6 +758,8 @@ impl Colors {
         let muted_text = rgb(0xa4a4a9);
         Self {
             radii: Radii::OWN,
+            sizes: Sizes::OWN,
+            fonts: *OS_FONTS,
             background: rgb(0x16171a),
             sidebar: Gradient::of(0x15161c, 0x0d0e11),
             surface: rgb(0x1e1f23),
@@ -646,6 +781,8 @@ impl Colors {
             current: rgb(0x272a55),
             current_border: rgb(iris::S800),
             text_selection: rgb(iris::S800),
+            search_match: rgb(iris::S400),
+            vivid_marks: None,
             removed_line: rgb(0x2f181a),
             added_line: rgb(0x13291c),
             removed_gutter: rgb(0x4c1f22),
@@ -673,6 +810,8 @@ impl Colors {
             scrim: translucent(BLACK, 0.55),
             shadow: translucent(BLACK, 0.5),
             accent_shadow: translucent(iris::S900, 0.4),
+            page_edge: PageEdge::Lifted,
+            control_style: ControlStyle::Outlined,
             card_shadow: translucent(BLACK, 0.),
             control_shadow: translucent(BLACK, 0.45),
             page_wash: Gradient::of(0x1d1e2a, 0x16171a),
@@ -768,6 +907,19 @@ impl Colors {
         }
     }
 
+    /// The colour of a mark of a state that holds no text, such as a status dot or an icon: no text
+    /// contrast to keep, so the Mac theme gives the system colour as it is.
+    pub fn mark(&self, tone: Tone) -> Rgba {
+        let text = self.tone(tone).text;
+        match (self.vivid_marks, tone) {
+            (Some(marks), Tone::Accent) => marks.accent,
+            (Some(marks), Tone::Success) => marks.success,
+            (Some(marks), Tone::Warning) => marks.warning,
+            (Some(marks), Tone::Danger) => marks.danger,
+            (Some(_), Tone::Neutral) | (None, _) => text,
+        }
+    }
+
     /// A tone as a strong fill with white content, for a state that must be seen from afar: a merged or closed PR.
     pub fn strong_tone(&self, tone: Tone) -> ToneColors {
         let fill = match tone {
@@ -857,8 +1009,18 @@ impl Colors {
         vec![BoxShadow::new(px(0.), px(-6.), self.shadow.opacity(0.5).into()).blur_radius(px(20.))]
     }
 
-    /// The page lies on top of the sidebar and casts leftwards.
+    pub fn page_corner(&self) -> Pixels {
+        match self.page_edge {
+            PageEdge::Lifted => px(self.radii.card),
+            PageEdge::Flush => px(0.),
+        }
+    }
+
+    /// A lifted page lies on top of the sidebar and casts leftwards; a flush one casts nothing.
     pub fn page_shadow(&self) -> Vec<BoxShadow> {
+        if self.page_edge == PageEdge::Flush {
+            return Vec::new();
+        }
         vec![BoxShadow::new(px(-2.), px(0.), self.shadow.opacity(0.6).into()).blur_radius(px(14.))]
     }
 

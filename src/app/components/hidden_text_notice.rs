@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{
     InteractiveElement, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled,
     div, px,
@@ -6,7 +7,7 @@ use gpui::{
 use crate::viewer::{HiddenPart, HiddenText};
 
 use super::icon::{Icon, sized_icon};
-use super::palette::Colors;
+use super::palette::{Colors, Tone};
 use super::tooltip::tooltip;
 
 const PART_CHARS: usize = 200;
@@ -57,10 +58,14 @@ pub fn hidden_text_notice(
             .id(id.into())
             .flex()
             .items_center()
-            .gap_1p5()
-            .text_xs()
+            .gap(colors.sizes.space.s1p5)
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.warning)
-            .child(sized_icon(Icon::CircleAlert, colors.warning, px(12.)))
+            .child(sized_icon(
+                Icon::CircleAlert,
+                colors.mark(Tone::Warning),
+                px(12.),
+            ))
             .child(SharedString::from(summary))
             .tooltip(tooltip(move |_| list.clone())),
     )

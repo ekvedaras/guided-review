@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::path::PathBuf;
 
 use crate::app_folders::AppFolders;
@@ -26,8 +27,8 @@ use super::button::{ButtonKind, ButtonSize, button, icon_button, icon_label_butt
 use super::chip::{build_chip, dropping_in, notice_band};
 use super::icon::{Icon, sized_icon};
 use super::motion::{BOX_RISE, Edge, OVERLAY, STATE, fade_in, slide_in};
-use super::overlay::{close_presence, picker_row_at, rise_for, scrim_fade, touching_places};
-use super::palette::{CODE_FONT, Colors, TEXT_FONT, Tone, inside_edge};
+use super::overlay::{close_presence, list_row_at, rise_for, scrim_fade, touching_places};
+use super::palette::{Colors, ListKind, Tone, inside_edge};
 use super::selectable_text::SelectableText;
 use super::text_box::{Field, TextBox};
 use super::text_input::Lines;
@@ -477,7 +478,7 @@ impl SettingsPanel {
         div()
             .flex_none()
             .w(px(PAGE_LIST_WIDTH))
-            .pt_6()
+            .pt(colors.sizes.space.s6)
             .border_r_1()
             .border_color(colors.subtle_border)
             .flex()
@@ -492,9 +493,10 @@ impl SettingsPanel {
                     touching_places(page, above, below, self.page, self.hovered_page);
                 let has_problem = editing.problems.iter().any(|problem| problem.page == page)
                     || (page == SettingsPage::Keys && keys_clash);
-                picker_row_at(
+                list_row_at(
                     colors,
                     SharedString::from(format!("settings-page-{}", page.title())),
+                    ListKind::Settings,
                     place,
                     hovered_touching,
                 )
@@ -511,7 +513,11 @@ impl SettingsPanel {
                 .on_click(cx.listener(move |this, _, _, cx| this.show_page(page, cx)))
                 .child(div().flex_1().child(page.title()))
                 .when(has_problem, |row| {
-                    row.child(sized_icon(Icon::CircleAlert, colors.danger, px(14.)))
+                    row.child(sized_icon(
+                        Icon::CircleAlert,
+                        colors.mark(Tone::Danger),
+                        px(14.),
+                    ))
                 })
             }))
     }
@@ -621,13 +627,15 @@ impl SettingsPanel {
         on_edit: impl Fn(&mut Editing, String) + 'static,
     ) -> Field {
         let (panel, cancel) = (cx.entity(), cx.entity());
+        let colors = Colors::active(cx);
         Field::new(focus)
             .invalid(is_invalid)
-            .px_3()
-            .h(ButtonSize::Regular.height())
+            .px(colors.sizes.space.s3)
+            .h(colors.button_height(ButtonSize::Regular))
+            .one_line(colors.button_height(ButtonSize::Regular))
             .flex()
             .items_center()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .child(
                 TextBox::new(id, focus, text, Lines::Single)
                     .label("Setting value")
@@ -645,30 +653,32 @@ impl SettingsPanel {
     /// A preset's template or command, to read and not to edit.
     fn shown_text(colors: &Colors, text: impl Into<SharedString>) -> gpui::Div {
         div()
-            .text_xs()
-            .font_family(*CODE_FONT)
+            .with_text_size(colors.sizes.text.caption)
+            .font_family(colors.fonts.code)
             .text_color(colors.muted_text)
             .child(text.into())
     }
 
     fn problem_lines(editing: &Editing, slot: Slot, colors: &Colors) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .children(editing.problems_under(slot).map(|message| {
+        div().flex().flex_col().gap(colors.sizes.space.s1).children(
+            editing.problems_under(slot).map(|message| {
                 div()
                     .flex()
                     .items_center()
-                    .gap_1p5()
-                    .text_xs()
+                    .gap(colors.sizes.space.s1p5)
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.danger)
-                    .child(sized_icon(Icon::CircleAlert, colors.danger, px(13.)))
+                    .child(sized_icon(
+                        Icon::CircleAlert,
+                        colors.mark(Tone::Danger),
+                        px(13.),
+                    ))
                     .child(SelectableText::new(
                         format!("settings-problem-{message}"),
                         message.to_string(),
                     ))
-            }))
+            }),
+        )
     }
 
     /// A group of settings under its title, straight on the sheet's ground: the sheet is the box,
@@ -680,23 +690,29 @@ impl SettingsPanel {
         body: impl IntoElement,
     ) -> impl IntoElement {
         column(
+            colors,
             div()
                 .w_full()
                 .flex()
                 .flex_col()
-                .gap_4()
+                .gap(colors.sizes.space.s4)
                 .child(
                     div()
                         .flex()
                         .flex_col()
-                        .gap_0p5()
+                        .gap(colors.sizes.space.s0p5)
                         .child(
                             div()
-                                .text_base()
+                                .with_text_size(colors.sizes.text.heading)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(title),
                         )
-                        .child(div().text_sm().text_color(colors.muted_text).child(about)),
+                        .child(
+                            div()
+                                .with_text_size(colors.sizes.text.body)
+                                .text_color(colors.muted_text)
+                                .child(about),
+                        ),
                 )
                 .child(body),
         )
@@ -706,7 +722,7 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .child(
                 div()
                     .flex()
@@ -716,7 +732,7 @@ impl SettingsPanel {
     }
 
     fn section_rule(colors: &Colors) -> impl IntoElement {
-        column(div().h(px(1.)).bg(colors.subtle_border))
+        column(colors, div().h(px(1.)).bg(colors.subtle_border))
     }
 
     /// Only the shown page's sections are built, so the long Keys list costs nothing elsewhere.
@@ -828,16 +844,20 @@ impl SettingsPanel {
     ) -> impl IntoElement {
         let content = if editing.is_confirming_discard {
             slide_in(
-                bar_row()
+                bar_row(colors)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .flex()
                             .items_center()
-                            .gap_2()
+                            .gap(colors.sizes.space.s2)
                             .text_color(colors.text)
-                            .child(sized_icon(Icon::CircleAlert, colors.warning, px(16.)))
+                            .child(sized_icon(
+                                Icon::CircleAlert,
+                                colors.mark(Tone::Warning),
+                                px(16.),
+                            ))
                             .child("Close Settings and lose your changes?"),
                     )
                     .child(
@@ -893,7 +913,7 @@ impl SettingsPanel {
                     div()
                         .flex()
                         .items_center()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .text_color(colors.text)
                         .child(div().size(px(8.)).rounded_full().bg(colors.accent))
                         .child("Unsaved changes")
@@ -902,7 +922,7 @@ impl SettingsPanel {
             } else {
                 None
             };
-            bar_row()
+            bar_row(colors)
                 .child(div().flex_1().min_w_0().children(state))
                 .child(
                     button(
@@ -934,11 +954,11 @@ impl SettingsPanel {
             .flex()
             .justify_center()
             .pl(px(PAGE_LIST_WIDTH + 32.))
-            .pr_8()
+            .pr(colors.sizes.space.s8)
             .bg(colors.overlay)
             .when(
                 matches!(self.placement, Placement::SheetOverReview),
-                |bar| bar.rounded_b(px(inside_edge(colors.radii.card))),
+                |bar| bar.rounded_b(px(inside_edge(colors.radii.panel))),
             )
             .border_t_1()
             .border_color(colors.border)
@@ -959,6 +979,14 @@ impl SettingsPanel {
                 .set_ide(&IdeChoice::Custom(IdeTemplate::new(TEMPLATE.to_owned())));
             "30".clone_into(&mut editing.more_lines.text);
             editing.settings.set_more_lines_text("30");
+            for (repo, answer) in [
+                ("acme/widgets", crate::navigation::ServerAnswer::Yes),
+                ("acme/billing-service", crate::navigation::ServerAnswer::No),
+            ] {
+                if let Ok(codebase) = repo.parse() {
+                    editing.settings.set_language_servers(&codebase, answer);
+                }
+            }
             for (repo, folder) in [
                 ("acme/widgets", "~/code/widgets"),
                 ("acme/billing-service", "~/code/archive/billing-service"),
@@ -1023,34 +1051,38 @@ impl SettingsPanel {
 }
 
 /// The Settings column: as wide as the window allows, up to `COLUMN_WIDTH`, centred.
-fn column(content: impl IntoElement) -> gpui::Div {
+fn column(colors: &Colors, content: impl IntoElement) -> gpui::Div {
     div()
         .w_full()
-        .px_8()
+        .px(colors.sizes.space.s8)
         .flex()
         .justify_center()
         .child(div().w_full().max_w(px(COLUMN_WIDTH)).child(content))
 }
 
-fn bar_row() -> gpui::Div {
+fn bar_row(colors: &Colors) -> gpui::Div {
     div()
         .w_full()
         .max_w(px(COLUMN_WIDTH))
-        .py_3()
+        .py(colors.sizes.space.s3)
         .flex()
         .items_center()
-        .gap_3()
+        .gap(colors.sizes.space.s3)
 }
 
 fn bar_state(colors: &Colors, tone: gpui::Rgba) -> gpui::Div {
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .min_w_0()
         .truncate()
         .text_color(tone)
-        .child(sized_icon(Icon::CircleAlert, colors.danger, px(16.)))
+        .child(sized_icon(
+            Icon::CircleAlert,
+            colors.mark(Tone::Danger),
+            px(16.),
+        ))
 }
 
 /// An inner part of a section opening (a custom box, the skill picker) rises into place.
@@ -1060,19 +1092,24 @@ fn rising(content: impl IntoElement + Styled + 'static, id: &'static str) -> imp
 
 /// A setting's name with a note under it on the left, its control on the right; on a narrow
 /// window the control goes under.
-fn setting_row(name: &'static str, note: gpui::Div, control: impl IntoElement) -> impl IntoElement {
+fn setting_row(
+    colors: &Colors,
+    name: &'static str,
+    note: gpui::Div,
+    control: impl IntoElement,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_wrap()
         .items_center()
         .justify_between()
-        .gap_x_6()
-        .gap_y_3()
+        .gap_x(colors.sizes.space.s6)
+        .gap_y(colors.sizes.space.s3)
         .child(
             div()
                 .flex()
                 .flex_col()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(div().font_weight(FontWeight::MEDIUM).child(name))
                 .child(note),
         )
@@ -1111,25 +1148,26 @@ impl Render for SettingsPanel {
             .flex_none()
             .w_full()
             .pl(px(PAGE_LIST_WIDTH))
-            .pt_5()
-            .pb_4()
+            .pt(colors.sizes.space.s5)
+            .pb(colors.sizes.space.s4)
             .border_b_1()
             .border_color(colors.subtle_border)
             .child(column(
+&colors,
                 div()
                     .flex()
                     .items_start()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap_1()
+                            .gap(colors.sizes.space.s1)
                             .child(
                                 div()
-                                    .text_2xl()
+                                    .with_text_size(colors.sizes.text.title)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("Settings"),
                             )
@@ -1145,14 +1183,19 @@ impl Render for SettingsPanel {
             Loaded::Failed(reason) => (
                 div()
                     .flex_1()
-                    .pt_6()
+                    .pt(colors.sizes.space.s6)
                     .child(column(
+                        &colors,
                         div()
                             .flex()
                             .items_center()
-                            .gap_2()
+                            .gap(colors.sizes.space.s2)
                             .text_color(colors.danger)
-                            .child(sized_icon(Icon::CircleAlert, colors.danger, px(16.)))
+                            .child(sized_icon(
+                                Icon::CircleAlert,
+                                colors.mark(Tone::Danger),
+                                px(16.),
+                            ))
                             .child(SelectableText::new(
                                 "settings-not-loaded",
                                 reason.to_string(),
@@ -1170,9 +1213,9 @@ impl Render for SettingsPanel {
                     .track_scroll(&self.scroll)
                     .flex()
                     .flex_col()
-                    .gap_6()
-                    .pt_6()
-                    .pb_10()
+                    .gap(colors.sizes.space.s6)
+                    .pt(colors.sizes.space.s6)
+                    .pb(colors.sizes.space.s10)
                     .children(self.page_sections(editing, &colors, cx));
                 (
                     div()
@@ -1189,7 +1232,7 @@ impl Render for SettingsPanel {
         let notice = self.notice.clone().map(|notice| {
             dropping_in(
                 notice_band(&colors, Tone::Danger)
-                    .py_3()
+                    .py(colors.sizes.space.s3)
                     .child(SelectableText::new("settings-notice", notice.to_string())),
                 "settings-notice-band",
             )
@@ -1201,8 +1244,8 @@ impl Render for SettingsPanel {
             .on_key_down(cx.listener(Self::on_key_down))
             .flex()
             .flex_col()
-            .font_family(*TEXT_FONT)
-            .text_sm()
+            .font_family(colors.fonts.text)
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.text);
         match self.placement {
             Placement::WholeWindow => fade_in(
@@ -1246,12 +1289,12 @@ impl Render for SettingsPanel {
                             .w_full()
                             .max_w(px(SHEET_WIDTH))
                             .h(relative(0.9))
-                            .mx_8()
+                            .mx(colors.sizes.space.s8)
                             .overflow_hidden()
                             .bg(colors.overlay)
                             .border_1()
                             .border_color(colors.border)
-                            .rounded(px(colors.radii.card))
+                            .rounded(px(colors.radii.panel))
                             .shadow(colors.overlay_shadow())
                             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                                 cx.stop_propagation();

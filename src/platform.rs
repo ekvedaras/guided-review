@@ -93,13 +93,23 @@ impl Os {
 
     /// The window's own title bar options. With window buttons the app draws the title bar
     /// under them; without, the window manager decides the decorations.
-    pub fn titlebar(self, title: gpui::SharedString) -> gpui::TitlebarOptions {
+    /// The window buttons sit as far from the left edge as from the top of a 40 px bar, and stay in the
+    /// middle of a taller one.
+    pub fn titlebar(
+        self,
+        title: gpui::SharedString,
+        bar_height: gpui::Pixels,
+    ) -> gpui::TitlebarOptions {
         let buttons = self.adapter().window_buttons;
         gpui::TitlebarOptions {
             title: Some(title),
             appears_transparent: buttons.is_some(),
-            traffic_light_position: buttons
-                .map(|buttons| gpui::point(buttons.corner, buttons.corner)),
+            traffic_light_position: buttons.map(|buttons| {
+                gpui::point(
+                    buttons.corner,
+                    buttons.corner + (bar_height - WINDOW_BUTTONS_BAR) / 2.,
+                )
+            }),
         }
     }
 
@@ -128,6 +138,17 @@ impl Os {
         self.adapter().herdr_raise
     }
 
+    /// The look of the OS's own apps, when the app takes it.
+    pub fn native_look(self) -> Option<NativeLook> {
+        self.adapter().native_look
+    }
+
+    /// The accent colour the OS has now, as the number the OS keeps it as; none when the OS has no accent
+    /// to pick or the user has picked none.
+    pub fn accent_preference(self) -> Option<i64> {
+        (self.adapter().accent_preference)()
+    }
+
     /// The theme of the Omarchy desktop this home is used on.
     pub fn omarchy_theme(self, home: &Path) -> Option<OmarchyTheme> {
         (self.adapter().omarchy_theme)(home)
@@ -146,6 +167,8 @@ struct Adapter {
     window_buttons: Option<WindowButtons>,
     app_menu: Option<AppMenu>,
     herdr_raise: HerdrRaise,
+    native_look: Option<NativeLook>,
+    accent_preference: fn() -> Option<i64>,
     omarchy_theme: fn(&Path) -> Option<OmarchyTheme>,
     /// This OS's Desktop entry in a home, starting a bin link.
     desktop_entry: fn(&Path, &Path) -> Arc<dyn DesktopEntry>,
@@ -200,13 +223,22 @@ pub struct OsFolders {
     pub cache: PathBuf,
 }
 
+/// The title bar height that `WindowButtons::corner` centres the buttons in.
+const WINDOW_BUTTONS_BAR: gpui::Pixels = gpui::px(40.);
+
 /// The OS's close, minimise and zoom buttons, drawn on the app's own title bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WindowButtons {
-    /// From the window's top left corner to the buttons, both ways.
+    /// From the window's top left corner to the buttons, both ways, in a title bar of `WINDOW_BUTTONS_BAR`.
     pub corner: gpui::Pixels,
     /// From the window's left edge to past the buttons' right edge.
     pub inset: gpui::Pixels,
+}
+
+/// An OS whose own apps share one look, which the app takes so it looks like one of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeLook {
+    MacOs,
 }
 
 /// What a font is for.
