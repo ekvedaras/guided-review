@@ -201,6 +201,36 @@ fn the_mac_theme_draws_no_outline_on_boxes_or_divider_between_rows() {
     }
 }
 
+/// Brown is a dark, dull orange: a warning ground that is amber laid thinly over grey has a hue near 20 degrees,
+/// little saturation and little lightness.
+#[test]
+fn the_dark_mac_theme_s_warning_ground_is_a_clear_amber_and_not_a_brown() {
+    for accent in [MacAccent::Blue, MacAccent::Purple, MacAccent::Graphite] {
+        let colors = Theme::Mac(Appearance::Dark, accent).colors();
+        for (name, ground) in [
+            ("background", colors.warning_background),
+            ("border", colors.warning_border),
+        ] {
+            let ground = gpui::Hsla::from(ground);
+            let hue = ground.h * 360.;
+            assert!(
+                (36. ..=50.).contains(&hue),
+                "{accent:?} {name}: hue {hue} is amber"
+            );
+            assert!(
+                ground.s >= 0.4,
+                "{accent:?} {name}: saturation {} is a clear tint",
+                ground.s
+            );
+            assert!(
+                ground.l >= 0.18,
+                "{accent:?} {name}: lightness {} is not dark enough to read as brown",
+                ground.l
+            );
+        }
+    }
+}
+
 #[test]
 fn the_other_themes_keep_the_outlines_and_dividers_of_their_boxes() {
     for theme in other_themes() {

@@ -5,7 +5,7 @@
 //! would not read at body contrast on a ground the app draws it on (`tests/it/contrast.rs`), it is moved
 //! towards black (light) or white (dark) as little as makes it read, as the Omarchy theme does.
 
-use gpui::{Rgba, rgb};
+use gpui::{Rgba, hsla, rgb};
 
 use super::mixing::{BODY_TEXT, contrast, gradient, mix, moved, over};
 use super::{
@@ -345,7 +345,10 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let [added_line, added_gutter, added_word] = [0.1, 0.2, 0.28].map(|a| tinted(system.green, a));
     let state_grounds = |color| [tinted(color, 0.1), tinted(color, 0.35)];
     let [success_background, success_border] = state_grounds(system.green);
-    let [warning_background, warning_border] = state_grounds(system.orange);
+    let [warning_background, warning_border] = match appearance {
+        Appearance::Light => state_grounds(system.orange),
+        Appearance::Dark => [warm_ground(0.21, 0.45), warm_ground(0.34, 0.6)],
+    };
     let [danger_background, danger_border] = state_grounds(system.red);
     let icon_tile = flat(current);
     let success_fill = flat(success_background);
@@ -458,6 +461,13 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         },
         ..own
     }
+}
+
+/// Amber over the dark page is a brown: a dull orange of little lightness. The dark warning grounds keep amber's
+/// hue, the yellow side of orange, at a lightness and saturation that read as a tint of their own.
+fn warm_ground(lightness: f32, saturation: f32) -> Rgba {
+    const AMBER_DEGREES: f32 = 42.;
+    hsla(AMBER_DEGREES / 360., saturation, lightness, 1.).into()
 }
 
 /// The alphas of black for the shadows: softer than the app's own, as a Mac window's are.
