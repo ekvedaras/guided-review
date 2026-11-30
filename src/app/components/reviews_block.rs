@@ -12,7 +12,7 @@ use crate::viewer::{CLAMPED_BODY_LINES, ReviewerLine, ReviewerStatus, StanceAge}
 use super::icon::{Icon, sized_icon};
 use super::motion::turn_to;
 use super::palette::{Colors, Tone};
-use super::step_notes::note_label;
+use super::step_notes::list_heading;
 use super::thread_view::avatar_circle;
 use super::tooltip::tooltip;
 
@@ -81,7 +81,7 @@ impl RenderOnce for ReviewsBlock {
                 .flex_col()
                 .gap(colors.sizes.space.s1)
                 .child(
-                    note_label(&colors, "Reviewers")
+                    list_heading(&colors, "Reviewers")
                         .text_color(colors.muted_text)
                         .pb(colors.sizes.space.s0p5),
                 )

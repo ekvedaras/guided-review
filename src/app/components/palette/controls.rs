@@ -46,13 +46,22 @@ pub struct SelectedRow {
     pub weight: FontWeight,
 }
 
-/// How a setting that is on or off is drawn.
+/// How a setting of the Settings window that is on or off is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OnOffLook {
-    /// A button that stays pressed while the setting is on.
-    PressedButton,
+    /// A two-segment control: "Use" or "Do not use".
+    Segmented,
     /// A capsule with a knob: the accent with the knob at the end when on, grey when off.
     Switch,
+}
+
+/// What the title bar's action buttons show: their name and key, or only their icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolbarLook {
+    /// The icon, the name and the key.
+    Labeled,
+    /// Only the icon, in a circle; the name and the key are in a tooltip, as a macOS toolbar's items.
+    IconOnly,
 }
 
 impl Colors {
@@ -96,8 +105,21 @@ impl Colors {
 
     /// The corner of a button, a chip or a group of buttons this tall: a capsule in a filled theme.
     pub fn control_corner(&self, height: Pixels) -> Pixels {
+        self.capsule_or(self.radii.control, height)
+    }
+
+    pub fn toolbar_look(&self) -> ToolbarLook {
         match self.control_style {
-            ControlStyle::Outlined => px(self.radii.control),
+            ControlStyle::Outlined => ToolbarLook::Labeled,
+            ControlStyle::Filled(_) => ToolbarLook::IconOnly,
+        }
+    }
+
+    /// The corner of a shape this tall that macOS 26 draws as a capsule: a capsule in a filled theme, `own`
+    /// where controls are outlined.
+    pub fn capsule_or(&self, own: f32, height: Pixels) -> Pixels {
+        match self.control_style {
+            ControlStyle::Outlined => px(own),
             ControlStyle::Filled(_) => height / 2.,
         }
     }
@@ -128,7 +150,7 @@ impl Colors {
 
     pub fn on_off_look(&self) -> OnOffLook {
         match self.control_style {
-            ControlStyle::Outlined => OnOffLook::PressedButton,
+            ControlStyle::Outlined => OnOffLook::Segmented,
             ControlStyle::Filled(_) => OnOffLook::Switch,
         }
     }

@@ -240,12 +240,18 @@ impl Fonts {
     }
 }
 
-/// Apple's corners: 6 px on a push button or a field, 10 px on a grouped box or a popover.
+/// macOS 26 rounds more than earlier releases and nests its corners: an inner shape's radius is its outer's
+/// minus the padding between them. A sheet, popover or floating panel is 20, the cards inside it 14 (6 of
+/// padding), a row or box inset in a card 10 (4), what sits inside that, a thumb in its track, 6 (4), and a
+/// check box or inline code 4. Buttons, chips, key caps, switches, segmented controls and single-line
+/// fields are capsules instead (`Colors::capsule_or`). No `AppKit` call reports these radii; the values are
+/// chosen by eye from macOS 26 apps (Mail, System Settings) and the concentric rule.
 const RADII: Radii = Radii {
-    card: 10.,
-    control: 6.,
-    inner: 4.,
-    mark: 3.,
+    panel: 20.,
+    card: 14.,
+    control: 10.,
+    inner: 6.,
+    mark: 4.,
     pill: 999.,
 };
 

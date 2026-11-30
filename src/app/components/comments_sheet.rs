@@ -247,7 +247,7 @@ impl CommentsSheet {
                     .pt(colors.sizes.space.s3)
                     .pb(colors.sizes.space.s1p5)
                     .truncate()
-                    .with_text_size(colors.sizes.text.caption)
+                    .with_text_size(colors.sizes.text.list_heading)
                     .text_color(colors.muted_text)
                     .child(group.heading.clone())
                     .into_any_element(),

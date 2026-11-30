@@ -4,7 +4,7 @@ mod mixing;
 mod omarchy;
 mod sizes;
 
-pub use controls::{ControlStyle, Fills, ListKind, OnOffLook, SelectedRow};
+pub use controls::{ControlStyle, Fills, ListKind, OnOffLook, SelectedRow, ToolbarLook};
 pub use mac::MacAccent;
 
 pub use sizes::{ButtonSize, Sizes, TextSize, WithTextSize};
@@ -90,6 +90,8 @@ pub enum PageEdge {
 /// The corner radii, so corners agree.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Radii {
+    /// A sheet, a popover and a floating panel: rounder than the cards that lie inside it.
+    pub panel: f32,
     /// Every card on the page, sheet and callout.
     pub card: f32,
     /// Every button, field, row and segmented track.
@@ -104,6 +106,7 @@ pub struct Radii {
 
 impl Radii {
     pub const OWN: Self = Self {
+        panel: 12.,
         card: 12.,
         control: 8.,
         inner: 6.,
@@ -116,6 +119,7 @@ impl Radii {
         const ROUNDEST_CARD: f32 = 16.;
         let no_rounder_than = |most| rounding.pixels().min(most);
         Self {
+            panel: no_rounder_than(ROUNDEST_CARD),
             card: no_rounder_than(ROUNDEST_CARD),
             control: no_rounder_than(Self::OWN.control),
             inner: no_rounder_than(Self::OWN.inner),

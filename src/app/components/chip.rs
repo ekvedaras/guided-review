@@ -15,7 +15,7 @@ pub fn chip(colors: &Colors, tone: Tone) -> Div {
         .items_center()
         .gap(colors.sizes.space.s1)
         .px(colors.sizes.space.s1p5)
-        .rounded(px(colors.radii.inner))
+        .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.compact))
         .border_1()
         .border_color(colors.control_outline(tone.border))
         .bg(tone.background)

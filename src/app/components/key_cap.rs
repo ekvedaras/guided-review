@@ -48,7 +48,7 @@ pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl Int
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded(px(colors.radii.inner))
+        .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.key))
         .border_1()
         .with_text_size(colors.sizes.text.caption);
     let (cap, face) = match ground {

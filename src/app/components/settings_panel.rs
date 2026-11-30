@@ -628,6 +628,7 @@ impl SettingsPanel {
             .invalid(is_invalid)
             .px(colors.sizes.space.s3)
             .h(colors.button_height(ButtonSize::Regular))
+            .one_line(colors.button_height(ButtonSize::Regular))
             .flex()
             .items_center()
             .with_text_size(colors.sizes.text.body)
@@ -945,7 +946,7 @@ impl SettingsPanel {
             .bg(colors.overlay)
             .when(
                 matches!(self.placement, Placement::SheetOverReview),
-                |bar| bar.rounded_b(px(inside_edge(colors.radii.card))),
+                |bar| bar.rounded_b(px(inside_edge(colors.radii.panel))),
             )
             .border_t_1()
             .border_color(colors.border)
@@ -966,6 +967,14 @@ impl SettingsPanel {
                 .set_ide(&IdeChoice::Custom(IdeTemplate::new(TEMPLATE.to_owned())));
             "30".clone_into(&mut editing.more_lines.text);
             editing.settings.set_more_lines_text("30");
+            for (repo, answer) in [
+                ("acme/widgets", crate::navigation::ServerAnswer::Yes),
+                ("acme/billing-service", crate::navigation::ServerAnswer::No),
+            ] {
+                if let Ok(codebase) = repo.parse() {
+                    editing.settings.set_language_servers(&codebase, answer);
+                }
+            }
             for (repo, folder) in [
                 ("acme/widgets", "~/code/widgets"),
                 ("acme/billing-service", "~/code/archive/billing-service"),
@@ -1265,7 +1274,7 @@ impl Render for SettingsPanel {
                             .bg(colors.overlay)
                             .border_1()
                             .border_color(colors.border)
-                            .rounded(px(colors.radii.card))
+                            .rounded(px(colors.radii.panel))
                             .shadow(colors.overlay_shadow())
                             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                                 cx.stop_propagation();

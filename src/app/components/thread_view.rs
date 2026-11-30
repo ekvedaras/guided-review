@@ -476,7 +476,7 @@ impl ThreadElement {
                     .bg(colors.overlay)
                     .border_1()
                     .border_color(colors.border)
-                    .rounded(px(colors.radii.card))
+                    .rounded(px(colors.radii.panel))
                     .shadow(colors.overlay_shadow())
                     .on_mouse_down_out(move |_, _, cx| {
                         close_ui.update(cx, |ui, cx| {

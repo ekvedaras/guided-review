@@ -1,6 +1,6 @@
 use gpui::{FontWeight, px};
 use guided_review::app::components::palette::{
-    Appearance, ButtonSize, ListKind, MacAccent, OnOffLook, Theme,
+    Appearance, ButtonSize, ListKind, MacAccent, OnOffLook, Theme, ToolbarLook,
 };
 use guided_review::platform::{OmarchyPalette, Os, ThemeColor};
 
@@ -438,8 +438,86 @@ fn the_mac_theme_draws_an_on_off_setting_as_a_switch() {
     for theme in other_themes() {
         assert_eq!(
             theme.colors().on_off_look(),
-            OnOffLook::PressedButton,
+            OnOffLook::Segmented,
             "{theme:?}"
         );
+    }
+}
+
+#[test]
+fn a_mac_title_bar_shows_only_the_icon_of_its_actions_and_the_other_themes_their_names() {
+    for theme in mac_themes() {
+        assert_eq!(
+            theme.colors().toolbar_look(),
+            ToolbarLook::IconOnly,
+            "{theme:?}"
+        );
+    }
+    for theme in other_themes() {
+        assert_eq!(
+            theme.colors().toolbar_look(),
+            ToolbarLook::Labeled,
+            "{theme:?}"
+        );
+    }
+}
+
+#[test]
+fn a_capsule_is_half_the_height_in_the_mac_theme_and_the_given_corner_in_the_others() {
+    for theme in mac_themes() {
+        assert_eq!(theme.colors().capsule_or(6., px(24.)), px(12.), "{theme:?}");
+    }
+    for theme in other_themes() {
+        assert_eq!(theme.colors().capsule_or(6., px(24.)), px(6.), "{theme:?}");
+    }
+}
+
+#[test]
+fn mac_corners_are_concentric_and_sheets_are_rounder_than_cards() {
+    for theme in mac_themes() {
+        let radii = theme.colors().radii;
+        assert_eq!(
+            radii.panel - radii.card,
+            6.,
+            "{theme:?}: padding of a card in a sheet"
+        );
+        assert_eq!(
+            radii.card - radii.control,
+            4.,
+            "{theme:?}: a row inset in a card"
+        );
+        assert_eq!(
+            radii.control - radii.inner,
+            4.,
+            "{theme:?}: a thumb in its track"
+        );
+        assert_eq!(radii.mark, 4., "{theme:?}");
+    }
+}
+
+#[test]
+fn the_other_themes_keep_a_sheet_as_round_as_a_card() {
+    for theme in other_themes() {
+        let radii = theme.colors().radii;
+        assert_eq!(radii.panel, radii.card, "{theme:?}");
+    }
+}
+
+#[test]
+fn a_list_heading_reads_at_least_as_large_as_the_rows_under_it() {
+    for theme in mac_themes() {
+        let text = theme.colors().sizes.text;
+        assert!(
+            rem_16(text.list_heading) >= rem_16(text.body),
+            "{theme:?}: rows of a sheet or picker are body size"
+        );
+    }
+}
+
+#[test]
+fn the_other_themes_keep_their_list_headings_in_the_caption_size() {
+    for theme in other_themes() {
+        let text = theme.colors().sizes.text;
+        assert_eq!(rem_16(text.list_heading), rem_16(text.caption), "{theme:?}");
     }
 }

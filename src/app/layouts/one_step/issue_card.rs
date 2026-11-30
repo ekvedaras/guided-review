@@ -78,7 +78,7 @@ pub fn issue_card(
         .bg(colors.overlay)
         .border_1()
         .border_color(colors.border)
-        .rounded(px(colors.radii.card))
+        .rounded(px(colors.radii.panel))
         .shadow(colors.overlay_shadow());
     let Some(details) = details else {
         return card.child(

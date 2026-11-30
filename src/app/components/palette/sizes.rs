@@ -37,6 +37,9 @@ impl<T: Styled + Sized> WithTextSize for T {}
 pub struct TextSizes {
     /// Notes, hints, chips, small buttons, and everything a step quieter than the body.
     pub caption: TextSize,
+    /// The heading over a list of rows, in a sheet, a picker or a settings page: not smaller than the rows, so
+    /// its weight sets it apart.
+    pub list_heading: TextSize,
     /// The body of the app: buttons, rows, prose, code.
     pub body: TextSize,
     /// A sheet's or card's heading, and the search field of a palette.
@@ -161,6 +164,7 @@ impl Sizes {
     pub const MAC: Self = Self {
         text: TextSizes {
             caption: TextSize::rems(0.6875),
+            list_heading: TextSize::rems(0.8125),
             body: TextSize::rems(0.8125),
             heading: TextSize::rems(0.9375),
             veil: TextSize::rems(1.0625),
@@ -195,6 +199,7 @@ impl Sizes {
     pub const OWN: Self = Self {
         text: TextSizes {
             caption: TextSize::rems(0.75),
+            list_heading: TextSize::rems(0.75),
             body: TextSize::rems(0.875),
             heading: TextSize::rems(1.),
             veil: TextSize::rems(1.125),

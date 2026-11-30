@@ -7,10 +7,10 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, px,
 };
 
-use super::super::button::{ButtonKind, ButtonSize, icon_button, icon_label_button};
+use super::super::button::{ButtonKind, ButtonSize, icon_button, icon_label_button, switch};
 use super::super::icon::{Icon, sized_icon};
 use super::super::motion::pop_when_shown;
-use super::super::palette::Colors;
+use super::super::palette::{Colors, OnOffLook};
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{ClonePart, Editing, SettingsPanel, Slot, rising, setting_row};
 use crate::ide::{IdeChoice, IdeTemplate};
@@ -152,20 +152,27 @@ impl SettingsPanel {
             .flex_col()
             .gap(colors.sizes.space.s3)
             .children(rows.iter().enumerate().map(|(index, row)| {
-                let segments = [ServerAnswer::Yes, ServerAnswer::No]
-                    .into_iter()
-                    .map(|answer| {
-                        Segment::new(
-                            if answer.is_yes() { "yes" } else { "no" },
-                            if answer.is_yes() { "Use" } else { "Do not use" },
-                            cx.listener(move |this, _, _, cx| {
-                                this.edit(cx, |editing| {
-                                    editing.settings.change_language_servers(index, answer);
-                                });
-                            }),
-                        )
-                    })
-                    .collect();
+                let repo = SharedString::from(row.codebase.to_string());
+                let is_yes = row.answer.is_yes();
+                let answer = match colors.on_off_look() {
+                    OnOffLook::Segmented => {
+                        Self::use_or_not_segments(index, row.answer, cx).into_any_element()
+                    }
+                    OnOffLook::Switch => switch(
+                        colors,
+                        SharedString::from(format!("language-servers-{index}")),
+                        is_yes,
+                        format!("Use language servers for {repo}"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.edit(cx, |editing| {
+                            editing
+                                .settings
+                                .change_language_servers(index, ServerAnswer::of(!is_yes));
+                        });
+                    }))
+                    .into_any_element(),
+                };
                 div()
                     .flex()
                     .items_center()
@@ -177,20 +184,36 @@ impl SettingsPanel {
                             .truncate()
                             .font_family(colors.fonts.code)
                             .with_text_size(colors.sizes.text.body)
-                            .child(SharedString::from(row.codebase.to_string())),
+                            .child(repo),
                     )
-                    .child(
-                        Segmented::new(
-                            SharedString::from(format!("language-servers-{index}")),
-                            SegmentLayout::Row {
-                                segment_width: px(110.),
-                            },
-                            segments,
-                        )
-                        .picked(Some(usize::from(!row.answer.is_yes()))),
-                    )
+                    .child(answer)
             }))
             .into_any_element()
+    }
+
+    fn use_or_not_segments(index: usize, answer: ServerAnswer, cx: &Context<Self>) -> Segmented {
+        let segments = [ServerAnswer::Yes, ServerAnswer::No]
+            .into_iter()
+            .map(|choice| {
+                Segment::new(
+                    if choice.is_yes() { "yes" } else { "no" },
+                    if choice.is_yes() { "Use" } else { "Do not use" },
+                    cx.listener(move |this, _, _, cx| {
+                        this.edit(cx, |editing| {
+                            editing.settings.change_language_servers(index, choice);
+                        });
+                    }),
+                )
+            })
+            .collect();
+        Segmented::new(
+            SharedString::from(format!("language-servers-{index}")),
+            SegmentLayout::Row {
+                segment_width: px(110.),
+            },
+            segments,
+        )
+        .picked(Some(usize::from(!answer.is_yes())))
     }
 
     pub(super) fn more_lines(

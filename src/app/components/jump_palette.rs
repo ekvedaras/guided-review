@@ -335,7 +335,7 @@ fn heading_row(colors: &Colors, group: PaletteGroupKind) -> impl IntoElement {
         .px(colors.sizes.space.s4)
         .pt(colors.sizes.space.s2)
         .pb(colors.sizes.space.s1)
-        .with_text_size(colors.sizes.text.caption)
+        .with_text_size(colors.sizes.text.list_heading)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(colors.muted_text)
         .child(group.title())

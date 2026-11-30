@@ -14,7 +14,7 @@ use super::super::button::{ButtonKind, ButtonSize, button};
 use super::super::icon::{Icon, sized_icon};
 use super::super::key_cap::{CapGround, chord_caps};
 use super::super::palette::Colors;
-use super::super::step_notes::note_label;
+use super::super::step_notes::list_heading;
 use super::{Editing, SettingsPanel};
 
 /// The command whose next key press is taken as its new key, for as long as the interceptor lives.
@@ -78,7 +78,8 @@ impl SettingsPanel {
                 .flex()
                 .flex_col()
                 .gap(colors.sizes.space.s2)
-                .child(note_label(colors, group.title()).text_color(colors.muted_text))
+                .with_text_size(colors.sizes.text.body)
+                .child(list_heading(colors, group.title()).text_color(colors.muted_text))
                 .child(
                     div()
                         .flex()

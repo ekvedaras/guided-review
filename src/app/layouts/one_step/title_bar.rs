@@ -14,7 +14,7 @@ use gpui::{
 use super::OneStepLayout;
 use super::issue_card::{CardSide, issue_card};
 use crate::app::components::button::{
-    ButtonKind, button, button_icon, button_keys, icon_label_button,
+    ButtonKind, button, button_keys, icon_label_button, toolbar_action,
 };
 use crate::app::components::chip::chip;
 use crate::app::components::icon::{Icon, icon, sized_icon};
@@ -54,68 +54,40 @@ impl OneStepLayout {
         let status = review.pr_status();
         let merge_in_flight = review.merge_in_flight();
         let merging = review.merging();
-        let jump = button(
+        let jump = toolbar_action(
             &colors,
             "title-bar-jump",
-            ButtonKind::Toolbar,
-            colors.sizes.toolbar,
-        )
-        .child(button_icon(
-            &colors,
-            ButtonKind::Toolbar,
-            colors.sizes.toolbar,
             Icon::Search,
-        ))
-        .child("Jump")
-        .child(button_keys(&colors, ButtonKind::Toolbar, Command::Jump, cx))
+            "Jump",
+            None,
+            Command::Jump,
+            cx,
+        )
         .aria_label("Jump to a step or action")
         .on_click(cx.listener(|this, _, window, cx| this.act(Intent::ToggleJump, window, cx)));
         let open_on_host = host.map(|host| {
-            button(
+            toolbar_action(
                 &colors,
                 "title-bar-open-on-host",
-                ButtonKind::Toolbar,
-                colors.sizes.toolbar,
-            )
-            .child(button_icon(
-                &colors,
-                ButtonKind::Toolbar,
-                colors.sizes.toolbar,
                 Icon::ExternalLink,
-            ))
-            .child(host.name())
-            .child(button_keys(
-                &colors,
-                ButtonKind::Toolbar,
+                host.name(),
+                None,
                 Command::OpenOnHost,
                 cx,
-            ))
+            )
             .aria_label(format!("Open on {}", host.name()))
             .on_click(cx.listener(|this, _, window, cx| this.act(Intent::OpenOnHost, window, cx)))
         });
         let open_pr = review.can_open_pr().then(|| {
-            button(
+            toolbar_action(
                 &colors,
                 "title-bar-open-pr",
-                ButtonKind::Toolbar,
-                colors.sizes.toolbar,
-            )
-            .child(button_icon(
-                &colors,
-                ButtonKind::Toolbar,
-                colors.sizes.toolbar,
                 Icon::PullRequest,
-            ))
-            .child("Open PR")
-            .child(button_keys(
-                &colors,
-                ButtonKind::Toolbar,
+                "Open PR",
+                Some("Ask your agent to open the PR: it types `pr it`".into()),
                 Command::OpenPr,
                 cx,
-            ))
-            .tooltip(tooltip(|_| {
-                "Ask your agent to open the PR: it types `pr it`".into()
-            }))
+            )
             .aria_label("Open PR")
             .on_click(cx.listener(|this, _, window, cx| this.act(Intent::OpenPr, window, cx)))
         });
@@ -322,28 +294,15 @@ impl OneStepLayout {
         };
         let several = issues.len() > 1;
         let list = (self.issue_list_open && several).then(|| self.issue_list(colors, &issues, cx));
-        let button = button(
+        let button = toolbar_action(
             colors,
             "title-bar-issue",
-            ButtonKind::Toolbar,
-            colors.sizes.toolbar,
-        )
-        .child(button_icon(
-            colors,
-            ButtonKind::Toolbar,
-            colors.sizes.toolbar,
             Icon::CircleDot,
-        ))
-        .child(label)
-        .child(button_keys(
-            colors,
-            ButtonKind::Toolbar,
+            label,
+            several.then_some(tip),
             Command::OpenIssue,
             cx,
-        ))
-        .when(several, |button| {
-            button.tooltip(tooltip(move |_| tip.clone()))
-        })
+        )
         .aria_label(if several {
             "Related issues"
         } else {
@@ -464,7 +423,7 @@ impl OneStepLayout {
                 .gap(colors.sizes.space.s2)
                 .px(colors.sizes.space.s2)
                 .h(colors.sizes.control.row)
-                .rounded(px(colors.radii.inner))
+                .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.row))
                 .cursor_pointer()
                 .hover(|row| row.bg(colors.hover))
                 .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
@@ -526,7 +485,7 @@ impl OneStepLayout {
                 .bg(colors.overlay)
                 .border_1()
                 .border_color(colors.border)
-                .rounded(px(colors.radii.card))
+                .rounded(px(colors.radii.panel))
                 .shadow(colors.overlay_shadow())
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.issue_list_open = false;
@@ -640,7 +599,7 @@ impl OneStepLayout {
                 .gap(colors.sizes.space.s2)
                 .px(colors.sizes.space.s2)
                 .h(colors.sizes.control.row)
-                .rounded(px(colors.radii.inner))
+                .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.row))
                 .cursor_pointer()
                 .hover(|row| row.bg(colors.hover))
                 .role(gpui::Role::Button)
@@ -671,7 +630,7 @@ impl OneStepLayout {
                 .items_center()
                 .px(colors.sizes.space.s2)
                 .h(colors.sizes.control.row)
-                .rounded(px(colors.radii.inner))
+                .rounded(colors.capsule_or(colors.radii.inner, colors.sizes.control.row))
                 .cursor_pointer()
                 .text_color(colors.muted_text)
                 .hover(|row| row.bg(colors.hover).text_color(colors.text))
@@ -704,7 +663,7 @@ impl OneStepLayout {
                         .bg(colors.overlay)
                         .border_1()
                         .border_color(colors.border)
-                        .rounded(px(colors.radii.card))
+                        .rounded(px(colors.radii.panel))
                         .shadow(colors.overlay_shadow())
                         .children(rows)
                         .children(more),

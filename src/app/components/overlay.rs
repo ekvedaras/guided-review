@@ -246,7 +246,7 @@ pub fn overlay_panel(colors: &Colors) -> Div {
         .bg(colors.overlay)
         .border_1()
         .border_color(colors.border)
-        .rounded(px(colors.radii.card))
+        .rounded(px(colors.radii.panel))
         .shadow(colors.overlay_shadow())
         .font_family(colors.fonts.text)
         .with_text_size(colors.sizes.text.body)
@@ -344,7 +344,7 @@ pub fn list_row_at(
 /// The strip under a picker's rows that names its keys, at the foot of an `overlay_panel`.
 pub fn picker_footer(colors: &Colors) -> Div {
     div()
-        .rounded_b(px(inside_edge(colors.radii.card)))
+        .rounded_b(px(inside_edge(colors.radii.panel)))
         .px(colors.sizes.space.s4)
         .py(colors.sizes.space.s2)
         .flex()

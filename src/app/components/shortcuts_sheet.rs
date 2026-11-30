@@ -16,7 +16,7 @@ use super::key_cap::{CapGround, KeyLabel, chord_caps, key_hint};
 use super::motion::OVERLAY;
 use super::overlay::{close_presence, modal_layer_for, overlay_panel, picker_footer, rise_for};
 use super::palette::Colors;
-use super::step_notes::note_label;
+use super::step_notes::list_heading;
 
 /// Every shortcut the app has, under its heading, read from the one table the keys are bound from.
 pub struct ShortcutsSheet {
@@ -122,8 +122,9 @@ fn group_block<'a>(
         .flex()
         .flex_col()
         .gap(colors.sizes.space.s1)
+        .with_text_size(colors.sizes.text.body)
         .child(
-            note_label(colors, group.title())
+            list_heading(colors, group.title())
                 .pb(colors.sizes.space.s1)
                 .text_color(colors.muted_text),
         )

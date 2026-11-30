@@ -132,10 +132,21 @@ impl RenderOnce for Segmented {
             }
         };
         let thumb_border = colors.control_outline(thumb_border);
+        let segment_height = if is_compact {
+            COMPACT_SEGMENT_HEIGHT
+        } else {
+            SEGMENT_HEIGHT
+        };
+        let track_padding = if is_compact {
+            COMPACT_TRACK_PADDING
+        } else {
+            TRACK_PADDING
+        };
+        let inner_corner = colors.capsule_or(colors.radii.inner, segment_height);
         let thumb = self.picked.map(|picked| {
             let thumb = div()
                 .absolute()
-                .rounded(px(colors.radii.inner))
+                .rounded(inner_corner)
                 .border_1()
                 .border_color(thumb_border)
                 .bg(thumb_ground)
@@ -185,7 +196,7 @@ impl RenderOnce for Segmented {
                             .with_text_size(colors.sizes.text.caption)
                     })
                     .when(!is_compact, Styled::px_3)
-                    .rounded(px(colors.radii.inner))
+                    .rounded(inner_corner)
                     .cursor_pointer()
                     .whitespace_nowrap()
                     .text_color(text)
@@ -216,7 +227,7 @@ impl RenderOnce for Segmented {
             } else {
                 TRACK_PADDING
             })
-            .rounded(px(colors.radii.control))
+            .rounded(colors.capsule_or(colors.radii.control, segment_height + track_padding * 2.))
             .border_1()
             .border_color(if self.is_invalid {
                 colors.danger

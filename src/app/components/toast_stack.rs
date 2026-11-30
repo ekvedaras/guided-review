@@ -159,7 +159,7 @@ impl Render for ToastShelf {
                         } else {
                             colors.border
                         })
-                        .rounded(px(colors.radii.card))
+                        .rounded(px(colors.radii.panel))
                         .shadow(colors.overlay_shadow())
                         .child(tone_icon(&colors, toast.tone))
                         .child(

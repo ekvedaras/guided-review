@@ -20,6 +20,14 @@ pub fn note_label(colors: &Colors, text: impl Into<gpui::SharedString>) -> gpui:
         .child(text.into())
 }
 
+/// The heading over a list of rows: semibold and at least as large as the rows, so weight, not size, sets it apart.
+pub fn list_heading(colors: &Colors, text: impl Into<gpui::SharedString>) -> gpui::Div {
+    div()
+        .with_text_size(colors.sizes.text.list_heading)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text.into())
+}
+
 impl RenderOnce for StepNotesCard {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = Colors::active(cx);

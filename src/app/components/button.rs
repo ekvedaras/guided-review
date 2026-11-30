@@ -7,7 +7,7 @@ use gpui::{
 
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{CapGround, chord_caps};
-use super::palette::{Colors, OnOffLook, inside_edge};
+use super::palette::{Colors, ToolbarLook, inside_edge};
 use super::tooltip::tooltip;
 use crate::app::keymap::keymap;
 use crate::viewer::{Chord, Command};
@@ -285,45 +285,79 @@ pub fn joined(colors: &Colors, parts: Vec<Stateful<Div>>) -> Div {
         }))
 }
 
-/// The kind an on/off button takes: `on` while on where the theme draws such a button pressed; else `off`,
-/// and `on_off_switch` at its end shows the state.
-pub fn on_off_kind(colors: &Colors, is_on: bool, on: ButtonKind, off: ButtonKind) -> ButtonKind {
-    match (colors.on_off_look(), is_on) {
-        (OnOffLook::PressedButton, true) => on,
-        _ => off,
+/// A macOS 26 switch: an accent capsule with a white capsule knob at the end when on, a grey capsule when
+/// off. The caller adds the click.
+pub fn switch(
+    colors: &Colors,
+    id: impl Into<ElementId>,
+    is_on: bool,
+    label: impl Into<SharedString>,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(label)
+        .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
+        .flex_none()
+        .w(px(SWITCH_WIDTH))
+        .h(px(SWITCH_HEIGHT))
+        .p(px(SWITCH_PADDING))
+        .rounded_full()
+        .flex()
+        .cursor_pointer()
+        .when(is_on, |track| track.justify_end().bg(colors.primary_fill()))
+        .when(!is_on, |track| track.bg(colors.key_cap_fill()))
+        .child(
+            div()
+                .h_full()
+                .w(px(SWITCH_KNOB_WIDTH))
+                .rounded_full()
+                .bg(colors.on_accent_fill)
+                .shadow(colors.card_shadow()),
+        )
+}
+
+/// The size of macOS 26's regular switch, whose knob is a capsule wider than it is tall.
+const SWITCH_WIDTH: f32 = 38.;
+const SWITCH_HEIGHT: f32 = 22.;
+const SWITCH_PADDING: f32 = 2.;
+const SWITCH_KNOB_WIDTH: f32 = 26.;
+
+/// An action of the window's title bar: the icon, the name and the key, or, where the theme draws only the
+/// icon, a circle with the name and the key in its tooltip. `tip` says more than the name where the action
+/// has more to say; the theme that draws the name always shows it.
+pub fn toolbar_action(
+    colors: &Colors,
+    id: impl Into<ElementId>,
+    icon: Icon,
+    name: impl Into<SharedString>,
+    tip: Option<SharedString>,
+    command: Command,
+    cx: &App,
+) -> Stateful<Div> {
+    let (kind, size) = (ButtonKind::Toolbar, colors.sizes.toolbar);
+    let name = name.into();
+    match colors.toolbar_look() {
+        ToolbarLook::Labeled => icon_label_button(colors, id, kind, size, icon, name)
+            .child(button_keys(colors, kind, command, cx))
+            .when_some(tip, |button, tip| {
+                button.tooltip(tooltip(move |_| tip.clone()))
+            }),
+        ToolbarLook::IconOnly => {
+            let key = keymap(cx).first_chord(command).map(Chord::spelled);
+            let tip = tip.unwrap_or_else(|| name.clone());
+            button(colors, id, kind, size)
+                .aria_label(name)
+                .w(colors.button_height(size))
+                .px_0()
+                .child(button_icon(colors, kind, size, icon))
+                .tooltip(tooltip(move |_| match &key {
+                    Some(key) => format!("{tip}  {key}").into(),
+                    None => tip.clone(),
+                }))
+        }
     }
 }
-
-/// A switch at the end of an on/off button, where the theme draws switches: the accent capsule with its
-/// knob at the end when on, grey when off.
-pub fn on_off_switch(colors: &Colors, is_on: bool) -> Option<Div> {
-    (colors.on_off_look() == OnOffLook::Switch).then(|| {
-        div()
-            .flex_none()
-            .ml(colors.sizes.space.s1)
-            .w(px(SWITCH_WIDTH))
-            .h(px(SWITCH_HEIGHT))
-            .p(px(SWITCH_PADDING))
-            .rounded_full()
-            .flex()
-            .when(is_on, |track| track.justify_end().bg(colors.primary_fill()))
-            .when(!is_on, |track| track.bg(colors.raised_hover_fill()))
-            .child(
-                div()
-                    .h_full()
-                    .w(px(SWITCH_KNOB_WIDTH))
-                    .rounded_full()
-                    .bg(colors.on_accent_fill)
-                    .shadow(colors.card_shadow()),
-            )
-    })
-}
-
-/// A macOS 26 switch at its small size, whose knob is a capsule.
-const SWITCH_WIDTH: f32 = 28.;
-const SWITCH_HEIGHT: f32 = 16.;
-const SWITCH_PADDING: f32 = 2.;
-const SWITCH_KNOB_WIDTH: f32 = 16.;
 
 /// A button that stays pressed while its option is on.
 pub fn toggle_button(

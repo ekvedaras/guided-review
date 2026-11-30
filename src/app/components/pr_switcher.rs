@@ -757,7 +757,7 @@ impl PrSwitcherView {
                     .when(!is_first, |heading| {
                         heading.border_t_1().border_color(colors.subtle_border)
                     })
-                    .with_text_size(colors.sizes.text.caption)
+                    .with_text_size(colors.sizes.text.list_heading)
                     .child(
                         div()
                             .min_w_0()

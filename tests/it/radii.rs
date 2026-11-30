@@ -10,6 +10,7 @@ fn square_windows_make_every_corner_square() {
     assert_eq!(
         radii(0),
         Radii {
+            panel: 0.,
             card: 0.,
             control: 0.,
             inner: 0.,
@@ -24,6 +25,7 @@ fn slightly_round_windows_give_their_radius_to_cards_and_controls() {
     assert_eq!(
         radii(6),
         Radii {
+            panel: 6.,
             card: 6.,
             control: 6.,
             inner: 6.,

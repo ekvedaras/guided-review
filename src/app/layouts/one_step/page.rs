@@ -15,7 +15,6 @@ use super::{OneStepLayout, ai_review_icon};
 use crate::app::code_selection::TextSpot;
 use crate::app::components::button::{
     ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button, joined,
-    on_off_kind, on_off_switch,
 };
 use crate::app::components::card::card;
 use crate::app::components::chip::{callout, chip};
@@ -36,7 +35,7 @@ use crate::app::components::motion::{grow_when_shown, pop_in, turn_to};
 use crate::app::components::palette::{Colors, Tone};
 use crate::app::components::safety_net_view::SafetyNetIntro;
 use crate::app::components::sidebar_row::check_flag;
-use crate::app::components::step_notes::{StepNotesCard, note_label};
+use crate::app::components::step_notes::{StepNotesCard, list_heading, note_label};
 use crate::app::components::tooltip::tooltip;
 use crate::app::page_rows::DESCRIPTION_KEY;
 use crate::app::review_session::ReviewSession;
@@ -536,7 +535,7 @@ impl OneStepLayout {
                     .flex()
                     .flex_col()
                     .gap(colors.sizes.space.s2)
-                    .child(note_label(&colors, "CHANGED FILES").text_color(colors.muted_text))
+                    .child(list_heading(&colors, "CHANGED FILES").text_color(colors.muted_text))
                     .child(
                         card(&colors)
                             .py(colors.sizes.space.s1)
@@ -580,7 +579,7 @@ impl OneStepLayout {
             .flex()
             .flex_col()
             .gap(colors.sizes.space.s2)
-            .child(note_label(&colors, label).text_color(colors.muted_text))
+            .child(list_heading(&colors, label).text_color(colors.muted_text))
             .child(
                 card(&colors)
                     .px(colors.sizes.space.s5)
@@ -618,7 +617,11 @@ impl OneStepLayout {
             button(
                 &colors,
                 "full-diff-toggle",
-                on_off_kind(&colors, is_on, ButtonKind::Pressed, ButtonKind::Secondary),
+                if is_on {
+                    ButtonKind::Pressed
+                } else {
+                    ButtonKind::Secondary
+                },
                 ButtonSize::Small,
             )
             .aria_toggled(if is_on {
@@ -631,7 +634,6 @@ impl OneStepLayout {
                 this.change_review(cx, |review| review.toggle_full_diff_of(&subject));
             }))
             .child("Full diff, not only the change since your read")
-            .children(on_off_switch(&colors, is_on))
         });
         let whitespace = toolbar.ignores_whitespace.map(|is_on| {
             toolbar_toggle(
@@ -1285,7 +1287,7 @@ fn local_overview_card(colors: &Colors, local: &LocalFacts) -> impl IntoElement 
         .flex()
         .flex_col()
         .gap(colors.sizes.space.s2)
-        .child(note_label(colors, "LOCAL CHANGES").text_color(colors.muted_text))
+        .child(list_heading(colors, "LOCAL CHANGES").text_color(colors.muted_text))
         .child(
             card(colors)
                 .px(colors.sizes.space.s5)
@@ -1723,7 +1725,11 @@ fn toolbar_toggle(
     command: Command,
     cx: &App,
 ) -> Stateful<Div> {
-    let kind = on_off_kind(colors, is_on, ButtonKind::JoinedOn, ButtonKind::Joined);
+    let kind = if is_on {
+        ButtonKind::JoinedOn
+    } else {
+        ButtonKind::Joined
+    };
     icon_label_button(colors, id, kind, ButtonSize::Small, icon, label)
         .aria_toggled(if is_on {
             gpui::Toggled::True
@@ -1734,7 +1740,6 @@ fn toolbar_toggle(
         .when(kind == ButtonKind::JoinedOn, |toggle| {
             toggle.child(sized_icon(Icon::Check, colors.accent, px(12.)))
         })
-        .children(on_off_switch(colors, is_on))
 }
 
 pub(super) fn tick_button(
