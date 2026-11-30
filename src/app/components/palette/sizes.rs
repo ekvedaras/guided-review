@@ -49,6 +49,12 @@ pub struct TextSizes {
     pub branch: TextSize,
     /// A paragraph of a written text; its headings are this size times a factor.
     pub prose: TextSize,
+    /// Code a reviewer reads: the lines of a change, a file's name over them, a block of code in a text.
+    pub code: TextSize,
+    /// The name of a piece of code in the outline of a file, set in the code font.
+    pub code_label: TextSize,
+    /// The title of a step in the sidebar, which a reviewer scans to find their place.
+    pub step_title: TextSize,
 }
 
 impl TextSizes {
@@ -149,7 +155,9 @@ pub struct Sizes {
 impl Sizes {
     /// A Mac app's: `AppKit`'s 13 pt body text (`NSFont.systemFontSize`) and its text styles (callout 12,
     /// title 3 15, title 2 17, title 1 22, subheadline 11), with regular and large controls 22 and
-    /// 28 px tall. The spacing steps are the app's own: they are a 4 px grid, as Apple's layout is.
+    /// 28 px tall. Text a reviewer reads at length (prose, code, a step's title) is a step larger than the
+    /// controls, which suits a full-screen window. The spacing steps are the app's own: they are a 4 px grid,
+    /// as Apple's layout is.
     pub const MAC: Self = Self {
         text: TextSizes {
             caption: TextSize::rems(0.6875),
@@ -158,7 +166,10 @@ impl Sizes {
             veil: TextSize::rems(1.0625),
             title: TextSize::rems(1.375),
             branch: TextSize::pixels(12.),
-            prose: TextSize::rems(0.875),
+            prose: TextSize::rems(0.9375),
+            code: TextSize::rems(0.875),
+            code_label: TextSize::rems(0.75),
+            step_title: TextSize::rems(0.875),
         },
         space: Self::OWN.space,
         control: ControlHeights {
@@ -175,7 +186,7 @@ impl Sizes {
         },
         line: LineHeights {
             body: px(21.),
-            prose: px(23.),
+            prose: px(24.),
         },
         toolbar: ButtonSize::Toolbar,
     };
@@ -190,6 +201,9 @@ impl Sizes {
             title: TextSize::rems(1.5),
             branch: TextSize::pixels(13.),
             prose: TextSize::rems(1.),
+            code: TextSize::rems(0.875),
+            code_label: TextSize::rems(0.75),
+            step_title: TextSize::rems(0.875),
         },
         space: Spacing {
             s0p5: Rems(0.125),

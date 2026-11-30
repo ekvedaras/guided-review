@@ -650,8 +650,8 @@ impl Colors {
         self.sizes.text.prose_scaled(factor)
     }
 
-    pub fn body_text_pixels(&self, rem_size: Pixels) -> Pixels {
-        self.sizes.text.body.to_pixels(rem_size)
+    pub fn code_text_pixels(&self, rem_size: Pixels) -> Pixels {
+        self.sizes.text.code.to_pixels(rem_size)
     }
 
     fn light() -> Self {

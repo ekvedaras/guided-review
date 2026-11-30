@@ -1116,7 +1116,7 @@ impl OneStepLayout {
     ) {
         let session = self.session.read(cx);
         let colors = Colors::active(cx);
-        let font_size = colors.body_text_pixels(window.rem_size());
+        let font_size = colors.code_text_pixels(window.rem_size());
         let font_id = window
             .text_system()
             .resolve_font(&gpui::font(colors.fonts.code));

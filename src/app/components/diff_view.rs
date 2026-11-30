@@ -310,7 +310,7 @@ impl RenderOnce for DiffRow {
             .overflow_hidden()
             .when(!line.wraps, Styled::whitespace_nowrap)
             .font_family(colors.fonts.code)
-            .with_text_size(colors.sizes.text.body)
+            .with_text_size(colors.sizes.text.code)
             .when_some(self.on_scroll_x, |row, on_scroll_x| {
                 row.on_scroll(move |event, window, cx| {
                     let delta = event.delta.pixel_delta(window.line_height());
@@ -560,6 +560,7 @@ impl RenderOnce for PieceHeader {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .font_family(colors.fonts.code)
+                    .with_text_size(colors.sizes.text.code)
                     .child(
                         div()
                             .flex()
@@ -632,7 +633,7 @@ impl RenderOnce for PieceMarker {
             .gap(colors.sizes.space.s2)
             .px(colors.sizes.space.s3)
             .border_t_1()
-            .with_text_size(colors.sizes.text.caption)
+            .with_text_size(colors.sizes.text.code_label)
             .font_family(colors.fonts.code)
             .text_color(colors.muted_text)
             .child(

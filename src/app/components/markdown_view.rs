@@ -534,7 +534,7 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
         .border_color(colors.subtle_border)
         .bg(colors.background)
         .font_family(colors.fonts.code)
-        .with_text_size(colors.sizes.text.body)
+        .with_text_size(colors.sizes.text.code)
         .overflow_hidden()
         .child(
             div()
@@ -869,7 +869,7 @@ fn code_block(colors: &Colors, key: &str, lines: &[CodeLine]) -> AnyElement {
         .border_1()
         .border_color(colors.subtle_border)
         .font_family(colors.fonts.code)
-        .with_text_size(colors.sizes.text.body)
+        .with_text_size(colors.sizes.text.code)
         .overflow_x_scroll()
         .child(
             div()

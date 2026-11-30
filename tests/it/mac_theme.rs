@@ -231,6 +231,55 @@ fn the_dark_mac_theme_s_warning_ground_is_a_clear_amber_and_not_a_brown() {
     }
 }
 
+fn rem_16(size: guided_review::app::components::palette::TextSize) -> f32 {
+    f32::from(size.to_pixels(px(16.)))
+}
+
+#[test]
+fn the_mac_theme_reads_prose_code_and_step_titles_a_step_larger_than_its_controls() {
+    for theme in mac_themes() {
+        let text = theme.colors().sizes.text;
+        assert_eq!(
+            rem_16(text.body),
+            13.,
+            "{theme:?}: controls keep AppKit's body"
+        );
+        assert_eq!(rem_16(text.prose), 15., "{theme:?}");
+        assert_eq!(rem_16(text.code), 14., "{theme:?}");
+        assert_eq!(rem_16(text.code_label), 12., "{theme:?}");
+        assert_eq!(rem_16(text.step_title), 14., "{theme:?}");
+    }
+}
+
+#[test]
+fn the_other_themes_read_code_and_step_titles_at_the_sizes_they_always_had() {
+    for theme in other_themes() {
+        let text = theme.colors().sizes.text;
+        assert_eq!(rem_16(text.prose), 16., "{theme:?}");
+        assert_eq!(rem_16(text.code), rem_16(text.body), "{theme:?}");
+        assert_eq!(rem_16(text.code_label), rem_16(text.caption), "{theme:?}");
+        assert_eq!(rem_16(text.step_title), rem_16(text.body), "{theme:?}");
+    }
+}
+
+#[test]
+fn a_bullet_s_line_is_the_height_gpui_sets_for_the_text_it_sits_beside() {
+    for theme in every_theme() {
+        let sizes = theme.colors().sizes;
+        for (line, size) in [
+            (sizes.line.body, sizes.text.body),
+            (sizes.line.prose, sizes.text.prose),
+        ] {
+            let set_by_gpui = rem_16(size) * 1.618;
+            assert!(
+                (f32::from(line) - set_by_gpui).abs() < 1.,
+                "{theme:?}: {line:?} for text of {}",
+                rem_16(size)
+            );
+        }
+    }
+}
+
 #[test]
 fn the_other_themes_keep_the_outlines_and_dividers_of_their_boxes() {
     for theme in other_themes() {

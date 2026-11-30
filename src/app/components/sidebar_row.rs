@@ -53,6 +53,7 @@ pub fn sidebar_row(
         .id(id)
         .role(Role::Button)
         .relative()
+        .with_text_size(colors.sizes.text.step_title)
         .line_height(px(LINE_HEIGHT))
         .mx(colors.sizes.space.s2)
         .pl(indent(depth))
