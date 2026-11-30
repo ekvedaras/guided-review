@@ -237,6 +237,50 @@ fn every_text_colour_of_the_dark_appearance_reads_at_body_contrast() {
     );
 }
 
+const MAC: [Theme; 2] = [Theme::Mac(Appearance::Light), Theme::Mac(Appearance::Dark)];
+
+#[test]
+fn every_text_colour_of_the_mac_theme_reads_at_body_contrast() {
+    for theme in MAC {
+        assert_eq!(shortfalls(theme), Vec::<String>::new(), "{theme:?}");
+    }
+}
+
+#[test]
+fn the_strong_fills_and_the_ground_of_inline_code_stand_out_in_the_mac_theme() {
+    for theme in MAC {
+        let colors = theme.colors();
+        for tone in [Tone::Accent, Tone::Danger] {
+            let strong = colors.strong_tone(tone);
+            assert!(
+                contrast(strong.text, strong.background) >= BODY_TEXT,
+                "{theme:?}: {tone:?} text on its fill"
+            );
+            assert!(
+                contrast(strong.background, colors.background) >= STRONG_FILL_AGAINST_PAGE,
+                "{theme:?}: the {tone:?} fill on the page"
+            );
+        }
+        let least = match theme.appearance() {
+            Appearance::Light => INLINE_CODE_LIGHT,
+            Appearance::Dark => INLINE_CODE_DARK,
+        };
+        for ground in [colors.background, colors.surface] {
+            assert!(
+                contrast(colors.inline_code, ground) >= least,
+                "{theme:?}: inline code"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_mac_theme_tells_added_from_removed() {
+    for theme in MAC {
+        assert!(tells_added_from_removed(&theme.colors()), "{theme:?}");
+    }
+}
+
 const fn palette(
     background: u32,
     foreground: u32,

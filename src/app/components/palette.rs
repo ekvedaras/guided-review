@@ -1,4 +1,5 @@
 mod mac;
+mod mixing;
 mod omarchy;
 mod sizes;
 
@@ -239,15 +240,15 @@ impl Theme {
         theme.activate(cx);
     }
 
+    /// Keeps the radii of the theme before, which may follow the desktop's window corners; the first
+    /// theme brings its own. A theme never changes kind while the app runs, so the radii stay its own.
     fn activate(self, cx: &mut App) {
+        let colors = self.colors();
         let radii = cx
             .try_global::<Colors>()
-            .map_or(Radii::OWN, |colors| colors.radii);
+            .map_or(colors.radii, |shown| shown.radii);
         cx.set_global(self);
-        cx.set_global(Colors {
-            radii,
-            ..self.colors()
-        });
+        cx.set_global(Colors { radii, ..colors });
     }
 }
 
