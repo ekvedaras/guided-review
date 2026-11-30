@@ -42,7 +42,7 @@ impl Svg {
 }
 
 /// Turns Mermaid text into SVG in our colours. Loading the font is the slow part,
-/// so the drawers of the app's own looks live as long as the process, and the last Omarchy theme's until the next.
+/// so the drawers of the app's own looks and the Mac's live as long as the process, and the last Omarchy theme's until the next.
 pub struct DiagramDrawer {
     setup: Result<Setup, String>,
 }
@@ -56,6 +56,10 @@ static LIGHT: LazyLock<Arc<DiagramDrawer>> =
     LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Own(Appearance::Light))));
 static DARK: LazyLock<Arc<DiagramDrawer>> =
     LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Own(Appearance::Dark))));
+static MAC_LIGHT: LazyLock<Arc<DiagramDrawer>> =
+    LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Mac(Appearance::Light))));
+static MAC_DARK: LazyLock<Arc<DiagramDrawer>> =
+    LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Mac(Appearance::Dark))));
 static OMARCHY: Mutex<Option<(Theme, Arc<DiagramDrawer>)>> = Mutex::new(None);
 
 impl DiagramDrawer {
@@ -63,6 +67,8 @@ impl DiagramDrawer {
         match theme {
             Theme::Own(Appearance::Light) => Arc::clone(&LIGHT),
             Theme::Own(Appearance::Dark) => Arc::clone(&DARK),
+            Theme::Mac(Appearance::Light) => Arc::clone(&MAC_LIGHT),
+            Theme::Mac(Appearance::Dark) => Arc::clone(&MAC_DARK),
             Theme::Omarchy(_) => Self::for_omarchy(theme),
         }
     }

@@ -104,6 +104,7 @@ mod local_review;
 mod local_tasks;
 mod local_work_tree;
 mod lost_snapshot_ref;
+mod mac_theme;
 mod markdown;
 mod move_to_pr;
 mod name_hover;

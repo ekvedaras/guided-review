@@ -1,3 +1,4 @@
+mod mac;
 mod omarchy;
 mod sizes;
 
@@ -9,7 +10,7 @@ use std::sync::LazyLock;
 use usvg::fontdb::{Database, Family, Source};
 
 use crate::app_icon::{AppIcon, Look};
-use crate::platform::{FontRole, OmarchyPalette, Os, WindowRounding};
+use crate::platform::{FontRole, NativeLook, OmarchyPalette, Os, WindowRounding};
 use crate::update::running_build;
 
 use gpui::{
@@ -141,10 +142,11 @@ impl Appearance {
     }
 }
 
-/// Where the app's colours come from: its own look, or the theme of an Omarchy desktop.
+/// Where the app's colours come from: its own look, the look of macOS, or the theme of an Omarchy desktop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Theme {
     Own(Appearance),
+    Mac(Appearance),
     Omarchy(OmarchyPalette),
 }
 
@@ -154,15 +156,36 @@ impl Global for Theme {}
 impl Theme {
     /// Sets the theme before the app has a window, and gives the appearance it has.
     pub fn start(omarchy: Option<OmarchyPalette>, cx: &mut App) -> Appearance {
-        let theme = omarchy.map_or_else(|| Self::Own(Appearance::of_system(cx)), Self::Omarchy);
+        #[cfg(feature = "snapshots")]
+        let native = Os::RUNNING
+            .native_look()
+            .filter(|_| !crate::app::snapshots::stages_own_theme());
+        #[cfg(not(feature = "snapshots"))]
+        let native = Os::RUNNING.native_look();
+        let theme = Self::first(native, omarchy, Appearance::of_system(cx));
         theme.activate(cx);
         theme.appearance()
     }
 
-    /// The window's light or dark picks the app's own look; it says nothing about an Omarchy theme.
+    /// The theme the app opens in: the desktop's Omarchy theme, else the look of the OS, else its own.
+    pub fn first(
+        native: Option<NativeLook>,
+        omarchy: Option<OmarchyPalette>,
+        appearance: Appearance,
+    ) -> Self {
+        match (omarchy, native) {
+            (Some(palette), _) => Self::Omarchy(palette),
+            (None, Some(NativeLook::MacOs)) => Self::Mac(appearance),
+            (None, None) => Self::Own(appearance),
+        }
+    }
+
+    /// The window's light or dark picks the app's own look and the Mac's; it says nothing about an Omarchy theme.
     pub fn follow_window(window: &Window, cx: &mut App) {
-        if let Self::Own(_) = Self::active(cx) {
-            Self::show(Self::Own(Appearance::of(window)), cx);
+        match Self::active(cx) {
+            Self::Own(_) => Self::show(Self::Own(Appearance::of(window)), cx),
+            Self::Mac(_) => Self::show(Self::Mac(Appearance::of(window)), cx),
+            Self::Omarchy(_) => {}
         }
     }
 
@@ -179,7 +202,7 @@ impl Theme {
 
     pub fn appearance(self) -> Appearance {
         match self {
-            Self::Own(appearance) => appearance,
+            Self::Own(appearance) | Self::Mac(appearance) => appearance,
             Self::Omarchy(palette) => omarchy::appearance_of(palette),
         }
     }
@@ -189,6 +212,8 @@ impl Theme {
         match self {
             Self::Own(Appearance::Light) => Some(Self::Own(Appearance::Dark)),
             Self::Own(Appearance::Dark) => Some(Self::Own(Appearance::Light)),
+            Self::Mac(Appearance::Light) => Some(Self::Mac(Appearance::Dark)),
+            Self::Mac(Appearance::Dark) => Some(Self::Mac(Appearance::Light)),
             Self::Omarchy(_) => None,
         }
     }
@@ -196,6 +221,7 @@ impl Theme {
     pub fn colors(self) -> Colors {
         match self {
             Self::Own(appearance) => Colors::of(appearance),
+            Self::Mac(appearance) => mac::colors_of(appearance),
             Self::Omarchy(palette) => omarchy::colors_of(palette),
         }
     }

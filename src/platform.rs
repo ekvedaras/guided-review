@@ -128,6 +128,11 @@ impl Os {
         self.adapter().herdr_raise
     }
 
+    /// The look of the OS's own apps, when the app takes it.
+    pub fn native_look(self) -> Option<NativeLook> {
+        self.adapter().native_look
+    }
+
     /// The theme of the Omarchy desktop this home is used on.
     pub fn omarchy_theme(self, home: &Path) -> Option<OmarchyTheme> {
         (self.adapter().omarchy_theme)(home)
@@ -146,6 +151,7 @@ struct Adapter {
     window_buttons: Option<WindowButtons>,
     app_menu: Option<AppMenu>,
     herdr_raise: HerdrRaise,
+    native_look: Option<NativeLook>,
     omarchy_theme: fn(&Path) -> Option<OmarchyTheme>,
     /// This OS's Desktop entry in a home, starting a bin link.
     desktop_entry: fn(&Path, &Path) -> Arc<dyn DesktopEntry>,
@@ -207,6 +213,12 @@ pub struct WindowButtons {
     pub corner: gpui::Pixels,
     /// From the window's left edge to past the buttons' right edge.
     pub inset: gpui::Pixels,
+}
+
+/// An OS whose own apps share one look, which the app takes so it looks like one of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeLook {
+    MacOs,
 }
 
 /// What a font is for.

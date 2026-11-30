@@ -8,8 +8,8 @@ pub mod word_keys;
 use std::sync::Arc;
 
 use super::{
-    Adapter, AppMenu, FontChoice, HerdrRaise, KeySpelling, PrimaryKey, RaiseFailed, TextEdit,
-    WindowButtons,
+    Adapter, AppMenu, FontChoice, HerdrRaise, KeySpelling, NativeLook, PrimaryKey, RaiseFailed,
+    TextEdit, WindowButtons,
 };
 use app_bundle::AppBundle;
 
@@ -60,6 +60,7 @@ pub(super) const ADAPTER: Adapter = Adapter {
         args: &["-a", "Herdr"],
         when_it_fails: RaiseFailed::FailsShowing,
     },
+    native_look: Some(NativeLook::MacOs),
     omarchy_theme: |_| None,
     desktop_entry: |home, bin_link| Arc::new(AppBundle::in_home(home, bin_link)),
 };
