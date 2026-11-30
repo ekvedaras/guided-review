@@ -34,8 +34,9 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{
-    AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Context, Entity, KeyBinding, Window,
-    WindowBounds, WindowHandle, WindowOptions, actions, px, size,
+    Action, AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Context, Entity, KeyBinding,
+    KeyBindingContextPredicate, Window, WindowBounds, WindowHandle, WindowOptions, actions, px,
+    size,
 };
 use gpui_platform::application;
 
@@ -1114,56 +1115,65 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
             )),
         };
         keymap.chords(command).iter().map(move |chord| {
-            let keys = chord.keystroke();
-            let context = context.as_deref();
-            match command {
-                Command::NextScreen => KeyBinding::new(&keys, GoForward, context),
-                Command::PreviousScreen => KeyBinding::new(&keys, GoBack, context),
-                Command::HistoryBack => KeyBinding::new(&keys, HistoryBack, context),
-                Command::HistoryForward => KeyBinding::new(&keys, HistoryForward, context),
-                Command::NextUnreadStep => KeyBinding::new(&keys, GoToNextUnread, context),
-                Command::NextChange => KeyBinding::new(&keys, FocusNextChange, context),
-                Command::PreviousChange => KeyBinding::new(&keys, FocusPreviousChange, context),
-                Command::ReadDown => KeyBinding::new(&keys, ReadDown, context),
-                Command::ReadUp => KeyBinding::new(&keys, ReadUp, context),
-                Command::MoreAbove => KeyBinding::new(&keys, ShowMoreAbove, context),
-                Command::MoreBelow => KeyBinding::new(&keys, ShowMoreBelow, context),
-                Command::ToggleRenderedView => KeyBinding::new(&keys, ToggleRenderedView, context),
-                Command::TogglePieceLabels => KeyBinding::new(&keys, TogglePieceLabels, context),
-                Command::ToggleDraft => KeyBinding::new(&keys, ToggleDraft, context),
-                Command::ToggleAutoMerge => KeyBinding::new(&keys, ToggleAutoMerge, context),
-                Command::ToggleFold => KeyBinding::new(&keys, ToggleFold, context),
-                Command::Jump => KeyBinding::new(&keys, ToggleJump, context),
-                Command::ToggleRead => KeyBinding::new(&keys, ToggleRead, context),
-                Command::CopyCode => KeyBinding::new(&keys, CopySelection, context),
-                Command::AddToReview => KeyBinding::new(&keys, text_box::Submit, context),
-                Command::CommentAndAskAgent => {
-                    KeyBinding::new(&keys, text_box::SubmitAndAskAgent, context)
-                }
-                Command::CommentNow => KeyBinding::new(&keys, text_box::SubmitNow, context),
-                Command::CommentAndAskAgentNow => {
-                    KeyBinding::new(&keys, text_box::SubmitAndAskAgentNow, context)
-                }
-                Command::AskAgent => KeyBinding::new(&keys, text_box::SubmitAskAgent, context),
-                Command::SuggestChange => KeyBinding::new(&keys, text_box::SuggestChange, context),
-                Command::CloseBox => KeyBinding::new(&keys, text_box::Cancel, context),
-                Command::WrapLines => KeyBinding::new(&keys, ToggleWrapLines, context),
-                Command::HideWhitespace => KeyBinding::new(&keys, ToggleWhitespace, context),
-                Command::Settings => KeyBinding::new(&keys, ToggleSettings, context),
-                Command::Shortcuts => KeyBinding::new(&keys, ToggleShortcuts, context),
-                Command::FindingsList => KeyBinding::new(&keys, ToggleFindingsList, context),
-                Command::CommentsList => KeyBinding::new(&keys, ToggleCommentsList, context),
-                Command::FilesList => KeyBinding::new(&keys, ToggleFilesList, context),
-                Command::OpenOnHost => KeyBinding::new(&keys, OpenPrOnHost, context),
-                Command::OpenIssue => KeyBinding::new(&keys, OpenIssue, context),
-                Command::OpenPr => KeyBinding::new(&keys, AskToOpenPr, context),
-                Command::SwitchPr => KeyBinding::new(&keys, TogglePrSwitcher, context),
-                Command::CloseWindow => KeyBinding::new(&keys, CloseWindow, context),
-                Command::Quit => KeyBinding::new(&keys, Quit, context),
-            }
+            let action: Box<dyn Action> = match command {
+                Command::NextScreen => Box::new(GoForward),
+                Command::PreviousScreen => Box::new(GoBack),
+                Command::HistoryBack => Box::new(HistoryBack),
+                Command::HistoryForward => Box::new(HistoryForward),
+                Command::NextUnreadStep => Box::new(GoToNextUnread),
+                Command::NextChange => Box::new(FocusNextChange),
+                Command::PreviousChange => Box::new(FocusPreviousChange),
+                Command::ReadDown => Box::new(ReadDown),
+                Command::ReadUp => Box::new(ReadUp),
+                Command::MoreAbove => Box::new(ShowMoreAbove),
+                Command::MoreBelow => Box::new(ShowMoreBelow),
+                Command::ToggleRenderedView => Box::new(ToggleRenderedView),
+                Command::TogglePieceLabels => Box::new(TogglePieceLabels),
+                Command::ToggleDraft => Box::new(ToggleDraft),
+                Command::ToggleAutoMerge => Box::new(ToggleAutoMerge),
+                Command::ToggleFold => Box::new(ToggleFold),
+                Command::Jump => Box::new(ToggleJump),
+                Command::ToggleRead => Box::new(ToggleRead),
+                Command::CopyCode => Box::new(CopySelection),
+                Command::AddToReview => Box::new(text_box::Submit),
+                Command::CommentAndAskAgent => Box::new(text_box::SubmitAndAskAgent),
+                Command::CommentNow => Box::new(text_box::SubmitNow),
+                Command::CommentAndAskAgentNow => Box::new(text_box::SubmitAndAskAgentNow),
+                Command::AskAgent => Box::new(text_box::SubmitAskAgent),
+                Command::SuggestChange => Box::new(text_box::SuggestChange),
+                Command::CloseBox => Box::new(text_box::Cancel),
+                Command::WrapLines => Box::new(ToggleWrapLines),
+                Command::HideWhitespace => Box::new(ToggleWhitespace),
+                Command::Settings => Box::new(ToggleSettings),
+                Command::Shortcuts => Box::new(ToggleShortcuts),
+                Command::FindingsList => Box::new(ToggleFindingsList),
+                Command::CommentsList => Box::new(ToggleCommentsList),
+                Command::FilesList => Box::new(ToggleFilesList),
+                Command::OpenOnHost => Box::new(OpenPrOnHost),
+                Command::OpenIssue => Box::new(OpenIssue),
+                Command::OpenPr => Box::new(AskToOpenPr),
+                Command::SwitchPr => Box::new(TogglePrSwitcher),
+                Command::CloseWindow => Box::new(CloseWindow),
+                Command::Quit => Box::new(Quit),
+            };
+            (chord.keystroke(), action, context.clone())
         })
     });
+    let bindings: Vec<KeyBinding> = bindings
+        .map(|(keys, action, context)| key_binding(&keys, action, context.as_deref(), cx))
+        .collect();
     cx.bind_keys(bindings);
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "a Chord's keystroke and the app's key contexts always parse; tests/it/keymap.rs parses every chord"
+)]
+fn key_binding(keys: &str, action: Box<dyn Action>, context: Option<&str>, cx: &App) -> KeyBinding {
+    let context = context.map(|context| {
+        Rc::new(KeyBindingContextPredicate::parse(context).expect("the app's key contexts parse"))
+    });
+    KeyBinding::load(keys, action, context, false, None, cx).expect("a Chord's keystroke parses")
 }
 
 fn open_window(opened: OpenedReview, cx: &mut App) -> anyhow::Result<WindowHandle<OneStepLayout>> {

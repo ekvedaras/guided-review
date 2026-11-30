@@ -62,7 +62,7 @@ fn the_info_plist_names_the_app_its_version_its_icon_and_the_binary_it_runs() {
         "<key>CFBundleShortVersionString</key>\n\t<string>0.7.0</string>",
         "<key>CFBundleVersion</key>\n\t<string>0.7.0</string>",
         "<key>CFBundlePackageType</key>\n\t<string>APPL</string>",
-        "<key>LSMinimumSystemVersion</key>\n\t<string>11.0</string>",
+        "<key>LSMinimumSystemVersion</key>\n\t<string>12.0</string>",
     ] {
         assert!(plist.contains(line), "{line} is not in\n{plist}");
     }

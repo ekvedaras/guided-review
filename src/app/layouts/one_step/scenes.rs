@@ -744,7 +744,7 @@ async fn pick_a_word_and_copy(
     })?;
     camera.take("37-word", cx).await?;
     cx.update(|window, cx| {
-        if let Ok(keys) = Keystroke::parse("secondary-c") {
+        if let Ok(keys) = Keystroke::parse_with_os("secondary-c", cx.platform_info().os) {
             window.dispatch_keystroke(keys, cx);
         }
     })?;

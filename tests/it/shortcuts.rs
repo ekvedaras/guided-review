@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use gpui::Keystroke;
+use gpui::{Keystroke, OperatingSystem};
 use guided_review::viewer::{Chord, Command, KeyScope, PaletteAction, ShortcutGroup, in_group};
 
 #[test]
@@ -34,7 +34,10 @@ fn every_command_has_keys_gpui_can_bind() {
         );
         for chord in command.default_chords() {
             let keys = chord.keystroke();
-            Keystroke::parse(&keys).unwrap_or_else(|_| panic!("{command:?}: {keys} is not a key"));
+            for os in [OperatingSystem::Mac, OperatingSystem::Linux] {
+                Keystroke::parse_with_os(&keys, os)
+                    .unwrap_or_else(|_| panic!("{command:?}: {keys} is not a key"));
+            }
         }
     }
 }

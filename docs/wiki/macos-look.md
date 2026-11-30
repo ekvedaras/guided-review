@@ -229,4 +229,4 @@ Tests in `tests/it` cover the logic: which theme each OS starts with, each accen
 
 ## After this PR
 
-- 2026-11-30: the maintainer chose a separate PR, after this one, to move gpui to a newer zed rev. The pinned rev (`d38a754`) pulls `block 0.1.6` through `cocoa` and `metal`, which cargo warns a future Rust will reject; zed's `main` of that date has none of the three. That PR also makes the gate fail on future-incompatibility warnings.
+- 2026-11-30: the maintainer chose a separate PR, after this one, to move gpui to a newer zed rev. The pinned rev (`d38a754`) pulls `block 0.1.6` through `cocoa` and `metal`, which cargo warns a future Rust will reject; zed's `main` of that date has none of the three. That PR also makes the gate fail on future-incompatibility warnings. Done in b20d1620; see [Platform](platform.md), "The gpui pin".

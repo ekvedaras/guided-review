@@ -83,6 +83,7 @@ fn word_keystroke(key_code: u16, modifiers: Modifiers) -> Option<Keystroke> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::OperatingSystem;
 
     fn modifiers(alt: bool, shift: bool) -> Modifiers {
         Modifiers {
@@ -93,7 +94,7 @@ mod tests {
     }
 
     fn keystroke(key_code: u16, modifiers: Modifiers) -> Option<String> {
-        word_keystroke(key_code, modifiers).map(|keystroke| keystroke.unparse())
+        word_keystroke(key_code, modifiers).map(|keystroke| keystroke.unparse(OperatingSystem::Mac))
     }
 
     #[test]

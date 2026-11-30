@@ -14,7 +14,7 @@ const APPLICATIONS: &str = "~/Applications";
 const APP_NAME: &str = "Guided Review";
 const EXECUTABLE: &str = "guided-review";
 const ICON: &str = "AppIcon";
-const MINIMUM_MACOS: &str = "11.0";
+const MINIMUM_MACOS: &str = "12.0";
 /// The files a release's bundle carries; the executable is not one, as it links to the bin link.
 const INFO_PLIST: &str = "Contents/Info.plist";
 const CARRIED: [&str; 3] = [
