@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::sync::Arc;
 
 use gpui::{
@@ -80,7 +81,7 @@ impl RenderOnce for ReviewsBlock {
                 .flex_col()
                 .gap_1()
                 .child(
-                    note_label("Reviewers")
+                    note_label(&colors, "Reviewers")
                         .text_color(colors.muted_text)
                         .pb_0p5(),
                 )
@@ -112,7 +113,7 @@ fn your_review(
             .flex()
             .items_start()
             .gap_1()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .line_height(SINCE_LINE_HEIGHT)
             .text_color(color)
             .children(icon.map(|icon| {
@@ -128,7 +129,7 @@ fn your_review(
     let is_open = *is_body_open.read(cx);
     let body = (!yours.body.is_empty()).then(|| {
         let text = div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(yours.body.clone());
         if yours.is_body_long && !is_open {
@@ -144,7 +145,7 @@ fn your_review(
             .flex()
             .items_center()
             .gap_1()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .cursor_pointer()
             .text_color(colors.muted_text)
             .hover(|toggle| toggle.text_color(colors.text))
@@ -187,7 +188,7 @@ fn your_review(
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .font_weight(gpui::FontWeight::MEDIUM)
                         .text_color(tone.text)
                         .child(yours.title.clone()),
@@ -230,7 +231,7 @@ fn reviewer_row(colors: &Colors, place: usize, line: &ReviewerLine, cx: &mut App
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.sidebar_text)
                 .child(SharedString::from(Arc::clone(&line.name))),
         )
@@ -240,7 +241,7 @@ fn reviewer_row(colors: &Colors, place: usize, line: &ReviewerLine, cx: &mut App
                 .flex()
                 .items_center()
                 .gap_1()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(status_color)
                 .child(sized_icon(icon_of(line.status), status_color, px(12.)))
                 .child(label_of(line.status))

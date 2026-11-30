@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{
     InteractiveElement, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled,
     div, px,
@@ -58,7 +59,7 @@ pub fn hidden_text_notice(
             .flex()
             .items_center()
             .gap_1p5()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.warning)
             .child(sized_icon(Icon::CircleAlert, colors.warning, px(12.)))
             .child(SharedString::from(summary))

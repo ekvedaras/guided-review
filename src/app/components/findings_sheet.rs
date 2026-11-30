@@ -1,6 +1,7 @@
 //! The findings list: every open finding of the AI review as one compact row, to tick, open and
 //! decide in a batch. The window does what its buttons ask, since only it knows the review.
 
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
@@ -264,7 +265,7 @@ impl FindingsSheet {
         .child(
             div()
                 .flex_none()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(row.place.clone()),
         )
@@ -282,7 +283,7 @@ impl FindingsSheet {
         .children(row.fix.as_ref().map(|line| {
             div()
                 .flex_none()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(line.clone())
         }))
@@ -393,7 +394,7 @@ impl FindingsSheet {
         .child(
             div()
                 .flex_none()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(row.place.clone()),
         )
@@ -592,7 +593,7 @@ fn code_block(colors: &Colors, lines: &[FindingLine]) -> Option<gpui::Div> {
             .rounded(px(colors.radii.control))
             .bg(colors.subtle_border)
             .font_family(*CODE_FONT)
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .overflow_hidden()
             .children(lines.iter().map(|line| {
                 div()
@@ -641,7 +642,7 @@ impl Render for FindingsSheet {
             .child(
                 div()
                     .flex_1()
-                    .text_base()
+                    .with_text_size(colors.sizes.text.heading)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(with_count("Findings", rows.len())),
             )

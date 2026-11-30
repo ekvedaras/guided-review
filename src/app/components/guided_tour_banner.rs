@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{
     App, ClickEvent, IntoElement, ParentElement, RenderOnce, StatefulInteractiveElement, Styled,
     Window, div,
@@ -56,7 +57,7 @@ pub fn switch_button(
             .child(button.opacity(0.5).cursor_not_allowed())
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .child(refusal.reason()),
             ),

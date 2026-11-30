@@ -1,5 +1,6 @@
 //! The rows of the page: steps, files, the summary, the overview, the toolbar and the screen's footer.
 
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -82,7 +83,7 @@ impl OneStepLayout {
                 .child(tour_place(&colors, "SUMMARY", TourStop::On))
                 .child(
                     div()
-                        .text_2xl()
+                        .with_text_size(colors.sizes.text.title)
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(InlineMarkdown::new("summary-title", &title).selectable()),
                 )
@@ -90,7 +91,7 @@ impl OneStepLayout {
             PageRow::SummaryStats(stats) => {
                 summary_stats(&colors, &stats, Self::stat_clicks(cx)).into_any_element()
             }
-            PageRow::RouteHeading => note_label("THE TOUR")
+            PageRow::RouteHeading => note_label(&colors, "THE TOUR")
                 .pt_6()
                 .pb_2()
                 .text_color(colors.muted_text)
@@ -449,7 +450,7 @@ impl OneStepLayout {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .font_family(*CODE_FONT)
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .children(folder.map(|folder| {
                             div()
                                 .flex_none()
@@ -487,7 +488,7 @@ impl OneStepLayout {
                 })
                 .children(refusal.map(|refusal| {
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(refusal.reason())
                 }))
@@ -506,9 +507,14 @@ impl OneStepLayout {
                     .items_start()
                     .gap_2()
                     .child(tour_place(&colors, "OVERVIEW", TourStop::On))
-                    .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).child(
-                        InlineMarkdown::new("overview-title", &overview.title).selectable(),
-                    )),
+                    .child(
+                        div()
+                            .with_text_size(colors.sizes.text.title)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(
+                                InlineMarkdown::new("overview-title", &overview.title).selectable(),
+                            ),
+                    ),
             )
             .child(overview_stats(
                 &colors,
@@ -523,7 +529,7 @@ impl OneStepLayout {
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .child(note_label("CHANGED FILES").text_color(colors.muted_text))
+                    .child(note_label(&colors, "CHANGED FILES").text_color(colors.muted_text))
                     .child(card(&colors).py_1().flex().flex_col().children(files)),
             )
             .children(write_guided_tour)
@@ -561,8 +567,14 @@ impl OneStepLayout {
             .flex()
             .flex_col()
             .gap_2()
-            .child(note_label(label).text_color(colors.muted_text))
-            .child(card(&colors).px_5().py_4().text_sm().child(markdown))
+            .child(note_label(&colors, label).text_color(colors.muted_text))
+            .child(
+                card(&colors)
+                    .px_5()
+                    .py_4()
+                    .with_text_size(colors.sizes.text.body)
+                    .child(markdown),
+            )
     }
 
     fn toolbar(&self, toolbar: &Toolbar, cx: &mut Context<Self>) -> impl IntoElement {
@@ -805,7 +817,7 @@ fn step_heading(heading: &StepHeading, cx: &mut Context<OneStepLayout>) -> impl 
     let colors = Colors::active(cx);
     let title = div()
         .id("step-title")
-        .text_2xl()
+        .with_text_size(colors.sizes.text.title)
         .font_weight(FontWeight::SEMIBOLD)
         .child(
             InlineMarkdown::new("step-title", &heading.title)
@@ -887,7 +899,7 @@ fn tour_place(colors: &Colors, text: impl Into<SharedString>, stop: TourStop) ->
                     .bg(colors.trail.left_right()),
             )
         })
-        .child(note_label(text))
+        .child(note_label(colors, text))
 }
 
 fn repin_notes(colors: &Colors, gone_pieces: usize, text_may_be_old: bool) -> impl IntoElement {
@@ -896,7 +908,7 @@ fn repin_notes(colors: &Colors, gone_pieces: usize, text_may_be_old: bool) -> im
         .pb_3()
         .flex()
         .gap_2()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .when(gone_pieces > 0, |row| {
             row.child(note(match gone_pieces {
                 1 => "1 piece gone since last version".to_owned(),
@@ -1020,7 +1032,7 @@ fn screen_footer(footer: &ScreenFooter, cx: &mut Context<OneStepLayout>) -> AnyE
             .flex_col()
             .gap_0p5()
             .child(
-                note_label("Up next:")
+                note_label(&colors, "Up next:")
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.muted_text),
             )
@@ -1035,7 +1047,7 @@ fn screen_footer(footer: &ScreenFooter, cx: &mut Context<OneStepLayout>) -> AnyE
     let file_place = footer.file_place.map(|(number, count)| {
         div()
             .flex_none()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .child(format!("File {number} of {count}"))
     });
@@ -1043,7 +1055,7 @@ fn screen_footer(footer: &ScreenFooter, cx: &mut Context<OneStepLayout>) -> AnyE
         div()
             .flex_1()
             .min_w_0()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .child(the_end_note(footer))
     });
@@ -1137,7 +1149,7 @@ fn summary_stats(colors: &Colors, stats: &SummaryStatsRow, clicks: StatClicks) -
         .flex_wrap()
         .items_center()
         .gap_3()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(item(Icon::Milestone, SharedString::from(&stats.steps)))
         .child(dot())
@@ -1212,7 +1224,7 @@ fn local_fact(colors: &Colors, label: &'static str, value: impl IntoElement) -> 
             div()
                 .flex_none()
                 .w(px(96.))
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(label),
         )
@@ -1251,7 +1263,7 @@ fn local_overview_card(colors: &Colors, local: &LocalFacts) -> impl IntoElement 
         .flex()
         .flex_col()
         .gap_2()
-        .child(note_label("LOCAL CHANGES").text_color(colors.muted_text))
+        .child(note_label(colors, "LOCAL CHANGES").text_color(colors.muted_text))
         .child(
             card(colors)
                 .px_5()
@@ -1259,7 +1271,7 @@ fn local_overview_card(colors: &Colors, local: &LocalFacts) -> impl IntoElement 
                 .flex()
                 .flex_col()
                 .gap_2()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .children(
                     local
                         .origin
@@ -1302,7 +1314,7 @@ fn overview_stats(colors: &Colors, stats: OverviewStats, clicks: StatClicks) -> 
         .flex_wrap()
         .items_center()
         .gap_3()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(stat_opening(
             colors,
@@ -1335,7 +1347,7 @@ fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElemen
         .flex_none()
         .flex()
         .gap_2()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .font_family(*CODE_FONT)
         .child(div().text_color(colors.success).child(format!("+{added}")))
         .child(
@@ -1355,7 +1367,7 @@ fn route_stop(stop: &RouteStopRow, cx: &mut Context<OneStepLayout>) -> impl Into
         .flex()
         .items_center()
         .justify_center()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .font_weight(FontWeight::SEMIBOLD)
         .border_1()
         .map(|disc| {
@@ -1440,14 +1452,14 @@ fn route_stop(stop: &RouteStopRow, cx: &mut Context<OneStepLayout>) -> impl Into
                         .children(stop.details.clone().map(|details| {
                             div()
                                 .flex_none()
-                                .text_xs()
+                                .with_text_size(colors.sizes.text.caption)
                                 .text_color(colors.muted_text)
                                 .child(SharedString::from(details))
                         })),
                 )
                 .children((!stop.why.is_empty()).then(|| {
                     div()
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .text_color(colors.muted_text)
                         .line_clamp(2)
                         .child(InlineMarkdown::new(
@@ -1644,7 +1656,7 @@ fn finish_card(
                         .text_color(colors.text)
                         .child(title),
                 )
-                .child(div().text_sm().text_color(colors.muted_text).child(
+                .child(div().with_text_size(colors.sizes.text.body).text_color(colors.muted_text).child(
                     match (unit, finish) {
                         (ReadUnit::Steps, Some(FinishAction::FinishReview)) => {
                             "Every step of the tour is read. Send your review when you are ready."
@@ -1818,7 +1830,7 @@ fn notes_button(
         .flex()
         .items_center()
         .gap_2()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .child(shown)
         .children(failure)

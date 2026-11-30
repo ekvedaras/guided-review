@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 
 use gpui::{
@@ -370,7 +371,7 @@ impl RenderOnce for FinishReviewDialog {
                     colors.danger
                 };
                 div()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(color)
                     .child(SelectableText::new(format!("finish-note-{note}"), note))
             });
@@ -470,7 +471,7 @@ impl RenderOnce for FinishReviewDialog {
         };
         let warning_text = unread_warning.filter(|_| is_confirming).map(|warning| {
             div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.danger)
                 .child(unread_warning_text(&warning))
         });
@@ -484,13 +485,13 @@ impl RenderOnce for FinishReviewDialog {
                     .min_h(px(64.))
                     .px_2()
                     .py_1p5()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .child(body),
             )
             .children(warning_text)
             .children(problem.map(|problem| {
                 div()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(colors.danger)
                     .child(SelectableText::new(
                         format!("finish-problem-{problem}"),
@@ -502,7 +503,7 @@ impl RenderOnce for FinishReviewDialog {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(colors.muted_text)
                     .child(busy_dot(&colors, "finish-review-sending-dot"))
                     .child("Sending...")

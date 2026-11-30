@@ -1,4 +1,7 @@
 mod omarchy;
+mod sizes;
+
+pub use sizes::{Sizes, TextSize, WithTextSize};
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -401,6 +404,7 @@ impl Gradient {
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
     pub radii: Radii,
+    pub sizes: Sizes,
     /// The canvas and the ground of code.
     pub background: Rgba,
     /// The coloured rail on the left, top to bottom; draw it with `sidebar_ground`.
@@ -549,6 +553,7 @@ impl Colors {
         let muted_text = rgb(0x5a5d6c);
         Self {
             radii: Radii::OWN,
+            sizes: Sizes::OWN,
             background: rgb(WHITE),
             sidebar: Gradient::of(0xf4f5fc, 0xeaecfa),
             surface: rgb(0xf7f8fd),
@@ -625,6 +630,7 @@ impl Colors {
         let muted_text = rgb(0xa4a4a9);
         Self {
             radii: Radii::OWN,
+            sizes: Sizes::OWN,
             background: rgb(0x16171a),
             sidebar: Gradient::of(0x15161c, 0x0d0e11),
             surface: rgb(0x1e1f23),

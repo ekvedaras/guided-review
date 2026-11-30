@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Div, ElementId, FontWeight, InteractiveElement, ParentElement, Pixels, Rgba, Role,
@@ -124,8 +125,10 @@ pub fn button(
         .cursor_pointer()
         .font_weight(FontWeight::MEDIUM)
         .map(|button| match size {
-            ButtonSize::Large | ButtonSize::Regular => button.text_sm(),
-            ButtonSize::Small => button.text_xs(),
+            ButtonSize::Large | ButtonSize::Regular => {
+                button.with_text_size(colors.sizes.text.body)
+            }
+            ButtonSize::Small => button.with_text_size(colors.sizes.text.caption),
         })
         .when(!kind.is_joined(), |button| {
             button.rounded(px(colors.radii.control)).border_1()

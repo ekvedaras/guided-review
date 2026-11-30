@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -297,7 +298,7 @@ impl RenderOnce for CommentComposer {
             .child(
                 div().flex().items_center().justify_between().gap_2().child(
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(place.describe()),
                 ),
@@ -311,7 +312,7 @@ impl RenderOnce for CommentComposer {
             )
             .children(self.problem.map(|problem| {
                 div()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(colors.danger)
                     .child(SelectableText::new(
                         format!("composer-problem-{problem}"),
@@ -323,7 +324,7 @@ impl RenderOnce for CommentComposer {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(colors.muted_text)
                     .child(busy_dot(&colors, "composer-posting-dot"))
                     .child(if sending.to_host() {
@@ -369,7 +370,7 @@ impl RenderOnce for QueuedCommentNote {
             .flex_col()
             .gap_1()
             .m_2()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .children((!self.queued.draft.from_findings.is_empty()).then(|| {
                 div().flex().items_center().gap_2().children(
                     self.queued
@@ -382,7 +383,7 @@ impl RenderOnce for QueuedCommentNote {
             .child(self.queued.draft.body.clone())
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.warning)
                     .child(SelectableText::new(
                         format!("queued-failure-{}", self.queued.failed_because),

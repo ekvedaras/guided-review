@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::path::PathBuf;
 
 use crate::app_folders::AppFolders;
@@ -621,13 +622,14 @@ impl SettingsPanel {
         on_edit: impl Fn(&mut Editing, String) + 'static,
     ) -> Field {
         let (panel, cancel) = (cx.entity(), cx.entity());
+        let colors = Colors::active(cx);
         Field::new(focus)
             .invalid(is_invalid)
             .px_3()
             .h(ButtonSize::Regular.height())
             .flex()
             .items_center()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .child(
                 TextBox::new(id, focus, text, Lines::Single)
                     .label("Setting value")
@@ -645,7 +647,7 @@ impl SettingsPanel {
     /// A preset's template or command, to read and not to edit.
     fn shown_text(colors: &Colors, text: impl Into<SharedString>) -> gpui::Div {
         div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .font_family(*CODE_FONT)
             .text_color(colors.muted_text)
             .child(text.into())
@@ -661,7 +663,7 @@ impl SettingsPanel {
                     .flex()
                     .items_center()
                     .gap_1p5()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.danger)
                     .child(sized_icon(Icon::CircleAlert, colors.danger, px(13.)))
                     .child(SelectableText::new(
@@ -692,11 +694,16 @@ impl SettingsPanel {
                         .gap_0p5()
                         .child(
                             div()
-                                .text_base()
+                                .with_text_size(colors.sizes.text.heading)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(title),
                         )
-                        .child(div().text_sm().text_color(colors.muted_text).child(about)),
+                        .child(
+                            div()
+                                .with_text_size(colors.sizes.text.body)
+                                .text_color(colors.muted_text)
+                                .child(about),
+                        ),
                 )
                 .child(body),
         )
@@ -1129,7 +1136,7 @@ impl Render for SettingsPanel {
                             .gap_1()
                             .child(
                                 div()
-                                    .text_2xl()
+                                    .with_text_size(colors.sizes.text.title)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("Settings"),
                             )
@@ -1202,7 +1209,7 @@ impl Render for SettingsPanel {
             .flex()
             .flex_col()
             .font_family(*TEXT_FONT)
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.text);
         match self.placement {
             Placement::WholeWindow => fade_in(

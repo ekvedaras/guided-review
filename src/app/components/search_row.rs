@@ -1,6 +1,7 @@
 //! The search row of a list over the page: the search icon and the query box on a row of their own
 //! under the list's head, as the jump palette has it, so every list searches the same way.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{Div, ParentElement, Styled, div, px};
 
@@ -24,7 +25,7 @@ pub fn search_row(
         .flex()
         .items_center()
         .gap_3()
-        .text_base()
+        .with_text_size(colors.sizes.text.heading)
         .border_b_1()
         .border_color(colors.subtle_border)
         .child(sized_icon(Icon::Search, colors.muted_text, px(16.)))

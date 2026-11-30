@@ -1,6 +1,7 @@
 //! The sidebar under the stations: the offers (changed on disk, Move to PR, a clone), the file tree
 //! or route, and the settings row.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -75,9 +76,15 @@ impl OneStepLayout {
             })),
         });
         let failure = match repin_progress {
-            JobProgress::Failed(reason) => Some(div().text_xs().text_color(colors.danger).child(
-                SelectableText::new("sidebar-repin-failure", reason.to_string()),
-            )),
+            JobProgress::Failed(reason) => Some(
+                div()
+                    .with_text_size(colors.sizes.text.caption)
+                    .text_color(colors.danger)
+                    .child(SelectableText::new(
+                        "sidebar-repin-failure",
+                        reason.to_string(),
+                    )),
+            ),
             JobProgress::Idle | JobProgress::Running { .. } => None,
         };
         div()
@@ -87,7 +94,7 @@ impl OneStepLayout {
             .gap_1()
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.warning)
                     .child(news.line.clone()),
             )
@@ -109,7 +116,7 @@ impl OneStepLayout {
             .gap_1()
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.accent)
                     .child(offer.heading.clone()),
             )
@@ -165,7 +172,7 @@ impl OneStepLayout {
         let failure = match offer.state() {
             CloneOfferState::Failed(reason) => Some(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.danger)
                     .child(SelectableText::new(
                         "sidebar-clone-failure",
@@ -221,7 +228,7 @@ impl OneStepLayout {
             .gap_1()
             .child(
                 div()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.warning)
                     .child(offer.line()),
             )
@@ -428,7 +435,10 @@ impl OneStepLayout {
                             }))
                             .child(row_label(SharedString::from(label.clone())))
                             .children(repin_note.map(|note| {
-                                div().text_xs().text_color(colors.muted_text).child(note)
+                                div()
+                                    .with_text_size(colors.sizes.text.caption)
+                                    .text_color(colors.muted_text)
+                                    .child(note)
                             }))
                         }
                     }
@@ -525,12 +535,12 @@ impl OneStepLayout {
             .flex()
             .flex_col()
             .gap_3()
-            .children(
-                sidebar
-                    .local_heading
-                    .clone()
-                    .map(|heading| div().text_xs().text_color(colors.muted_text).child(heading)),
-            )
+            .children(sidebar.local_heading.clone().map(|heading| {
+                div()
+                    .with_text_size(colors.sizes.text.caption)
+                    .text_color(colors.muted_text)
+                    .child(heading)
+            }))
             .children(disk_news)
             .children(move_offer)
             .child(match sidebar.basic_mode_label {
@@ -548,7 +558,7 @@ impl OneStepLayout {
             .h_full()
             .flex()
             .flex_col()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .child(
                 TitleBarArea::new("sidebar-title-bar", gpui::transparent_black())
                     .edge(TitleBarEdge::Open)
@@ -638,7 +648,7 @@ impl OneStepLayout {
             ));
         let version = div().px_4().pt_1().pb_2().flex().child(
             version_link(colors, "sidebar-version", colors.faint_text())
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .line_height(px(12.)),
         );
         div().flex_none().child(row).child(version)

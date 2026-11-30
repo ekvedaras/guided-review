@@ -1,5 +1,6 @@
 //! The Code page: the editor code opens in, more lines, the language servers and the clones.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -106,7 +107,7 @@ impl SettingsPanel {
                             )
                             .font_family(*CODE_FONT),
                         )
-                        .child(div().text_xs().text_color(colors.muted_text).child(
+                        .child(div().with_text_size(colors.sizes.text.caption).text_color(colors.muted_text).child(
                             "A link or a shell command. {path} and {line} become the file and the line.",
                         )),
                     "ide-custom-rise",
@@ -141,7 +142,7 @@ impl SettingsPanel {
         let rows = editing.settings.language_servers();
         if rows.is_empty() {
             return div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child("No repo yet. The Definition card asks on the first hover in a repo.")
                 .into_any_element();
@@ -175,7 +176,7 @@ impl SettingsPanel {
                             .min_w_0()
                             .truncate()
                             .font_family(*CODE_FONT)
-                            .text_sm()
+                            .with_text_size(colors.sizes.text.body)
                             .child(SharedString::from(row.codebase.to_string())),
                     )
                     .child(
@@ -200,7 +201,7 @@ impl SettingsPanel {
     ) -> impl IntoElement {
         let focus = editing.more_lines.focus.clone();
         let note = div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(editing.default_more_lines_note.clone());
         let input = focus.map(|focus| {
@@ -269,7 +270,7 @@ impl SettingsPanel {
                         .child(div().font_weight(FontWeight::MEDIUM).child("No clones yet"))
                         .child(
                             div()
-                                .text_sm()
+                                .with_text_size(colors.sizes.text.body)
                                 .text_color(colors.muted_text)
                                 .child("Add one so code links open files from your own checkout."),
                         ),
@@ -339,7 +340,7 @@ impl SettingsPanel {
                                                 .overflow_hidden()
                                                 .whitespace_nowrap()
                                                 .text_ellipsis_middle()
-                                                .text_xs()
+                                                .with_text_size(colors.sizes.text.caption)
                                                 .when(has_folder, |path| {
                                                     path.font_family(*CODE_FONT)
                                                 })
@@ -416,7 +417,7 @@ fn note_row(colors: &Colors, icon: Icon) -> gpui::Div {
         .py_2()
         .rounded(px(colors.radii.control))
         .bg(colors.inset)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(sized_icon(icon, colors.muted_text, px(14.)))
 }
@@ -443,7 +444,7 @@ fn ide_tile(
         .justify_center()
         .rounded(px(colors.radii.inner))
         .border_1()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .font_weight(FontWeight::BOLD)
         .text_color(ink)
         .map(|mark| {
@@ -491,7 +492,7 @@ fn ide_tile(
         .child(mark)
         .child(
             div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(ink)
                 .child(name),

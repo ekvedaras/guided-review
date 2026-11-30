@@ -1,5 +1,6 @@
 //! The title bar: the PR's title, its merge route, status, checks and related issues.
 
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -204,7 +205,7 @@ impl OneStepLayout {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .child(switch_pr)
                     .children(self.merge_route_parts(&colors, cx))
                     .children(status.as_ref().map(|status| {
@@ -286,7 +287,7 @@ impl OneStepLayout {
             .min_w_0()
             .truncate()
             .font_family(*CODE_FONT)
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(format!("← {}", route.head))
             .into_any_element();
@@ -516,7 +517,7 @@ impl OneStepLayout {
                 .p_1()
                 .flex()
                 .flex_col()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .bg(colors.overlay)
                 .border_1()
                 .border_color(colors.border)
@@ -650,7 +651,13 @@ impl OneStepLayout {
                         .truncate()
                         .child(SharedString::from(check.name.to_string())),
                 )
-                .child(div().flex_none().text_xs().text_color(color).child(state))
+                .child(
+                    div()
+                        .flex_none()
+                        .with_text_size(colors.sizes.text.caption)
+                        .text_color(color)
+                        .child(state),
+                )
         });
         let more = (list.hidden > 0).then(|| {
             div()
@@ -688,7 +695,7 @@ impl OneStepLayout {
                         .p_1()
                         .flex()
                         .flex_col()
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .bg(colors.overlay)
                         .border_1()
                         .border_color(colors.border)

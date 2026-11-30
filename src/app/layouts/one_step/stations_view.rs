@@ -1,6 +1,7 @@
 //! The sidebar's stepper: the review's stations as icons in a row, the card of one of them under it,
 //! and one line for each other station that needs the reviewer.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
@@ -77,7 +78,7 @@ fn problem_line(colors: &Colors, problem: &SidebarProblem, is_above_stepper: boo
     div()
         .flex()
         .gap_2()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .when(is_above_stepper, |line| {
             line.child(
                 div()
@@ -144,7 +145,7 @@ fn state_text(colors: &Colors, station: &Station, id: impl Into<ElementId>) -> A
 
 fn quiet(colors: &Colors, text: impl Into<SharedString>) -> Div {
     div()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .child(text.into())
 }
@@ -272,7 +273,7 @@ impl OneStepLayout {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .whitespace_nowrap()
                             .when(is_open, |label| {
                                 label
@@ -329,7 +330,7 @@ impl OneStepLayout {
                     .flex()
                     .items_start()
                     .gap(px(TILE_GAP))
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .child(
                         div()
                             .flex_none()
@@ -543,7 +544,7 @@ impl OneStepLayout {
                     .clone()
                     .map(|notice| {
                         div()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .text_color(colors.danger)
                             .child(notice)
                             .into_any_element()
@@ -561,7 +562,7 @@ impl OneStepLayout {
                 .clone()
                 .map(|reason| {
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(SelectableText::new(
                             "viewed-sync-off",
@@ -600,7 +601,7 @@ impl OneStepLayout {
             .flex()
             .items_start()
             .gap(px(TILE_GAP))
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .cursor_pointer()
             .hover(|line| line.bg(colors.hover))
             .child(
@@ -714,7 +715,7 @@ impl OneStepLayout {
             .flex()
             .flex_col()
             .gap_2()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             // The card's head says the run's state; the line adds the findings by severity or why it failed.
             .when(
                 ai_review.is_failure || ai_review.has_findings || ai_review.has_dismissed_findings,
@@ -823,7 +824,7 @@ impl OneStepLayout {
                 .gap_2()
                 .child(
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(if agent.can_retry {
                             colors.text
                         } else {
@@ -864,9 +865,15 @@ impl OneStepLayout {
                     .items_start()
                     .gap_1()
                     .child(button.opacity(0.5).cursor_not_allowed())
-                    .child(div().text_xs().text_color(colors.muted_text).child(
-                        SelectableText::new("guided-tour-refusal", refusal.reason().to_owned()),
-                    )),
+                    .child(
+                        div()
+                            .with_text_size(colors.sizes.text.caption)
+                            .text_color(colors.muted_text)
+                            .child(SelectableText::new(
+                                "guided-tour-refusal",
+                                refusal.reason().to_owned(),
+                            )),
+                    ),
             }
         });
         let stage = guided_tour.stage.as_ref().map(|stage| {
@@ -892,14 +899,14 @@ impl OneStepLayout {
                 .when(stage.can_try_again, |block| {
                     block.child(
                         div()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .text_color(colors.text)
                             .child(SharedString::from(stage.line.clone())),
                     )
                 })
                 .children(stage.activity.clone().map(|activity| {
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .line_clamp(2)
                         .child(SharedString::from(activity))
@@ -912,7 +919,11 @@ impl OneStepLayout {
                 .flex_col()
                 .items_start()
                 .gap_1()
-                .child(div().text_xs().child(banner.text))
+                .child(
+                    div()
+                        .with_text_size(colors.sizes.text.caption)
+                        .child(banner.text),
+                )
                 .child(switch_button(
                     colors,
                     "sidebar-switch-to-guided-tour",

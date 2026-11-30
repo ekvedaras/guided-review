@@ -1,6 +1,7 @@
 //! A finding of the AI review on the page: a card marked as AI, with its severity, under the line it is about,
 //! and marked outdated with what its lines said once new commits changed them.
 
+use crate::app::components::palette::WithTextSize;
 use std::collections::HashMap;
 
 use gpui::{
@@ -57,7 +58,12 @@ pub fn talk<'a>(
             .flex()
             .flex_col()
             .gap_0p5()
-            .child(div().text_xs().text_color(colors.muted_text).child(who))
+            .child(
+                div()
+                    .with_text_size(colors.sizes.text.caption)
+                    .text_color(colors.muted_text)
+                    .child(who),
+            )
             .child(
                 MarkdownView::new(
                     format!("finding-{id}-why-{at}"),
@@ -106,14 +112,14 @@ pub fn finding_card(
         )
         .children(row.fix.as_ref().map(|line| {
             div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child(line.to_string())
         }))
         .children(talk(colors, &row.id, &row.thread))
         .children(row.asked.as_ref().map(|line| {
             div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child(line.to_string())
         }))
@@ -272,7 +278,7 @@ impl FindingQuestions {
                         .flex()
                         .items_center()
                         .gap_3()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(key_hint(
                             colors,

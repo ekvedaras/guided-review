@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -107,7 +108,7 @@ impl RenderOnce for ImageRow {
             return div()
                 .px_2()
                 .py_1()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child("Loading the picture...")
                 .into_any_element();
@@ -166,7 +167,7 @@ fn facts_row(preview: &ImagePreview, colors: &Colors) -> impl IntoElement {
         .flex()
         .flex_wrap()
         .gap_4()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .children(side("before", &preview.base))
         .children(side("after", &preview.head))
@@ -189,7 +190,7 @@ fn side_column(
             div()
                 .flex()
                 .gap_2()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(label.to_owned())
                 .children(mark.map(|mark| {
@@ -203,7 +204,7 @@ fn side_column(
         .child(match picture {
             Some(picture) => drawn(picture, path, label, colors).into_any_element(),
             None => div()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child(match side {
                     ImageSide::TooLarge { .. } => "No preview: the file is too large.",

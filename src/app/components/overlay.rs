@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
@@ -248,7 +249,7 @@ pub fn overlay_panel(colors: &Colors) -> Div {
         .rounded(px(colors.radii.card))
         .shadow(colors.overlay_shadow())
         .font_family(*TEXT_FONT)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.text)
 }
 
@@ -338,7 +339,7 @@ pub fn picker_footer(colors: &Colors) -> Div {
         .border_t_1()
         .border_color(colors.subtle_border)
         .bg(colors.header_band())
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
 }
 

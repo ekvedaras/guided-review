@@ -1,5 +1,6 @@
 //! The Agents page: the summary and review instructions.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
@@ -160,7 +161,7 @@ impl SettingsPanel {
                     }
                     InstructionsChoice::Off => Some(
                         div()
-                            .text_sm()
+                            .with_text_size(colors.sizes.text.body)
                             .text_color(colors.muted_text)
                             .child(match kind {
                                 InstructionsKind::Summary => "The tour writer gets no summary instructions.",
@@ -244,7 +245,7 @@ impl SettingsPanel {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .child(div().text_xs().text_color(colors.muted_text).child(
+                .child(div().with_text_size(colors.sizes.text.caption).text_color(colors.muted_text).child(
                     "Skills in ~/.claude/skills, or type any skill name, such as plugin:skill",
                 ))
                 .child(div().flex().flex_wrap().gap_2().children(skills))
@@ -283,7 +284,7 @@ fn file_row(colors: &Colors, path: SharedString, is_invalid: bool) -> gpui::Div 
                 .whitespace_nowrap()
                 .text_ellipsis_middle()
                 .font_family(*CODE_FONT)
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .child(path),
         )
 }

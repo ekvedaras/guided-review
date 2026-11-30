@@ -1,5 +1,6 @@
 //! The Pull requests page: a comment box's send actions and the merge method.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::{Context, IntoElement, ParentElement, Styled, div, px};
 
 use super::super::palette::Colors;
@@ -78,10 +79,13 @@ impl SettingsPanel {
             .default_chords_for(settings.send_choice())
             .first()
             .map_or_default(|chord| chord.spelled());
-        let note = div().text_xs().text_color(colors.muted_text).child(format!(
-            "{about}, with {key}. Picking {} here swaps the two. A key set under Keys wins.",
-            other.label()
-        ));
+        let note = div()
+            .with_text_size(colors.sizes.text.caption)
+            .text_color(colors.muted_text)
+            .child(format!(
+                "{about}, with {key}. Picking {} here swaps the two. A key set under Keys wins.",
+                other.label()
+            ));
         setting_row(
             name,
             note,
@@ -109,7 +113,7 @@ impl SettingsPanel {
             })
             .collect();
         let note = div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child("Where a repo does not allow it, its first allowed method. [merge_methods] in config.toml sets one per repo.");
         setting_row(

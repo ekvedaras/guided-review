@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::{
@@ -165,7 +166,7 @@ impl Render for ToastShelf {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_sm()
+                                .with_text_size(colors.sizes.text.body)
                                 .text_color(colors.text)
                                 .child(SelectableText::new(
                                     format!("toast-text-{}", id.get()),

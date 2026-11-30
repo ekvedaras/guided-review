@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{
     App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
     Styled, Window, div, px,
@@ -47,7 +48,7 @@ impl RenderOnce for SwitchingVeil {
                     .child(
                         div()
                             .text_color(colors.text)
-                            .text_lg()
+                            .with_text_size(colors.sizes.text.veil)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(self.label),
                     ),

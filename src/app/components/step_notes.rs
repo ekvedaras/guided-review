@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{App, FontWeight, IntoElement, ParentElement, RenderOnce, Styled, Window, div, px};
 
 use crate::viewer::StepNotes;
@@ -15,9 +16,9 @@ pub struct StepNotesCard(pub StepNotes);
 const TLDR_LINE: gpui::Pixels = px(26.);
 
 /// A small label over a note, a section or a screen's heading: one style for every such label.
-pub fn note_label(text: impl Into<gpui::SharedString>) -> gpui::Div {
+pub fn note_label(colors: &Colors, text: impl Into<gpui::SharedString>) -> gpui::Div {
     div()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .font_weight(FontWeight::SEMIBOLD)
         .child(text.into())
 }
@@ -38,7 +39,7 @@ impl RenderOnce for StepNotesCard {
                         .gap_1p5()
                         .text_color(colors.accent)
                         .child(sized_icon(Icon::ListChecks, colors.accent, px(14.)))
-                        .child(note_label("WHAT TO CHECK")),
+                        .child(note_label(&colors, "WHAT TO CHECK")),
                 )
                 .child(
                     InlineMarkdown::new("step-check", &check)
@@ -51,7 +52,11 @@ impl RenderOnce for StepNotesCard {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(note_label("TLDR").pb_0p5().text_color(colors.muted_text))
+                .child(
+                    note_label(&colors, "TLDR")
+                        .pb_0p5()
+                        .text_color(colors.muted_text),
+                )
                 .children(notes.tldr.into_iter().enumerate().map(|(index, line)| {
                     div()
                         .flex()

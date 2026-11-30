@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{App, FontWeight, IntoElement, ParentElement, RenderOnce, Styled, Window, div};
 
 use super::palette::Colors;
@@ -21,7 +22,7 @@ impl RenderOnce for SafetyNetIntro {
             .pb_5()
             .child(
                 div()
-                    .text_2xl()
+                    .with_text_size(colors.sizes.text.title)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(Self::TITLE),
             )

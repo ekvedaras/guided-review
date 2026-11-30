@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use crate::app_folders::AppFolders;
 use std::sync::Arc;
 use std::time::Instant;
@@ -611,7 +612,9 @@ impl PrSwitcherView {
                 colors.text
             })
             .when(shown.words.title_is_branch, |title| {
-                title.font_family(*CODE_FONT).text_size(px(13.))
+                title
+                    .font_family(*CODE_FONT)
+                    .with_text_size(colors.sizes.text.branch)
             })
             .child(if shown.words.title_is_branch {
                 shown.words.title.clone().into_any_element()
@@ -623,7 +626,7 @@ impl PrSwitcherView {
             .min_w_0()
             .truncate()
             .line_height(px(16.))
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(shown.words.facts.clone());
         let (place, hovered_touching) = place;
@@ -754,7 +757,7 @@ impl PrSwitcherView {
                     .when(!is_first, |heading| {
                         heading.border_t_1().border_color(colors.subtle_border)
                     })
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .child(
                         div()
                             .min_w_0()
@@ -952,7 +955,7 @@ impl Render for PrSwitcherView {
                             .flex()
                             .items_center()
                             .gap_3()
-                            .text_base()
+                            .with_text_size(colors.sizes.text.heading)
                             .border_b_1()
                             .border_color(colors.subtle_border)
                             .child(sized_icon(Icon::Search, colors.muted_text, px(16.)))
@@ -963,7 +966,7 @@ impl Render for PrSwitcherView {
                         notice_band(&colors, Tone::Warning)
                             .px_4()
                             .border_t_1()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .child(message)
                     }))
                     .child(

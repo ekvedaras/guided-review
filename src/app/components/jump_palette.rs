@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
@@ -280,7 +281,7 @@ impl JumpPalette {
                 .min_w(px(80.))
                 .max_w(px(260.))
                 .truncate()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(InlineMarkdown::new(format!("jump-detail-{index}"), detail))
         });
@@ -334,7 +335,7 @@ fn heading_row(colors: &Colors, group: PaletteGroupKind) -> impl IntoElement {
         .px_4()
         .pt_2()
         .pb_1()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(colors.muted_text)
         .child(group.title())
@@ -368,7 +369,9 @@ fn piece_label(colors: &Colors, label: PieceLabel) -> impl IntoElement {
                 .flex()
                 .min_w_0()
                 .overflow_hidden()
-                .when(symbol.is_some(), Styled::text_xs)
+                .when(symbol.is_some(), |line| {
+                    line.with_text_size(colors.sizes.text.caption)
+                })
                 .child(
                     div()
                         .min_w_0()

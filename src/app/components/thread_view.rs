@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -240,7 +241,7 @@ impl ThreadElement {
                 .gap_1p5()
                 .child(
                     div()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child("Before it was used, on the AI finding:"),
                 )
@@ -249,7 +250,7 @@ impl ThreadElement {
                         .as_ref()
                         .map(|line| {
                             div()
-                                .text_sm()
+                                .with_text_size(colors.sizes.text.body)
                                 .text_color(colors.muted_text)
                                 .child(line.to_string())
                         })
@@ -329,7 +330,7 @@ fn reaction_pill(
         .rounded(px(colors.radii.pill))
         .border_1()
         .cursor_pointer()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .font_weight(gpui::FontWeight::MEDIUM)
         .map(|pill| {
             if viewer_has_reacted {
@@ -764,7 +765,7 @@ impl ThreadElement {
                 .gap_1()
                 .child(
                     div()
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .text_color(colors.muted_text)
                         .child("Delete?"),
                 )
@@ -975,7 +976,7 @@ pub fn avatar_circle(
             .items_center()
             .justify_center()
             .bg(colors.subtle_border)
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(
                 login
@@ -996,7 +997,7 @@ fn busy_line(colors: &Colors, text: &'static str) -> gpui::Div {
         .flex()
         .items_center()
         .gap_2()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(busy_dot(colors, "thread-busy-dot"))
         .child(text)
@@ -1051,7 +1052,7 @@ impl RenderOnce for ThreadElement {
             .items_center()
             .gap_2()
             .cursor_pointer()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .hover(|toggle| toggle.text_color(colors.text))
             .role(gpui::Role::Button)
@@ -1110,7 +1111,7 @@ impl RenderOnce for ThreadElement {
                             .child(avatar(&colors, comment, cx))
                             .child(
                                 div()
-                                    .text_sm()
+                                    .with_text_size(colors.sizes.text.body)
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .when(comment.is_by_agent(), |name| {
                                         name.text_color(colors.accent)
@@ -1314,7 +1315,7 @@ impl RenderOnce for ThreadElement {
                 .children(is_busy.then(|| busy_line(&colors, "Working...")))
                 .children(problem.map(|problem| {
                     div()
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .text_color(colors.danger)
                         .child(SelectableText::new(
                             format!("thread-problem-{problem}"),
@@ -1370,7 +1371,7 @@ impl RenderOnce for ThreadElement {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .text_color(match self.view.hand_off_button {
                         Some(HandOffButton::TryAgain(_)) => colors.danger,
                         Some(HandOffButton::SendAnyway(_)) => colors.text,

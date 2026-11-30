@@ -2,6 +2,7 @@
 //! terminal with where it works and which agent it is now, a button that shows it and one that makes
 //! it the tour agent or the review agent.
 
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::{
@@ -215,7 +216,11 @@ impl AgentPicker {
         ]
         .into_iter()
         .flatten()
-        .map(|(words, tone)| chip(colors, tone).text_xs().child(words));
+        .map(|(words, tone)| {
+            chip(colors, tone)
+                .with_text_size(colors.sizes.text.caption)
+                .child(words)
+        });
         let show = {
             let terminal = terminal.clone();
             icon_label_button(
@@ -271,7 +276,7 @@ impl AgentPicker {
                             .items_center()
                             .gap_x_2()
                             .gap_y_1()
-                            .text_sm()
+                            .with_text_size(colors.sizes.text.body)
                             .child(
                                 div()
                                     .font_weight(FontWeight::SEMIBOLD)
@@ -299,15 +304,18 @@ impl AgentPicker {
                             )
                             .children(tags),
                     )
-                    .child(div().text_xs().text_color(colors.muted_text).child(
-                        SelectableText::new(
-                            format!("agent-picker-code-{terminal}"),
-                            where_it_works,
-                        ),
-                    ))
                     .child(
                         div()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
+                            .text_color(colors.muted_text)
+                            .child(SelectableText::new(
+                                format!("agent-picker-code-{terminal}"),
+                                where_it_works,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .with_text_size(colors.sizes.text.caption)
                             .font_family(*CODE_FONT)
                             .text_color(colors.muted_text)
                             .child(SelectableText::new(
@@ -359,14 +367,19 @@ impl Render for AgentPicker {
                     .flex_col()
                     .child(
                         div()
-                            .text_base()
+                            .with_text_size(colors.sizes.text.heading)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
-                    .child(div().text_xs().text_color(colors.muted_text).child(format!(
-                        "Every Claude terminal in herdr. The one you use becomes {}.",
-                        self.of_what
-                    ))),
+                    .child(
+                        div()
+                            .with_text_size(colors.sizes.text.caption)
+                            .text_color(colors.muted_text)
+                            .child(format!(
+                                "Every Claude terminal in herdr. The one you use becomes {}.",
+                                self.of_what
+                            )),
+                    ),
             )
             .child(
                 icon_button(
@@ -383,7 +396,7 @@ impl Render for AgentPicker {
             div()
                 .px_5()
                 .py_4()
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child(SelectableText::new("agent-picker-note", text))
                 .into_any_element()

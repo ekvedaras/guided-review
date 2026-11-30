@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
@@ -309,7 +310,7 @@ impl RenderOnce for DiffRow {
             .overflow_hidden()
             .when(!line.wraps, Styled::whitespace_nowrap)
             .font_family(*CODE_FONT)
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .when_some(self.on_scroll_x, |row, on_scroll_x| {
                 row.on_scroll(move |event, window, cx| {
                     let delta = event.delta.pixel_delta(window.line_height());
@@ -547,7 +548,7 @@ impl RenderOnce for PieceHeader {
                     .shadow(colors.card_shadow())
             })
             .border_color(colors.subtle_border)
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .children(self.fold_toggle)
             .child(
                 div()
@@ -631,7 +632,7 @@ impl RenderOnce for PieceMarker {
             .gap_2()
             .px_3()
             .border_t_1()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .font_family(*CODE_FONT)
             .text_color(colors.muted_text)
             .child(
@@ -668,7 +669,7 @@ pub fn no_change_since_read_row(colors: &Colors, edges: BoxEdges) -> impl IntoEl
     box_row(colors, edges)
         .px_2()
         .py_1()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("No change since you read it")
 }
@@ -677,7 +678,7 @@ pub fn only_whitespace_row(colors: &Colors, edges: BoxEdges) -> impl IntoElement
     box_row(colors, edges)
         .px_2()
         .py_1()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("Only whitespace changed.")
 }
@@ -719,7 +720,7 @@ pub fn rendered_file_waiting_row(colors: &Colors, edges: BoxEdges) -> impl IntoE
     box_row(colors, edges)
         .px_2()
         .py_1()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("Reading the file…")
 }
@@ -738,7 +739,7 @@ pub fn binary_file_row(
             .id(id)
             .px_2()
             .py_1()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .cursor_pointer()
             .text_color(colors.muted_text)
             .tooltip(tooltip({
@@ -826,7 +827,7 @@ pub fn hunk_gap(
         .items_center()
         .gap_1()
         .bg(colors.surface)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .children(up)
         .children(down)

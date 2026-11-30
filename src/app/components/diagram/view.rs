@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -203,7 +204,7 @@ impl RenderOnce for DiagramView {
         };
         frame
             .p_3()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .child(note)
     }
@@ -294,7 +295,7 @@ fn failed_strip_block(strip: &Strip, width: f32, note: &Arc<str>, colors: &Color
     let note = div()
         .size_full()
         .p_3()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(SharedString::from(Arc::clone(note)));
     fit_to_width(note, width, strip).into_any_element()

@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{Div, IntoElement, ParentElement, Styled, div, px};
 
 use crate::platform::Os;
@@ -49,7 +50,7 @@ pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl Int
         .justify_center()
         .rounded(px(colors.radii.inner))
         .border_1()
-        .text_xs();
+        .with_text_size(colors.sizes.text.caption);
     let (cap, face) = match ground {
         CapGround::Page => (
             cap.border_color(colors.border)

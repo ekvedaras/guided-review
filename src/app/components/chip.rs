@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use crate::build::Build;
 use crate::update::running_build;
 use gpui::{AnimationElement, Div, ElementId, ParentElement, Styled, div, phi, px};
@@ -19,7 +20,7 @@ pub fn chip(colors: &Colors, tone: Tone) -> Div {
         .border_color(tone.border)
         .bg(tone.background)
         .text_color(tone.text)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .line_height(phi())
 }
 
@@ -54,7 +55,7 @@ pub fn notice_band(colors: &Colors, tone: Tone) -> Div {
         .bg(tone.background)
         .border_b_1()
         .border_color(tone.border)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .text_color(tone.text)
 }
 

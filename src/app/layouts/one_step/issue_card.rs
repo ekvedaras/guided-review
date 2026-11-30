@@ -1,6 +1,7 @@
 //! The card a hover of the title bar's issue button shows: what the host says of the issue, or for a
 //! ticket, its link.
 
+use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
@@ -53,7 +54,7 @@ fn pill(colors: &Colors, text: &str) -> Div {
         .rounded(px(colors.radii.pill))
         .border_1()
         .border_color(colors.border)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .child(SharedString::from(text.to_owned()))
 }
@@ -73,7 +74,7 @@ pub fn issue_card(
         .flex()
         .flex_col()
         .gap_2()
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .bg(colors.overlay)
         .border_1()
         .border_color(colors.border)
@@ -95,17 +96,17 @@ pub fn issue_card(
         .border_color(tone.border)
         .bg(tone.background)
         .text_color(tone.text)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .child(details.state.label());
     let author = details.author.as_deref().map(|author| {
         div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(SharedString::from(format!("by {author}")))
     });
     let assignees = (!details.assignees.is_empty()).then(|| {
         div()
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(SharedString::from(format!(
                 "Assigned to {}",

@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
@@ -134,7 +135,7 @@ pub fn row_note(colors: &Colors, note: impl Into<SharedString>) -> impl IntoElem
         .h(px(LINE_HEIGHT))
         .flex()
         .items_center()
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
         .child(note.into())
 }
@@ -232,7 +233,7 @@ pub fn count_badge(colors: &Colors, count: usize) -> Option<impl IntoElement> {
                     .bg(colors.surface)
                     .border_1()
                     .border_color(colors.subtle_border)
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .line_height(phi())
                     .text_color(colors.muted_text)
                     .child(count.to_string()),
@@ -258,7 +259,7 @@ pub fn finding_badge(colors: &Colors, count: usize) -> Option<impl IntoElement> 
                     .flex()
                     .items_center()
                     .gap_0p5()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .line_height(phi())
                     .text_color(colors.accent)
                     .child(sized_icon(Icon::Sparkles, colors.accent, px(10.)))

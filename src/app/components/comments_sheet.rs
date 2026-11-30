@@ -1,6 +1,7 @@
 //! The comments list: every review thread as one compact row, to find a thread among the changes and
 //! go to it. The window does the going, since only it knows the screens.
 
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
@@ -224,7 +225,7 @@ impl CommentsSheet {
                     .px_2()
                     .pt_3()
                     .pb_1()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.text)
                     .child(section.title.clone())
@@ -246,7 +247,7 @@ impl CommentsSheet {
                     .pt_3()
                     .pb_1p5()
                     .truncate()
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .child(group.heading.clone())
                     .into_any_element(),
@@ -298,7 +299,7 @@ impl CommentsSheet {
             .child(
                 div()
                     .flex_1()
-                    .text_sm()
+                    .with_text_size(colors.sizes.text.body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.muted_text)
                     .child(section.title.clone()),
@@ -371,7 +372,7 @@ impl CommentsSheet {
                 .w(px(PLACE_WIDTH))
                 .truncate()
                 .font_family(*CODE_FONT)
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(row.place.clone()),
         )
@@ -441,7 +442,7 @@ impl Render for CommentsSheet {
             .child(
                 div()
                     .flex_1()
-                    .text_base()
+                    .with_text_size(colors.sizes.text.heading)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )

@@ -1,0 +1,114 @@
+use gpui::{AbsoluteLength, Pixels, Rems, Styled, px};
+
+/// A text size. Most are in rems, so the window's rem size scales them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextSize(AbsoluteLength);
+
+impl TextSize {
+    const fn rems(size: f32) -> Self {
+        Self(AbsoluteLength::Rems(Rems(size)))
+    }
+
+    const fn pixels(size: f32) -> Self {
+        Self(AbsoluteLength::Pixels(px(size)))
+    }
+
+    pub fn to_pixels(self, rem_size: Pixels) -> Pixels {
+        self.0.to_pixels(rem_size)
+    }
+}
+
+/// The only way to set a text size; clippy refuses `text_xs`, `text_sm`, ... elsewhere, so a size
+/// is a role of `Sizes` and a theme can change it.
+pub trait WithTextSize: Styled + Sized {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the one place a text size reaches the style"
+    )]
+    fn with_text_size(self, size: TextSize) -> Self {
+        self.text_size(size.0)
+    }
+}
+
+impl<T: Styled + Sized> WithTextSize for T {}
+
+/// The text sizes, by what the text is for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextSizes {
+    /// Notes, hints, chips, small buttons, and everything a step quieter than the body.
+    pub caption: TextSize,
+    /// The body of the app: buttons, rows, prose, code.
+    pub body: TextSize,
+    /// A sheet's or card's heading, and the search field of a palette.
+    pub heading: TextSize,
+    /// The veil that covers the page while it switches.
+    pub veil: TextSize,
+    /// The title of a screen.
+    pub title: TextSize,
+    /// A branch name in the title bar, set in the code font.
+    pub branch: TextSize,
+    /// A paragraph of a written text; its headings are this size times a factor.
+    pub prose: TextSize,
+}
+
+impl TextSizes {
+    pub fn prose_scaled(&self, factor: f32) -> TextSize {
+        match self.prose.0 {
+            AbsoluteLength::Rems(Rems(size)) => TextSize::rems(size * factor),
+            AbsoluteLength::Pixels(size) => TextSize::pixels(f32::from(size) * factor),
+        }
+    }
+}
+
+/// The gaps between things: a step of the scale each `gap`, padding and margin takes. Named by the
+/// rems they are, since the usages are one scale and no role owns a step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spacing {
+    pub s0p5: Rems,
+    pub s1: Rems,
+    pub s1p5: Rems,
+    pub s2: Rems,
+    pub s2p5: Rems,
+    pub s3: Rems,
+    pub s4: Rems,
+    pub s5: Rems,
+    pub s6: Rems,
+    pub s8: Rems,
+    pub s10: Rems,
+}
+
+/// What size things are, so a theme can size the app its own way. Like `Radii`, it travels with
+/// the colours: every component already reads them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sizes {
+    pub text: TextSizes,
+    pub space: Spacing,
+}
+
+impl Sizes {
+    /// The sizes the app has always had: gpui's `text_xs` ... `text_2xl` and its spacing steps.
+    pub const OWN: Self = Self {
+        text: TextSizes {
+            caption: TextSize::rems(0.75),
+            body: TextSize::rems(0.875),
+            heading: TextSize::rems(1.),
+            veil: TextSize::rems(1.125),
+            title: TextSize::rems(1.5),
+            branch: TextSize::pixels(13.),
+            prose: TextSize::rems(1.),
+        },
+        space: Spacing {
+            s0p5: Rems(0.125),
+            s1: Rems(0.25),
+            s1p5: Rems(0.375),
+            s2: Rems(0.5),
+            s2p5: Rems(0.625),
+            s3: Rems(0.75),
+            s4: Rems(1.),
+            s5: Rems(1.25),
+            s6: Rems(1.5),
+            s8: Rems(2.),
+            s10: Rems(2.5),
+        },
+    };
+}

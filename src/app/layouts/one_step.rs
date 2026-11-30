@@ -1115,7 +1115,11 @@ impl OneStepLayout {
         cx: &mut Context<Self>,
     ) {
         let session = self.session.read(cx);
-        let font_size = window.rem_size() * 0.875;
+        let font_size = Colors::active(cx)
+            .sizes
+            .text
+            .body
+            .to_pixels(window.rem_size());
         let font_id = window.text_system().resolve_font(&gpui::font(*CODE_FONT));
         let char_width = window
             .text_system()

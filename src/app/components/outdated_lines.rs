@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::{Div, ParentElement, SharedString, Styled, div, px};
 
 use super::palette::{CODE_FONT, Colors};
@@ -8,7 +9,12 @@ pub fn before_block(colors: &Colors, label: &'static str, before: &[String]) -> 
         .flex()
         .flex_col()
         .gap_1()
-        .child(div().text_xs().text_color(colors.muted_text).child(label))
+        .child(
+            div()
+                .with_text_size(colors.sizes.text.caption)
+                .text_color(colors.muted_text)
+                .child(label),
+        )
         .child(
             div()
                 .py_1()
@@ -16,7 +22,7 @@ pub fn before_block(colors: &Colors, label: &'static str, before: &[String]) -> 
                 .rounded(px(colors.radii.control))
                 .bg(colors.removed_line)
                 .font_family(*CODE_FONT)
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .overflow_hidden()
                 .children(before.iter().map(|line| {
                     div()

@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::Image;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -536,7 +537,7 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
         .border_color(colors.subtle_border)
         .bg(colors.background)
         .font_family(*CODE_FONT)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .overflow_hidden()
         .child(
             div()
@@ -778,7 +779,7 @@ fn table_view(
         .rounded(px(colors.radii.control))
         .border_1()
         .border_color(colors.subtle_border)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .child(row(
             &table.header,
             format!("{key}-head"),
@@ -870,7 +871,7 @@ fn code_block(colors: &Colors, key: &str, lines: &[CodeLine]) -> AnyElement {
         .border_1()
         .border_color(colors.subtle_border)
         .font_family(*CODE_FONT)
-        .text_sm()
+        .with_text_size(colors.sizes.text.body)
         .overflow_x_scroll()
         .child(
             div()
@@ -1013,7 +1014,7 @@ fn inline_text(
     cx: &mut App,
 ) -> AnyElement {
     div()
-        .text_size(gpui::rems(scale))
+        .with_text_size(colors.sizes.text.prose_scaled(scale))
         .child(styled_text(
             colors,
             text,

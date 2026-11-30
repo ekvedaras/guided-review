@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
@@ -112,7 +113,7 @@ impl Render for LoadingScreen {
             .flex()
             .items_center()
             .gap_2()
-            .text_sm()
+            .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .when(is_busy, |status| {
                 status.child(busy_dot(&colors, "loading-dot"))
@@ -121,66 +122,71 @@ impl Render for LoadingScreen {
                 "loading-status",
                 shown.status.to_string(),
             ));
-        let page =
-            div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .pt(px(80.))
-                .px_6()
-                .gap_4()
-                .bg(colors.background)
-                .font_family(*TEXT_FONT)
-                .text_color(colors.text)
-                .child(div().text_2xl().font_weight(FontWeight::SEMIBOLD).child(
-                    SelectableText::new("loading-title", shown.title.to_string()),
-                ))
-                .child(status)
-                .child(div().w(px(320.)).when(is_busy, |track| {
-                    track.child(busy_sweep(&colors, "loading-sweep"))
-                }))
-                .children(shown.failure.clone().map(|failure| {
-                    div()
-                        .w_full()
-                        .max_w(px(860.))
-                        .px_4()
-                        .py_2()
-                        .rounded(px(colors.radii.card))
-                        .border_1()
-                        .border_color(colors.warning_border)
-                        .text_sm()
-                        .bg(colors.warning_background)
-                        .text_color(colors.warning)
-                        .child(SelectableText::new("loading-failure", failure.to_string()))
-                }))
-                .child(
-                    div()
-                        .id("loading-screen-lines")
-                        .w_full()
-                        .max_w(px(860.))
-                        .h(px(360.))
-                        .overflow_y_scroll()
-                        .p_3()
-                        .rounded(px(colors.radii.card))
-                        .bg(colors.surface)
-                        .font_family(*CODE_FONT)
-                        .text_xs()
-                        .text_color(colors.muted_text)
-                        .whitespace_nowrap()
-                        .child(SelectableText::new(
-                            "loading-lines",
-                            shown
-                                .lines
-                                .iter()
-                                .map(ToString::to_string)
-                                .collect::<Vec<_>>()
-                                .join("\n"),
-                        )),
-                )
-                .child(actions);
+        let page = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .pt(px(80.))
+            .px_6()
+            .gap_4()
+            .bg(colors.background)
+            .font_family(*TEXT_FONT)
+            .text_color(colors.text)
+            .child(
+                div()
+                    .with_text_size(colors.sizes.text.title)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(SelectableText::new(
+                        "loading-title",
+                        shown.title.to_string(),
+                    )),
+            )
+            .child(status)
+            .child(div().w(px(320.)).when(is_busy, |track| {
+                track.child(busy_sweep(&colors, "loading-sweep"))
+            }))
+            .children(shown.failure.clone().map(|failure| {
+                div()
+                    .w_full()
+                    .max_w(px(860.))
+                    .px_4()
+                    .py_2()
+                    .rounded(px(colors.radii.card))
+                    .border_1()
+                    .border_color(colors.warning_border)
+                    .with_text_size(colors.sizes.text.body)
+                    .bg(colors.warning_background)
+                    .text_color(colors.warning)
+                    .child(SelectableText::new("loading-failure", failure.to_string()))
+            }))
+            .child(
+                div()
+                    .id("loading-screen-lines")
+                    .w_full()
+                    .max_w(px(860.))
+                    .h(px(360.))
+                    .overflow_y_scroll()
+                    .p_3()
+                    .rounded(px(colors.radii.card))
+                    .bg(colors.surface)
+                    .font_family(*CODE_FONT)
+                    .with_text_size(colors.sizes.text.caption)
+                    .text_color(colors.muted_text)
+                    .whitespace_nowrap()
+                    .child(SelectableText::new(
+                        "loading-lines",
+                        shown
+                            .lines
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    )),
+            )
+            .child(actions);
         let screen = div()
             .absolute()
             .top(px(TITLE_BAR_HEIGHT))

@@ -1,6 +1,7 @@
 //! Snapshots only: surfaces the demo PR never shows (review threads, banners, a comment GitHub
 //! refused, richer markdown), drawn from made-up data so a picture can show how they look.
 
+use crate::app::components::palette::WithTextSize;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -71,7 +72,7 @@ pub fn gallery(colors: &Colors) -> AnyElement {
                         .flex_none()
                         .px_5()
                         .py_4()
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .child(MarkdownView::new(
                             "gallery-markdown",
                             parsed_markdown(SAMPLE_MARKDOWN),

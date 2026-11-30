@@ -1,6 +1,7 @@
 //! The Definition card: what a name hovered in a diff line means at its commit. The model is the
 //! viewer's `DefinitionCard`, built once; this only draws it.
 
+use crate::app::components::palette::WithTextSize;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -91,12 +92,18 @@ pub fn name_card(
         .w(px(NAME_CARD_WIDTH))
         .max_w(room.width);
     match card {
-        DefinitionCard::Loading { says, .. } | DefinitionCard::Waiting { says, .. } => panel.child(
-            line(colors.muted_text, SharedString::from(Arc::clone(says))),
-        ),
-        DefinitionCard::Failed { says, .. } => {
-            panel.child(line(colors.danger, SharedString::from(Arc::clone(says))))
+        DefinitionCard::Loading { says, .. } | DefinitionCard::Waiting { says, .. } => {
+            panel.child(line(
+                colors,
+                colors.muted_text,
+                SharedString::from(Arc::clone(says)),
+            ))
         }
+        DefinitionCard::Failed { says, .. } => panel.child(line(
+            colors,
+            colors.danger,
+            SharedString::from(Arc::clone(says)),
+        )),
         DefinitionCard::Found(found) => {
             let lists_height =
                 (room.height - ROUND_THE_LISTS).clamp(LEAST_LISTS_HEIGHT, NAME_CARD_LISTS_HEIGHT);
@@ -132,8 +139,13 @@ pub fn name_card(
     }
 }
 
-fn line(color: gpui::Rgba, text: SharedString) -> Div {
-    div().px_4().py_3().text_sm().text_color(color).child(text)
+fn line(colors: &Colors, color: gpui::Rgba, text: SharedString) -> Div {
+    div()
+        .px_4()
+        .py_3()
+        .with_text_size(colors.sizes.text.body)
+        .text_color(color)
+        .child(text)
 }
 
 fn header(colors: &Colors, found: &FoundNames) -> Div {
@@ -152,7 +164,7 @@ fn header(colors: &Colors, found: &FoundNames) -> Div {
                 .min_w_0()
                 .truncate()
                 .font_family(*CODE_FONT)
-                .text_sm()
+                .with_text_size(colors.sizes.text.body)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(found.word.shared_text())),
         )
@@ -160,7 +172,7 @@ fn header(colors: &Colors, found: &FoundNames) -> Div {
             div()
                 .flex_none()
                 .whitespace_nowrap()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(SharedString::from(Arc::clone(&found.counts))),
         )
@@ -185,7 +197,7 @@ fn question_band(colors: &Colors, question: &ServerQuestion, on_answer: &OnServe
         .border_b_1()
         .border_color(colors.subtle_border)
         .bg(colors.header_band())
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .child(
             div()
                 .min_w_0()
@@ -228,7 +240,7 @@ fn found_lists(
             .border_t_1()
             .border_color(colors.subtle_border)
             .bg(colors.header_band())
-            .text_xs()
+            .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .children(
                 found
@@ -254,7 +266,7 @@ fn found_lists(
                             .flex_none()
                             .px_4()
                             .py_1()
-                            .text_xs()
+                            .with_text_size(colors.sizes.text.caption)
                             .text_color(colors.muted_text)
                             .child(if nothing_found {
                                 "Not found in the files searched"
@@ -293,7 +305,7 @@ fn found_lists(
                         .px_4()
                         .pt_2()
                         .pb_1()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(SharedString::from(Arc::clone(label)))
                 })),
@@ -333,7 +345,7 @@ fn definition_row(
                         .min_w_0()
                         .truncate()
                         .font_family(*CODE_FONT)
-                        .text_sm()
+                        .with_text_size(colors.sizes.text.body)
                         .child(code_text(colors, &row.signature, &row.signature_runs)),
                 )
                 .when(row.in_pr, |top| {
@@ -342,7 +354,7 @@ fn definition_row(
         )
         .children(row.doc.clone().map(|doc| {
             div()
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .line_clamp(DOC_LINES)
                 .child(SharedString::from(doc))
@@ -353,7 +365,7 @@ fn definition_row(
                 .whitespace_nowrap()
                 .text_ellipsis_start()
                 .font_family(*CODE_FONT)
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(SharedString::from(Arc::clone(&row.place))),
         )
@@ -376,7 +388,7 @@ fn usage_file(
                 .py_1()
                 .gap_2()
                 .font_family(*CODE_FONT)
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .aria_label(format!("Open {}", file.name))
                 .on_click(move |_, window, cx| open_file(&target, window, cx))
                 .child(
@@ -430,7 +442,7 @@ fn usage_line(
     .py_0p5()
     .gap_3()
     .font_family(*CODE_FONT)
-    .text_xs()
+    .with_text_size(colors.sizes.text.caption)
     .aria_label(format!("Open line {}", row.number))
     .on_click(move |_, window, cx| on_open(&target, window, cx))
     .on_hover(move |hovered, window, cx| {
@@ -490,7 +502,7 @@ fn code_pane(
                 .whitespace_nowrap()
                 .text_ellipsis_start()
                 .font_family(*CODE_FONT)
-                .text_xs()
+                .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(SharedString::from(Arc::clone(&pane.place))),
         )
@@ -512,7 +524,7 @@ fn code_pane(
                         .pt(px(CODE_TOP))
                         .pb(TRACK_WIDTH)
                         .font_family(*CODE_FONT)
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .line_height(px(CODE_LINE_HEIGHT))
                         .child(
                             div()

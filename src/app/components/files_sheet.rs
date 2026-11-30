@@ -1,6 +1,7 @@
 //! The files list: every changed file as a folder tree with its line counts and read tick, and on the
 //! right the screens that show the picked file. The window does the going, since only it scrolls.
 
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
@@ -299,7 +300,7 @@ impl FilesSheet {
                 .children((*place_count > 1).then(|| {
                     div()
                         .flex_none()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(format!("{place_count} steps"))
                 }))
@@ -328,7 +329,7 @@ impl FilesSheet {
             .child(
                 div()
                     .font_family(*CODE_FONT)
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .child(file.path.to_string()),
             )
@@ -372,7 +373,7 @@ impl FilesSheet {
                 div()
                     .flex_none()
                     .w(px(14.))
-                    .text_xs()
+                    .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .children((nth < 9).then(|| (nth + 1).to_string())),
             )
@@ -402,7 +403,7 @@ fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElemen
         .justify_end()
         .gap_1()
         .font_family(*CODE_FONT)
-        .text_xs()
+        .with_text_size(colors.sizes.text.caption)
         .child(div().text_color(colors.success).child(format!("+{added}")))
         .child(div().text_color(colors.danger).child(format!("−{removed}")))
 }
@@ -468,7 +469,7 @@ impl Render for FilesSheet {
                     .child(
                         div()
                             .flex_1()
-                            .text_base()
+                            .with_text_size(colors.sizes.text.heading)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format!("Files ({})", self.list.file_count())),
                     ),

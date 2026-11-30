@@ -1,5 +1,6 @@
 //! The Keys section: every command with the keys it answers to, and a way to press new ones.
 
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Context, FontWeight, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
@@ -77,7 +78,7 @@ impl SettingsPanel {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .child(note_label(group.title()).text_color(colors.muted_text))
+                .child(note_label(colors, group.title()).text_color(colors.muted_text))
                 .child(
                     div()
                         .flex()
@@ -117,7 +118,7 @@ impl SettingsPanel {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .text_xs()
+                        .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.danger)
                         .child(sized_icon(Icon::CircleAlert, colors.danger, px(13.)))
                         .child(div().min_w_0().child(SharedString::from(problem.message())))
@@ -179,7 +180,12 @@ impl SettingsPanel {
                         .items_center()
                         .gap_1p5()
                         .when(at > 0, |joined| {
-                            joined.child(div().text_xs().text_color(colors.muted_text).child("or"))
+                            joined.child(
+                                div()
+                                    .with_text_size(colors.sizes.text.caption)
+                                    .text_color(colors.muted_text)
+                                    .child("or"),
+                            )
                         })
                         .child(chord_caps(colors, chord, CapGround::Page))
                 }))

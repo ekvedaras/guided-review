@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
@@ -96,7 +97,12 @@ fn shortcut_row<'a>(
                     .gap_1p5()
                     .child(chord_caps(colors, chord, CapGround::Page))
                     .when(index < last, |chord| {
-                        chord.child(div().text_xs().text_color(colors.muted_text).child("or"))
+                        chord.child(
+                            div()
+                                .with_text_size(colors.sizes.text.caption)
+                                .text_color(colors.muted_text)
+                                .child("or"),
+                        )
                     })
             }),
         ))
@@ -112,7 +118,7 @@ fn group_block<'a>(
         .flex_col()
         .gap_1()
         .child(
-            note_label(group.title())
+            note_label(colors, group.title())
                 .pb_1()
                 .text_color(colors.muted_text),
         )
@@ -146,7 +152,7 @@ impl Render for ShortcutsSheet {
             .child(
                 div()
                     .flex_1()
-                    .text_base()
+                    .with_text_size(colors.sizes.text.heading)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Keyboard shortcuts"),
             )

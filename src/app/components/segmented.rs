@@ -1,3 +1,4 @@
+use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -177,7 +178,9 @@ impl RenderOnce for Segmented {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .when(is_compact, |segment| segment.px_2().text_xs())
+                    .when(is_compact, |segment| {
+                        segment.px_2().with_text_size(colors.sizes.text.caption)
+                    })
                     .when(!is_compact, Styled::px_3)
                     .rounded(px(colors.radii.inner))
                     .cursor_pointer()
