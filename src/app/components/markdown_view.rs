@@ -1015,7 +1015,7 @@ fn inline_text(
     cx: &mut App,
 ) -> AnyElement {
     div()
-        .with_text_size(colors.sizes.text.prose_scaled(scale))
+        .with_text_size(colors.prose_size(scale))
         .child(styled_text(
             colors,
             text,

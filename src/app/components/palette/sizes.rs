@@ -77,6 +77,15 @@ pub struct Spacing {
     pub s10: Rems,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonSize {
+    /// The way on of a screen or a form, at its foot.
+    Large,
+    Regular,
+    /// Inside a header band, a card or next to a line.
+    Small,
+}
+
 /// The heights of what the pointer works, so a row and a control beside it line up.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ControlHeights {
@@ -96,6 +105,16 @@ pub struct ControlHeights {
     pub mini: Pixels,
     /// A key cap.
     pub key: Pixels,
+}
+
+impl ControlHeights {
+    pub fn of_button(&self, size: ButtonSize) -> Pixels {
+        match size {
+            ButtonSize::Large => self.large,
+            ButtonSize::Regular => self.regular,
+            ButtonSize::Small => self.small,
+        }
+    }
 }
 
 /// What size things are, so a theme can size the app its own way. Like `Radii`, it travels with

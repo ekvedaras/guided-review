@@ -626,7 +626,7 @@ impl SettingsPanel {
         Field::new(focus)
             .invalid(is_invalid)
             .px(colors.sizes.space.s3)
-            .h(ButtonSize::Regular.height(&colors.sizes))
+            .h(colors.button_height(ButtonSize::Regular))
             .flex()
             .items_center()
             .with_text_size(colors.sizes.text.body)

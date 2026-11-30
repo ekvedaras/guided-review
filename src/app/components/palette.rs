@@ -1,7 +1,7 @@
 mod omarchy;
 mod sizes;
 
-pub use sizes::{Sizes, TextSize, WithTextSize};
+pub use sizes::{ButtonSize, Sizes, TextSize, WithTextSize};
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -13,7 +13,7 @@ use crate::platform::{FontRole, OmarchyPalette, Os, WindowRounding};
 use crate::update::running_build;
 
 use gpui::{
-    App, Background, BoxShadow, Global, Rgba, Window, WindowAppearance, linear_color_stop,
+    App, Background, BoxShadow, Global, Pixels, Rgba, Window, WindowAppearance, linear_color_stop,
     linear_gradient, px, rgb,
 };
 
@@ -548,6 +548,19 @@ impl TrailStage {
 impl Global for Colors {}
 
 impl Colors {
+    pub fn button_height(&self, size: ButtonSize) -> Pixels {
+        self.sizes.control.of_button(size)
+    }
+
+    /// The size of a paragraph of written text, or of a heading, which is a factor of it.
+    pub fn prose_size(&self, factor: f32) -> TextSize {
+        self.sizes.text.prose_scaled(factor)
+    }
+
+    pub fn body_text_pixels(&self, rem_size: Pixels) -> Pixels {
+        self.sizes.text.body.to_pixels(rem_size)
+    }
+
     fn light() -> Self {
         let text = rgb(ink::S13);
         let muted_text = rgb(0x5a5d6c);

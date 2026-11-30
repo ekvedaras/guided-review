@@ -7,7 +7,7 @@ use gpui::{
 
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{CapGround, chord_caps};
-use super::palette::{Colors, Sizes, inside_edge};
+use super::palette::{Colors, inside_edge};
 use super::tooltip::tooltip;
 use crate::app::keymap::keymap;
 use crate::viewer::{Chord, Command};
@@ -52,24 +52,9 @@ impl ButtonKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ButtonSize {
-    /// The way on of a screen or a form, at its foot.
-    Large,
-    Regular,
-    /// Inside a header band, a card or next to a line.
-    Small,
-}
+pub use super::palette::ButtonSize;
 
 impl ButtonSize {
-    pub fn height(self, sizes: &Sizes) -> Pixels {
-        match self {
-            Self::Large => sizes.control.large,
-            Self::Regular => sizes.control.regular,
-            Self::Small => sizes.control.small,
-        }
-    }
-
     fn padding(self) -> Pixels {
         match self {
             Self::Large => px(20.),
@@ -106,9 +91,9 @@ pub fn button(
     size: ButtonSize,
 ) -> Stateful<Div> {
     let height = if kind.is_joined() {
-        size.height(&colors.sizes) - px(2.)
+        colors.button_height(size) - px(2.)
     } else {
-        size.height(&colors.sizes)
+        colors.button_height(size)
     };
     let base = div()
         .id(id)
@@ -249,7 +234,7 @@ pub fn icon_button(
 ) -> Stateful<Div> {
     button(colors, id, kind, size)
         .aria_label(name)
-        .w(size.height(&colors.sizes))
+        .w(colors.button_height(size))
         .px_0()
         .child(button_icon(colors, kind, size, icon))
         .tooltip(tooltip(move |_| name.into()))
