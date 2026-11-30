@@ -124,11 +124,7 @@ impl AgentPicker {
     /// The terminals the query keeps, the first selected.
     fn choices_changed(&mut self) {
         self.shown = match &self.listed {
-            Listed::Found(choices) => choices
-                .iter()
-                .filter(|choice| choice.matches(&self.query))
-                .cloned()
-                .collect(),
+            Listed::Found(choices) => AgentChoice::ranked(choices.clone(), &self.query),
             Listed::Looking | Listed::Failed(_) => Vec::new(),
         };
         self.selected = 0;

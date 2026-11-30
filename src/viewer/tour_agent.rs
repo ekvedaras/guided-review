@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, bail};
 use sha2::{Digest, Sha256};
 
+use super::fuzzy::SearchQuery;
 use super::ports::PullsOfBranchPort;
 use super::review_place::ReviewPlace;
 use super::toasts::ToastTone;
@@ -108,20 +109,20 @@ pub struct AgentChoice {
 }
 
 impl AgentChoice {
-    /// Whether every word of `query` is in its space, terminal, folder, repo or branch, ignoring case.
-    pub fn matches(&self, query: &str) -> bool {
-        let haystack = format!(
-            "{} {} {} {} {}",
-            self.space,
-            self.terminal,
-            self.folder.display(),
-            self.repo.as_ref().map_or_default(ToString::to_string),
-            self.branch.as_ref().map_or_default(BranchName::as_str),
-        )
-        .to_lowercase();
-        query
-            .split_whitespace()
-            .all(|word| haystack.contains(&word.to_lowercase()))
+    /// The choices `query` matches in their space, terminal, folder, repo or branch, best first.
+    pub fn ranked(choices: Vec<Self>, query: &str) -> Vec<Self> {
+        SearchQuery::new(query).ranked(choices, |choice| {
+            vec![
+                choice.space.clone(),
+                choice.terminal.to_string(),
+                choice.folder.display().to_string(),
+                choice.repo.as_ref().map_or_default(ToString::to_string),
+                choice
+                    .branch
+                    .as_ref()
+                    .map_or_default(|branch| branch.as_str().to_owned()),
+            ]
+        })
     }
 
     /// Whether it carries the subject's label of `role`.

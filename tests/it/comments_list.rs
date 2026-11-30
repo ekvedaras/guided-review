@@ -833,3 +833,51 @@ fn a_search_keeps_the_threads_whose_place_author_or_words_hold_every_word_resolv
     assert_eq!(ids(&list), ["on-config"]);
     assert_eq!(list.thread_count(), 2);
 }
+
+#[test]
+fn a_search_matches_letters_with_gaps_and_puts_better_matches_first_under_a_heading() {
+    let shop = Shop::with_pull();
+    let review = shop.open_with(
+        two_steps(),
+        &[
+            thread(
+                "loose",
+                "app/Order.php",
+                7,
+                vec![comment("alice", "Re-total it")],
+            ),
+            thread(
+                "starts",
+                "app/Order.php",
+                8,
+                vec![comment("bob", "Totals differ")],
+            ),
+            thread(
+                "inside",
+                "app/Order.php",
+                9,
+                vec![comment("bob", "Subtotal differs")],
+            ),
+        ],
+    );
+    let mut list = review.comments_list();
+
+    list.set_query("");
+    assert_eq!(ids(&list), ["loose", "starts", "inside"]);
+
+    list.set_query("total");
+    assert_eq!(ids(&list), ["loose", "starts", "inside"]);
+
+    list.set_query("totals");
+    assert_eq!(
+        ids(&list),
+        ["starts", "inside"],
+        "the letters of totals appear in order in Subtotal differs, but only starts has the word"
+    );
+
+    list.set_query("differ");
+    assert_eq!(ids(&list), ["starts", "inside"]);
+
+    list.set_query("tals");
+    assert_eq!(ids(&list), ["starts", "inside"]);
+}

@@ -142,6 +142,13 @@ fn typing_filters_by_repo_number_title_and_author_ignoring_case() {
     switcher.filter("rate");
     assert_eq!(visible_urls(&switcher), [API_31]);
 
+    switcher.filter("shp 7");
+    assert_eq!(
+        visible_urls(&switcher),
+        [SHOP_7],
+        "letters in order, with gaps"
+    );
+
     switcher.filter("");
     assert_eq!(visible_urls(&switcher), [BLOG_7, API_31, SHOP_7]);
 }

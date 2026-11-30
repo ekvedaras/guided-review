@@ -4,6 +4,7 @@ use crate::pull_request::HostSite;
 use crate::review_subject::ReviewSubject;
 
 use super::active_pr::ActivePr;
+use super::fuzzy::SearchQuery;
 use super::local_row::LocalRow;
 use super::ports::HostError;
 use super::relevant_prs::{RelevantPullRequest, RelevantPullRequests};
@@ -47,7 +48,8 @@ pub struct SwitcherRow {
     pub is_active: bool,
     /// The repo, or the folder of a local review with no repo, that the row is listed under.
     pub group: String,
-    haystack: String,
+    /// The texts the filter reads, each matched on its own.
+    searched: Vec<String>,
 }
 
 /// What a row is: a PR the host listed, or a local change set found on disk.
@@ -410,14 +412,15 @@ impl PrSwitcher {
     }
 
     fn apply_filter(&mut self) {
-        let lowered = self.filter.to_lowercase();
-        let words: Vec<&str> = lowered.split_whitespace().collect();
-        self.visible = self
+        let rows: Vec<(usize, &SwitcherRow)> = self
             .pull_requests
             .iter()
             .chain(&self.local)
             .enumerate()
-            .filter(|(_, row)| words.iter().all(|word| row.haystack.contains(word)))
+            .collect();
+        self.visible = SearchQuery::new(&self.filter)
+            .ranked(rows, |(_, row)| row.searched.clone())
+            .into_iter()
             .map(|(index, _)| index)
             .collect();
         self.group_visible();
@@ -428,17 +431,16 @@ impl PrSwitcher {
 
 impl SwitcherRow {
     fn of_pull_request(pull_request: RelevantPullRequest, folders: &AppFolders) -> Self {
-        let haystack = format!(
-            "{} {} {}",
+        let searched = vec![
             pull_request.url.short(),
-            pull_request.title,
-            pull_request.author.login
-        );
+            pull_request.title.clone(),
+            pull_request.author.login.to_string(),
+        ];
         let group = pull_request.url.repo.to_string();
         Self::new(
             ReviewSubject::from(pull_request.url.clone()),
             RowKind::PullRequest(pull_request),
-            &haystack,
+            searched,
             group,
             folders,
         )
@@ -447,23 +449,23 @@ impl SwitcherRow {
     fn of_local(local: LocalRow, folders: &AppFolders) -> Self {
         let subject = ReviewSubject::from(local.change_set.clone());
         let repo = local.change_set.repo().map(ToString::to_string);
-        let haystack = format!(
-            "local {} {} {}",
+        let searched = vec![
+            "local".to_owned(),
             subject.short(),
             repo.unwrap_or_default(),
-            local.change_set.branch().as_str()
-        );
+            local.change_set.branch().as_str().to_owned(),
+        ];
         let group = local.change_set.repo().map_or_else(
             || local.change_set.folder().name().into_owned(),
             ToString::to_string,
         );
-        Self::new(subject, RowKind::Local(local), &haystack, group, folders)
+        Self::new(subject, RowKind::Local(local), searched, group, folders)
     }
 
     fn new(
         subject: ReviewSubject,
         kind: RowKind,
-        haystack: &str,
+        searched: Vec<String>,
         group: String,
         folders: &AppFolders,
     ) -> Self {
@@ -474,7 +476,7 @@ impl SwitcherRow {
             is_active: false,
             subject,
             kind,
-            haystack: haystack.to_lowercase(),
+            searched,
         }
     }
 

@@ -2,6 +2,7 @@
 //! the screen that shows it, so the reviewer finds a thread among the changes and goes to it.
 
 use super::findings_list::shortened_place_within;
+use super::fuzzy::{Rank, SearchQuery};
 use super::review_thread::{ReviewThread, ThreadComment, ThreadId};
 use super::screen::Screen;
 use super::scrolled_list::ListCursor;
@@ -75,8 +76,7 @@ pub struct CommentsList {
     threads: Vec<ListedThread>,
     cursor: usize,
     resolved_are_shown: bool,
-    /// The search's words, lowercased.
-    query: Vec<String>,
+    query: SearchQuery,
 }
 
 impl CommentsList {
@@ -91,7 +91,7 @@ impl CommentsList {
             all,
             cursor: 0,
             resolved_are_shown: false,
-            query: Vec::new(),
+            query: SearchQuery::default(),
         }
         .unfolded_without_open_threads()
     }
@@ -167,31 +167,38 @@ impl CommentsList {
         list
     }
 
-    /// Keeps the threads whose place, authors or words hold every word of `query`, ignoring case.
-    /// A search shows the resolved threads it keeps too; the fold is back when it is cleared. The
-    /// cursor goes to the first row.
+    /// Keeps the threads whose place, authors or words every word of `query` matches, ignoring case.
+    /// A search shows the resolved threads it keeps too; the fold is back when it is cleared. Under
+    /// one heading the better matches come first, since the headings and the open and resolved
+    /// sections stay as they are. The cursor goes to the first row.
     pub fn set_query(&mut self, query: &str) {
-        self.query = query.split_whitespace().map(str::to_lowercase).collect();
+        self.query = SearchQuery::new(query);
         self.threads = self.searched();
         self.cursor = 0;
     }
 
     fn searched(&self) -> Vec<ListedThread> {
-        self.all
+        let mut found: Vec<(Rank, ListedThread)> = self
+            .all
             .iter()
-            .filter(|listed| {
+            .filter_map(|listed| {
                 let thread = &listed.thread;
-                let words = std::iter::once(thread.path.to_string())
+                let fields: Vec<String> = std::iter::once(thread.path.to_string())
                     .chain(thread.comments.iter().flat_map(|comment| {
                         [comment.shown_author(), comment.shown_body().to_owned()]
                     }))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-                    .to_lowercase();
-                self.query.iter().all(|word| words.contains(word.as_str()))
+                    .collect();
+                Some((self.query.find(&fields)?.rank(), listed.clone()))
             })
-            .cloned()
-            .collect()
+            .collect();
+        found
+            .chunk_by_mut(|before, after| {
+                before.1.thread.is_resolved == after.1.thread.is_resolved
+                    && before.1.shown_on.as_ref().map(|(screen, _)| screen)
+                        == after.1.shown_on.as_ref().map(|(screen, _)| screen)
+            })
+            .for_each(|run| run.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank)));
+        found.into_iter().map(|(_, listed)| listed).collect()
     }
 
     fn resolved_shown_now(&self) -> bool {

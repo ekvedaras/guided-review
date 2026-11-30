@@ -69,6 +69,7 @@ mod fix_requests;
 mod focused_change;
 mod fold_key;
 mod fonts;
+mod fuzzy;
 mod github_merging;
 mod github_releases;
 mod github_threads;

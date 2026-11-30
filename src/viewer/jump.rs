@@ -8,6 +8,7 @@ use crate::keys::Command;
 use crate::pieces::{ChangedFile, PieceId};
 use crate::tour::GuidedTour;
 
+use super::fuzzy::{Rank, SearchQuery};
 use super::line_location::LineLocation;
 use super::piece_diff::pieces_of;
 use super::screen::Screen;
@@ -133,71 +134,16 @@ pub(super) fn all_targets(
     targets
 }
 
-/// Best matches first; targets the query does not spell are dropped. An empty query keeps reading order.
+/// Best matches first; targets the query does not match are dropped. An empty query keeps reading order.
 pub(super) fn rank(targets: Vec<JumpTarget>, query: &str) -> Vec<JumpTarget> {
-    let query_text = query.to_lowercase();
-    let query: Vec<char> = query_text.chars().collect();
-    if query.is_empty() {
-        return targets;
-    }
-    let mut scored: Vec<(usize, usize, JumpTarget)> = targets
+    ranked_places(targets, query)
         .into_iter()
-        .filter_map(|target| {
-            let (looseness, length) = {
-                let label = target.label();
-                (
-                    looseness(&label, &query, &query_text)?,
-                    label.chars().count(),
-                )
-            };
-            Some((looseness, length, target))
-        })
-        .collect();
-    scored.sort_by_key(|(looseness, length, _)| (*looseness, *length));
-    scored.into_iter().map(|(_, _, target)| target).collect()
+        .map(|(_, target)| target)
+        .collect()
 }
 
-/// Characters between the first and last matched letter that the query does not spell:
-/// 0 is an exact run. The query spells the text in runs, and every run but one found
-/// whole in the text starts a word, so letters scattered over a long path match nothing.
-/// `None` when it does not spell the text so.
-fn looseness(text: &str, query: &[char], query_text: &str) -> Option<usize> {
-    let lowercase = text.to_lowercase();
-    let original: Vec<char> = text.chars().collect();
-    let letters: Vec<char> = lowercase.chars().collect();
-    if original.len() != letters.len() {
-        return None;
-    }
-    if lowercase.contains(query_text) {
-        return Some(0);
-    }
-    let (first_letter, rest_of_query) = query.split_first()?;
-    let starts_word = |at: usize| {
-        at == 0
-            || match (original.get(at - 1), original.get(at)) {
-                (Some(before), Some(here)) => {
-                    !before.is_alphanumeric() || (before.is_lowercase() && here.is_uppercase())
-                }
-                _ => false,
-            }
-    };
-    letters
-        .iter()
-        .enumerate()
-        .filter(|&(start, letter)| letter == first_letter && starts_word(start))
-        .filter_map(|(start, _)| {
-            let mut last = start;
-            for wanted in rest_of_query {
-                last = if letters.get(last + 1) == Some(wanted) {
-                    last + 1
-                } else {
-                    (last + 1..letters.len())
-                        .find(|&at| letters.get(at) == Some(wanted) && starts_word(at))?
-                };
-            }
-            Some(last + 1 - start - query.len())
-        })
-        .min()
+fn ranked_places(targets: Vec<JumpTarget>, query: &str) -> Vec<(Rank, JumpTarget)> {
+    SearchQuery::new(query).scored(targets, |target| vec![target.label().into_owned()])
 }
 
 /// Something the palette can do rather than a place it can go to.
@@ -386,8 +332,8 @@ pub struct PaletteGroup {
     pub entries: Vec<PaletteEntry>,
 }
 
-/// Places grouped by kind, the group with the best match first, then the actions that match. A query
-/// that starts with `>` asks for actions only.
+/// Places and actions grouped by kind, the group holding the best match first; groups tie in reading
+/// order, the actions last. A query that starts with `>` asks for actions only.
 pub(super) fn palette(
     places: Vec<JumpTarget>,
     actions: &[PaletteAction],
@@ -397,9 +343,9 @@ pub(super) fn palette(
         Some(rest) => (true, rest.trim()),
         None => (false, query),
     };
-    let mut groups: Vec<PaletteGroup> = Vec::new();
+    let mut groups: Vec<(Rank, PaletteGroup)> = Vec::new();
     if !actions_only {
-        for target in rank(places, query) {
+        for (rank, target) in ranked_places(places, query) {
             let kind = match target.place {
                 JumpPlace::Overview => PaletteGroupKind::Overview,
                 JumpPlace::StepTop => PaletteGroupKind::Steps,
@@ -407,40 +353,36 @@ pub(super) fn palette(
                 JumpPlace::Piece(_) => PaletteGroupKind::Symbols,
             };
             let entry = PaletteEntry::Place(target);
-            match groups.iter_mut().find(|group| group.group == kind) {
-                Some(group) => group.entries.push(entry),
-                None => groups.push(PaletteGroup {
-                    group: kind,
-                    entries: vec![entry],
-                }),
+            match groups.iter_mut().find(|(_, group)| group.group == kind) {
+                Some((_, group)) => group.entries.push(entry),
+                None => groups.push((
+                    rank,
+                    PaletteGroup {
+                        group: kind,
+                        entries: vec![entry],
+                    },
+                )),
             }
         }
     }
-    let actions = rank_actions(actions, query);
-    if !actions.is_empty() {
-        groups.push(PaletteGroup {
-            group: PaletteGroupKind::Actions,
-            entries: actions.into_iter().map(PaletteEntry::Action).collect(),
-        });
+    let actions = ranked_actions(actions, query);
+    if let Some((rank, _)) = actions.first() {
+        groups.push((
+            *rank,
+            PaletteGroup {
+                group: PaletteGroupKind::Actions,
+                entries: actions
+                    .into_iter()
+                    .map(|(_, action)| PaletteEntry::Action(action))
+                    .collect(),
+            },
+        ));
     }
-    groups
+    groups.sort_by_key(|(rank, _)| std::cmp::Reverse(*rank));
+    groups.into_iter().map(|(_, group)| group).collect()
 }
 
 /// Like `rank`, on the actions' names.
-fn rank_actions(actions: &[PaletteAction], query: &str) -> Vec<PaletteAction> {
-    let query_text = query.to_lowercase();
-    let query: Vec<char> = query_text.chars().collect();
-    if query.is_empty() {
-        return actions.to_vec();
-    }
-    let mut scored: Vec<(usize, usize, PaletteAction)> = actions
-        .iter()
-        .filter_map(|action| {
-            let label = action.label();
-            let looseness = looseness(label, &query, &query_text)?;
-            Some((looseness, label.chars().count(), *action))
-        })
-        .collect();
-    scored.sort_by_key(|(looseness, length, _)| (*looseness, *length));
-    scored.into_iter().map(|(_, _, action)| action).collect()
+fn ranked_actions(actions: &[PaletteAction], query: &str) -> Vec<(Rank, PaletteAction)> {
+    SearchQuery::new(query).scored(actions.to_vec(), |action| vec![action.label().to_owned()])
 }

@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::file_tree::{FileTree, FolderPath, TreeRowKind};
+use super::fuzzy::SearchQuery;
 use super::jump::JumpTarget;
 use super::screen::Screen;
 use super::scrolled_list::ListCursor;
@@ -75,7 +76,7 @@ pub struct FilesList {
     folded: BTreeSet<FolderPath>,
     cursor: Option<RowKey>,
     /// Lowercase words a shown file's path must all hold; none shows every file.
-    query: Vec<String>,
+    query: SearchQuery,
 }
 
 impl FilesList {
@@ -95,7 +96,7 @@ impl FilesList {
             files,
             folded: BTreeSet::new(),
             cursor,
-            query: Vec::new(),
+            query: SearchQuery::default(),
         }
     }
 
@@ -169,10 +170,11 @@ impl FilesList {
         }
     }
 
-    /// Keeps the files whose path holds every word of `query`, ignoring case.
+    /// Keeps the files whose path every word of `query` matches, ignoring case. The tree keeps its order:
+    /// a folder's place is its structure, not a rank.
     /// The cursor moves to the first file shown when its row is not.
     pub fn set_query(&mut self, query: &str) {
-        self.query = query.split_whitespace().map(str::to_lowercase).collect();
+        self.query = SearchQuery::new(query);
         if !self.cursor.as_ref().is_some_and(|key| self.has_row(key)) {
             let rows = self.keyed_rows();
             self.cursor = rows
@@ -220,8 +222,7 @@ impl FilesList {
     }
 
     fn is_shown(&self, file: &ListedFile) -> bool {
-        let path = file.path.as_str().to_lowercase();
-        self.query.iter().all(|word| path.contains(word.as_str()))
+        self.query.find(&[file.path.as_str()]).is_some()
     }
 
     fn files_under<'a>(

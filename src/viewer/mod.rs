@@ -34,6 +34,7 @@ mod findings_list;
 mod finish_review;
 mod fix_requests;
 mod focused_change;
+mod fuzzy;
 mod guided_tour;
 mod hand_offs;
 mod hidden_text;
@@ -176,6 +177,7 @@ pub use fix_requests::{
     FixNote, FixReply, FixRequest, FixRequests, FixState, FixTiming, NoFixRequest,
 };
 pub use focused_change::{ChangeInView, PageChange, ReadStep};
+pub use fuzzy::{Found, MatchKind, Rank, SearchQuery};
 pub use guided_tour::{GuidedTourBanner, GuidedTourProgress, GuidedTourRefusal, GuidedTourStage};
 pub use hand_offs::{
     AgentReplied, AgentReplyDone, AgentReplyRefused, AgentReplyRequest, HandOff, HandOffButton,
