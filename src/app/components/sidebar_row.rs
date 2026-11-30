@@ -71,6 +71,7 @@ pub fn sidebar_row(
             if is_current {
                 row.bg(colors.current)
                     .border_color(colors.current_border)
+                    .shadow(colors.current_row_shadow())
                     .font_weight(FontWeight::MEDIUM)
                     .map(|row| match hovered_touching {
                         Some(RowPlace::JustAboveCurrent) => row.rounded_t(px(0.)),

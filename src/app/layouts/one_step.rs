@@ -1514,7 +1514,7 @@ impl Render for OneStepLayout {
                     .flex()
                     .flex_col()
                     .bg(colors.background)
-                    .rounded_l(px(colors.radii.card))
+                    .rounded_l(colors.page_corner())
                     .when(!is_writing_tour, |page| {
                         page.border_l_1()
                             .border_color(colors.subtle_border)

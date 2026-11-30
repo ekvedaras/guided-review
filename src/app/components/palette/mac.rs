@@ -8,21 +8,23 @@
 use gpui::{Rgba, rgb};
 
 use super::mixing::{BODY_TEXT, contrast, gradient, mix, moved, over};
-use super::{Appearance, CodeColors, Colors, Fonts, Gradient, MAC_FONTS, Radii, Sizes};
+use super::{Appearance, CodeColors, Colors, Fonts, Gradient, MAC_FONTS, PageEdge, Radii, Sizes};
 
 const STRONG_FILL_AGAINST_PAGE: f32 = 3.;
 
-/// How much the sidebar's ground covers the desktop, which shows through it blurred. At 0.9 every text
-/// colour keeps body contrast over a white and over a black desktop as it is; at 0.7 the muted, accent
-/// and state colours fall short and would move darker (light) or lighter (dark) across the whole app.
-const SIDEBAR_COVER: f32 = 0.9;
+/// How much of the accent colour spills from the current row onto the sidebar around it, at its strongest
+/// and right at the row's edge. Text on the sidebar is checked against the sidebar under this much accent.
+const CURRENT_GLOW: f32 = 0.3;
 
 /// The named colours of one appearance, as `AppKit` gives them.
 struct System {
-    /// `textBackgroundColor`: the page, and the ground of code.
+    /// `textBackgroundColor`: the page, and the ground of code. Leans cool, as Xcode's editor does, and the
+    /// dark page is a step darker than AppKit's `#1e1e1e`.
     text_background: u32,
-    /// `underPageBackgroundColor`: what a sidebar stands on.
+    /// `underPageBackgroundColor` in the same cool tint, a step apart from the page: the sidebar's ground.
     under_page: u32,
+    /// The ground of a card, a step lighter than the page.
+    surface: u32,
     /// `labelColor`, `secondaryLabelColor`, `quaternaryLabelColor` and `separatorColor`: the label
     /// colour (black or white) at these alphas.
     label: u32,
@@ -53,15 +55,16 @@ struct Xcode {
 }
 
 const AQUA: System = System {
-    text_background: 0xffffff,
-    under_page: 0xf6f6f6,
+    text_background: 0xf8f8fc,
+    under_page: 0xeeeef3,
+    surface: 0xffffff,
     label: 0x000000,
     label_alpha: 0.847,
     secondary_label_alpha: 0.498,
     quaternary_label_alpha: 0.098,
     separator_alpha: 0.1,
     control_alpha: 0.,
-    unemphasized_selection: 0xdcdcdc,
+    unemphasized_selection: 0xdcdce2,
     green: 0x34c759,
     red: 0xff383c,
     orange: 0xff8d28,
@@ -78,15 +81,16 @@ const AQUA: System = System {
 };
 
 const DARK_AQUA: System = System {
-    text_background: 0x1e1e1e,
-    under_page: 0x282828,
+    text_background: 0x1a1a1f,
+    under_page: 0x222228,
+    surface: 0x25252a,
     label: 0xffffff,
     label_alpha: 0.847,
     secondary_label_alpha: 0.549,
     quaternary_label_alpha: 0.098,
     separator_alpha: 0.12,
     control_alpha: 0.247,
-    unemphasized_selection: 0x464646,
+    unemphasized_selection: 0x45454c,
     green: 0x30d158,
     red: 0xff4245,
     orange: 0xff9230,
@@ -287,31 +291,30 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
             control: 0.35,
         },
     };
-    let sidebar = flat(rgb(system.under_page).opacity(SIDEBAR_COVER));
-    // The desktop shows through the sidebar, so text on it reads over the lightest and the darkest desktop.
-    let [sidebar_over_white, sidebar_over_black] =
-        [0xffffff, 0x000000].map(|desktop| over(sidebar.start, rgb(desktop)));
-    let surface = label_at(0.035);
+    let sidebar = flat(rgb(system.under_page));
+    let surface = rgb(system.surface);
     let overlay = match appearance {
-        Appearance::Light => page,
+        Appearance::Light => surface,
         Appearance::Dark => label_at(0.08),
     };
     let raised = match appearance {
-        Appearance::Light => flat(page),
+        Appearance::Light => flat(surface),
         Appearance::Dark => flat(label_at(system.control_alpha)),
     };
     let inset = label_at(system.quaternary_label_alpha);
     let hover = label_at(0.07);
     let pressed = rgb(system.unemphasized_selection);
     let current = tinted(tint.base, 0.12);
+    let current_glow = rgb(tint.base).opacity(CURRENT_GLOW);
+    let sidebar_glowed = over(current_glow, sidebar.start);
     let grounds = [
         page,
         surface,
         hover,
         pressed,
         overlay,
-        sidebar_over_white,
-        sidebar_over_black,
+        sidebar.start,
+        sidebar_glowed,
         raised.start,
         inset,
     ];
@@ -365,6 +368,8 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         fonts: *MAC_FONTS,
         background: page,
         sidebar,
+        page_edge: PageEdge::Flush,
+        current_glow,
         surface,
         surface_sheen: surface,
         overlay,
@@ -377,7 +382,10 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         pressed,
         border: label_at(system.separator_alpha + 0.06),
         subtle_border: label_at(system.separator_alpha),
-        inline_code: label_at(0.12),
+        inline_code: label_at(match appearance {
+            Appearance::Light => 0.12,
+            Appearance::Dark => 0.17,
+        }),
         text,
         sidebar_text: text,
         muted_text,

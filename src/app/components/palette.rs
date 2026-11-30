@@ -17,8 +17,8 @@ use crate::platform::{FontRole, NativeLook, OmarchyPalette, Os, WindowRounding};
 use crate::update::running_build;
 
 use gpui::{
-    App, Background, BoxShadow, Global, Pixels, Rgba, Window, WindowAppearance,
-    WindowBackgroundAppearance, linear_color_stop, linear_gradient, px, rgb,
+    App, Background, BoxShadow, Global, Pixels, Rgba, Window, WindowAppearance, linear_color_stop,
+    linear_gradient, px, rgb,
 };
 
 use crate::viewer::{Capture, ReadProgress};
@@ -74,6 +74,15 @@ pub fn font_files(family: &str) -> Vec<PathBuf> {
     files.sort();
     files.dedup();
     files
+}
+
+/// How the page meets the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageEdge {
+    /// On top of the sidebar, with rounded corners and a shadow.
+    Lifted,
+    /// Square, beside the sidebar, parted from it by a thin line.
+    Flush,
 }
 
 /// The corner radii, so corners agree.
@@ -257,15 +266,6 @@ impl Theme {
             Self::Mac(Appearance::Light, accent) => Some(Self::Mac(Appearance::Dark, accent)),
             Self::Mac(Appearance::Dark, accent) => Some(Self::Mac(Appearance::Light, accent)),
             Self::Omarchy(_) => None,
-        }
-    }
-
-    /// What the main window shows where the app paints nothing: the Mac theme's sidebar is
-    /// translucent, and the desktop shows through it blurred, as through a Mac app's sidebar.
-    pub fn window_background(self) -> WindowBackgroundAppearance {
-        match self {
-            Self::Mac(..) => WindowBackgroundAppearance::Blurred,
-            Self::Own(_) | Self::Omarchy(_) => WindowBackgroundAppearance::Opaque,
         }
     }
 
@@ -494,9 +494,12 @@ pub struct Colors {
     pub fonts: Fonts,
     /// The canvas and the ground of code.
     pub background: Rgba,
-    /// The coloured rail on the left, top to bottom; draw it with `sidebar_ground`. The Mac theme's is
-    /// translucent, in a window whose `Theme::window_background` blurs the desktop behind it.
+    /// The coloured rail on the left, top to bottom; draw it with `sidebar_ground`.
     pub sidebar: Gradient,
+    /// Whether the page lies on the sidebar, lifted and rounded, or flat against it as in Mail.
+    pub page_edge: PageEdge,
+    /// What the current row of the sidebar casts onto the sidebar around it; transparent when it casts none.
+    pub current_glow: Rgba,
     /// Raised parts of the page: piece headers, bands, cards.
     pub surface: Rgba,
     /// A header band's surface runs to this a step darker; draw it with `header_band`.
@@ -704,6 +707,8 @@ impl Colors {
             scrim: translucent(ink::S15, 0.32),
             shadow: translucent(ink::S15, 0.16),
             accent_shadow: translucent(iris::S900, 0.4),
+            page_edge: PageEdge::Lifted,
+            current_glow: translucent(BLACK, 0.),
             card_shadow: translucent(ink::S15, 0.06),
             control_shadow: translucent(ink::S15, 0.12),
             page_wash: Gradient::of(0xeff1fe, WHITE),
@@ -782,6 +787,8 @@ impl Colors {
             scrim: translucent(BLACK, 0.55),
             shadow: translucent(BLACK, 0.5),
             accent_shadow: translucent(iris::S900, 0.4),
+            page_edge: PageEdge::Lifted,
+            current_glow: translucent(BLACK, 0.),
             card_shadow: translucent(BLACK, 0.),
             control_shadow: translucent(BLACK, 0.45),
             page_wash: Gradient::of(0x1d1e2a, 0x16171a),
@@ -966,8 +973,27 @@ impl Colors {
         vec![BoxShadow::new(px(0.), px(-6.), self.shadow.opacity(0.5).into()).blur_radius(px(20.))]
     }
 
-    /// The page lies on top of the sidebar and casts leftwards.
+    pub fn page_corner(&self) -> Pixels {
+        match self.page_edge {
+            PageEdge::Lifted => px(self.radii.card),
+            PageEdge::Flush => px(0.),
+        }
+    }
+
+    /// A wide, faint spill of the accent colour onto the sidebar around the current row, as a Mac sidebar
+    /// takes colour from what is near it.
+    pub fn current_row_shadow(&self) -> Vec<BoxShadow> {
+        if self.current_glow.a == 0. {
+            return Vec::new();
+        }
+        vec![BoxShadow::new(px(0.), px(0.), self.current_glow.into()).blur_radius(px(24.))]
+    }
+
+    /// A lifted page lies on top of the sidebar and casts leftwards; a flush one casts nothing.
     pub fn page_shadow(&self) -> Vec<BoxShadow> {
+        if self.page_edge == PageEdge::Flush {
+            return Vec::new();
+        }
         vec![BoxShadow::new(px(-2.), px(0.), self.shadow.opacity(0.6).into()).blur_radius(px(14.))]
     }
 

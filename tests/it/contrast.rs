@@ -35,10 +35,6 @@ const BLACK: Rgba = Rgba {
     a: 1.,
 };
 
-/// A translucent sidebar over the desktop, which shows through it blurred: the lightest and the darkest
-/// desktop are the extremes its text must read on.
-const DESKTOPS: [(&str, Rgba); 2] = [("white", WHITE), ("black", BLACK)];
-
 fn over(top: Rgba, under: Rgba) -> Rgba {
     let channel = |top_channel: f32, under_channel: f32| {
         under_channel + (top_channel - under_channel) * top.a
@@ -70,12 +66,13 @@ fn shortfalls(theme: Theme) -> Vec<String> {
     ]
     .into_iter()
     .flat_map(|(end, ground)| {
-        DESKTOPS.map(|(desktop, under)| {
+        [
+            (format!("sidebar {end}"), ground),
             (
-                format!("sidebar {end} over a {desktop} desktop"),
-                over(ground, under),
-            )
-        })
+                format!("sidebar {end} under the current row's glow"),
+                over(colors.current_glow, ground),
+            ),
+        ]
     })
     .collect();
     let sidebar: Vec<(&str, Rgba)> = sidebar_named
