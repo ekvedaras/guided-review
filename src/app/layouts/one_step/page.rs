@@ -134,7 +134,7 @@ impl OneStepLayout {
                 .items_start()
                 .gap(colors.sizes.space.s3)
                 .max_w(READING_WIDTH)
-                .child(bullet(&colors, SUMMARY_LINE))
+                .child(bullet(&colors, colors.sizes.line.prose))
                 .child(
                     div().flex_1().child(
                         InlineMarkdown::new(format!("summary-bullet-{index}"), &summary_bullet)
@@ -824,8 +824,6 @@ const READING_WIDTH: Pixels = px(760.);
 /// Narrower than this beside the summary, the description goes under it instead.
 const DESCRIPTION_MIN_WIDTH: Pixels = px(420.);
 
-/// The line height of the summary's bullets, which their dots centre on.
-const SUMMARY_LINE: Pixels = px(26.);
 fn step_heading(heading: &StepHeading, cx: &mut Context<OneStepLayout>) -> impl IntoElement {
     let colors = Colors::active(cx);
     let title = div()
@@ -1267,7 +1265,7 @@ fn local_overview_card(colors: &Colors, local: &LocalFacts) -> impl IntoElement 
                     .flex()
                     .items_start()
                     .gap(colors.sizes.space.s3)
-                    .child(bullet(colors, SUMMARY_LINE))
+                    .child(bullet(colors, colors.sizes.line.prose))
                     .child(div().flex_1().min_w_0().child(subject.clone()))
                     .into_any_element()
             })

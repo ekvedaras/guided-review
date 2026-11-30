@@ -117,6 +117,16 @@ impl ControlHeights {
     }
 }
 
+/// The height of one line of text, for what sits beside the first line, like a bullet's dot. gpui sets a
+/// line 1.618 times the text size.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineHeights {
+    /// A line of `TextSizes::body`.
+    pub body: Pixels,
+    /// A line of `TextSizes::prose`, the size a window's text has unless it says otherwise.
+    pub prose: Pixels,
+}
+
 /// What size things are, so a theme can size the app its own way. Like `Radii`, it travels with
 /// the colours: every component already reads them.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -124,9 +134,40 @@ pub struct Sizes {
     pub text: TextSizes,
     pub space: Spacing,
     pub control: ControlHeights,
+    pub line: LineHeights,
 }
 
 impl Sizes {
+    /// A Mac app's: `AppKit`'s 13 pt body text (`NSFont.systemFontSize`) and its text styles (callout 12,
+    /// title 3 15, title 2 17, title 1 22, subheadline 11), with regular and large controls 22 and
+    /// 28 px tall. The spacing steps are the app's own: they are a 4 px grid, as Apple's layout is.
+    pub const MAC: Self = Self {
+        text: TextSizes {
+            caption: TextSize::rems(0.6875),
+            body: TextSize::rems(0.8125),
+            heading: TextSize::rems(0.9375),
+            veil: TextSize::rems(1.0625),
+            title: TextSize::rems(1.375),
+            branch: TextSize::pixels(12.),
+            prose: TextSize::rems(0.875),
+        },
+        space: Self::OWN.space,
+        control: ControlHeights {
+            large: px(28.),
+            regular: px(22.),
+            small: px(20.),
+            field: px(28.),
+            row: px(24.),
+            compact: px(20.),
+            mini: px(18.),
+            key: px(16.),
+        },
+        line: LineHeights {
+            body: px(21.),
+            prose: px(23.),
+        },
+    };
+
     /// The sizes the app has always had: gpui's `text_xs` ... `text_2xl` and its spacing steps.
     pub const OWN: Self = Self {
         text: TextSizes {
@@ -160,6 +201,10 @@ impl Sizes {
             compact: px(24.),
             mini: px(22.),
             key: px(18.),
+        },
+        line: LineHeights {
+            body: px(22.),
+            prose: px(26.),
         },
     };
 }

@@ -38,7 +38,7 @@ use crate::app::components::loading_screen::LoadingScreen;
 use crate::app::components::markdown_view::PreparedMarkdown;
 use crate::app::components::motion::{Edge, SCREEN, SCREEN_SLIDE, slide_in};
 use crate::app::components::new_commits_banner::NewCommitsBanner;
-use crate::app::components::palette::{CODE_FONT, Colors, TEXT_FONT, Tone};
+use crate::app::components::palette::{CODE_FONT, Colors, TEXT_FONT, Tone, WithTextSize};
 use crate::app::components::picture_zoom::{PictureZoom, use_picture_zoom};
 use crate::app::components::pr_switcher::{
     DropShownReview, PrSwitcherView, PrSwitching, SwitcherPlace,
@@ -1500,6 +1500,7 @@ impl Render for OneStepLayout {
                 colors.sidebar_ground()
             })
             .font_family(*TEXT_FONT)
+            .with_text_size(colors.sizes.text.prose)
             .text_color(colors.text)
             .child(self.sidebar(cx))
             .child(

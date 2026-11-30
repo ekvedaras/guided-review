@@ -220,7 +220,7 @@ pub(super) fn colors_of(appearance: Appearance) -> Colors {
 
     Colors {
         radii: RADII,
-        sizes: Sizes::OWN,
+        sizes: Sizes::MAC,
         background: page,
         sidebar,
         surface,

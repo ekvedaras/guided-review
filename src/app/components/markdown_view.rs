@@ -42,9 +42,6 @@ pub fn bullet(colors: &Colors, line_height: gpui::Pixels) -> Div {
         .child(div().size(px(5.)).rounded_full().bg(colors.muted_text))
 }
 
-/// The line height of `text_sm`, which markdown on cards is set in.
-const SMALL_LINE: gpui::Pixels = px(22.);
-
 /// The `<details>` the reader opened, by the key of the body they are in. Kept in one place, not in each
 /// body, so the layout can see them: an open one makes its row taller.
 #[derive(Default)]
@@ -628,7 +625,7 @@ fn block_element(
                     None => div()
                         .flex()
                         .justify_end()
-                        .child(bullet(&colors, SMALL_LINE)),
+                        .child(bullet(&colors, colors.sizes.line.body)),
                 };
                 div()
                     .flex()
@@ -822,7 +819,7 @@ fn details(
         .child(
             div()
                 .flex_none()
-                .h(SMALL_LINE)
+                .h(colors.sizes.line.body)
                 .flex()
                 .items_center()
                 .child(turn_to(

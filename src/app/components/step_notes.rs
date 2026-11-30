@@ -12,9 +12,6 @@ use super::palette::{Colors, Tone};
 #[derive(IntoElement)]
 pub struct StepNotesCard(pub StepNotes);
 
-/// The line height of `text_base`, which the TLDR's bullets centre on.
-const TLDR_LINE: gpui::Pixels = px(26.);
-
 /// A small label over a note, a section or a screen's heading: one style for every such label.
 pub fn note_label(colors: &Colors, text: impl Into<gpui::SharedString>) -> gpui::Div {
     div()
@@ -62,7 +59,7 @@ impl RenderOnce for StepNotesCard {
                         .flex()
                         .items_start()
                         .gap(colors.sizes.space.s3)
-                        .child(bullet(&colors, TLDR_LINE))
+                        .child(bullet(&colors, colors.sizes.line.prose))
                         .child(div().flex_1().min_w_0().child(
                             InlineMarkdown::new(format!("step-tldr-{index}"), &line).selectable(),
                         ))
