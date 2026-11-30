@@ -172,7 +172,11 @@
 
 **Desktop entry**: What the OS launcher starts the app from, put in place from the release install by `guided-review install-app` and kept current by each update. It starts the release install's bin link, marks the run as its launch, and that run starts itself again through the reviewer's login shell, so `gh`, `claude` and `hc` are found. Launched with no PR, it shows the PR switcher alone in the window. On macOS it is the App bundle; on Linux it is `~/.local/share/applications/io.github.ekvedaras.guided-review.desktop` with its icon in `~/.local/share/icons/hicolor/`, and the app's window carries the same app id. Avoid: launcher, shortcut, wrapper.
 
-**Theme**: Where the app's colours come from: its own look, light or dark, or the Omarchy theme on an Omarchy desktop (`palette::Theme`). An own look follows the desktop's light or dark; an Omarchy theme is light or dark by its own background. Avoid: appearance for the Omarchy theme.
+**Theme**: Where the app's colours, sizes and corners come from (`palette::Theme`): the Mac look on macOS, in light or dark; its own look, light or dark, on Linux and wherever the Mac look does not apply; or the Omarchy theme on an Omarchy desktop. The Mac look and the own look follow the desktop's light or dark; an Omarchy theme is light or dark by its own background. The own look keeps the look the app had before the Mac look. Avoid: appearance for the Omarchy theme, skin.
+
+**Sizes**: The named text sizes, control heights and spacing steps a theme carries beside its colours (`Colors::sizes`). Components ask for a size by its role (`colors.sizes.text.caption`), never a number, and clippy refuses a text size set directly outside the palette module. Avoid: dimensions, metrics.
+
+**Accent**: The colour of the primary button, the selection, links and the marks of a search match. In the Mac look it is the one System Settings holds under Appearance (blue when it is multicolour or unknown), read when the app opens and each time its window becomes active; other themes keep their own. Avoid: highlight colour, tint.
 
 **App bundle**: The Desktop entry on macOS: `~/Applications/Guided Review.app`, what the Dock, Spotlight and Raycast start. Its binary is a link to the release install's bin link. Avoid: launcher, wrapper.
 
