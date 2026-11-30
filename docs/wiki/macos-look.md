@@ -181,3 +181,7 @@ Tests in `tests/it` cover the logic: which theme each OS starts with, each accen
 - A run with `--only` of scenes after 70 stops silently with no `stopped.txt` when the app panics; the cause of a missing picture is in the app's stderr, which `scripts/snapshot` does not show.
 - The gate ended `ALL GREEN` with `CHANGELOG_NONE=1`. Tests added in `tests/it/mac_theme.rs`, all seen red by a wrong stub or value.
 - Known open: no scene shows an on-state Hide whitespace or Wrap lines toggle in the Mac theme; no scene shows a Mac switch in a place other than the language-server rows; the 4c note about the pieces outline's symbol rows still holds.
+
+## After this PR
+
+- 2026-11-30: the maintainer chose a separate PR, after this one, to move gpui to a newer zed rev. The pinned rev (`d38a754`) pulls `block 0.1.6` through `cocoa` and `metal`, which cargo warns a future Rust will reject; zed's `main` of that date has none of the three. That PR also makes the gate fail on future-incompatibility warnings.
