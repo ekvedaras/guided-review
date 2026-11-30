@@ -22,19 +22,6 @@ fn contrast(text: Rgba, ground: Rgba) -> f32 {
     a.max(b) / a.min(b)
 }
 
-const WHITE: Rgba = Rgba {
-    r: 1.,
-    g: 1.,
-    b: 1.,
-    a: 1.,
-};
-const BLACK: Rgba = Rgba {
-    r: 0.,
-    g: 0.,
-    b: 0.,
-    a: 1.,
-};
-
 fn over(top: Rgba, under: Rgba) -> Rgba {
     let channel = |top_channel: f32, under_channel: f32| {
         under_channel + (top_channel - under_channel) * top.a

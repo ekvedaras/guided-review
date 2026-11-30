@@ -19,7 +19,7 @@ const CURRENT_GLOW: f32 = 0.3;
 /// The named colours of one appearance, as `AppKit` gives them.
 struct System {
     /// `textBackgroundColor`: the page, and the ground of code. Leans cool, as Xcode's editor does, and the
-    /// dark page is a step darker than AppKit's `#1e1e1e`.
+    /// dark page is a step darker than `AppKit`'s `#1e1e1e`.
     text_background: u32,
     /// `underPageBackgroundColor` in the same cool tint, a step apart from the page: the sidebar's ground.
     under_page: u32,

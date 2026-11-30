@@ -146,7 +146,7 @@ fn the_mac_theme_s_current_row_glows_faintly_in_the_accent_colour() {
         );
         assert!(f32::from(shadow.blur_radius) >= 16., "{appearance:?}: soft");
         let accent = gpui::Rgba::from(shadow.color);
-        let purple = gpui::Rgba::from(colors.accent_border);
+        let purple = colors.accent_border;
         assert!(
             (accent.r - purple.r).abs() < 0.02 && (accent.b - purple.b).abs() < 0.02,
             "{appearance:?}: the accent's colour"
