@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pictures of the app for looking at the UI, in both appearances: <out>/light/*.png and <out>/dark/*.png.
-# Usage: scripts/snapshot <pr-url> [out-dir] [--only <name-start>[,...]] [--light|--dark] [--own] [--readme]
+# Usage: scripts/snapshot <pr-url> [out-dir] [--only <name-start>[,...]] [--light|--dark] [--own] [--accent <n>] [--readme]
+#   --accent <n> draws the Mac theme with the accent AppleAccentColor holds as n (-1 graphite, 0 red ... 6 pink); without it, blue.
 #   --own draws the app's own theme, the look Linux shows, instead of the Mac theme macOS opens in.
 #   --readme takes pictures for the README: no TEST badge, and the window's full pixels instead of 2000 wide.
 #   (default out-dir: /tmp/guided-review-snapshots). --only 00-top,24 takes just the pictures whose names
@@ -16,18 +17,20 @@ if [ "$(uname -s)" != Darwin ]; then
     exit 1
 fi
 
-usage="usage: scripts/snapshot <pr-url> [out-dir] [--only <name-start>[,...]] [--light|--dark] [--own] [--readme]"
+usage="usage: scripts/snapshot <pr-url> [out-dir] [--only <name-start>[,...]] [--light|--dark] [--own] [--accent <n>] [--readme]"
 positional=()
 only=""
 appearances=(light dark)
 readme=0
 theme=""
+accent=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --only) only="${2:?$usage}"; shift 2 ;;
         --light) appearances=(light); shift ;;
         --dark) appearances=(dark); shift ;;
         --own) theme=own; shift ;;
+        --accent) accent="${2:?$usage}"; shift 2 ;;
         --readme) readme=1; shift ;;
         *) positional+=("$1"); shift ;;
     esac
@@ -122,6 +125,7 @@ shoot() {
         GUIDED_REVIEW_SNAPSHOT_ONLY="$only" \
         GUIDED_REVIEW_SNAPSHOT_RELEASE_LOOK="$readme" \
         GUIDED_REVIEW_SNAPSHOT_THEME="$theme" \
+        GUIDED_REVIEW_SNAPSHOT_ACCENT="$accent" \
         "$binary" open "$pr"
 
     local pid=""
