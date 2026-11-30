@@ -133,6 +133,12 @@ impl Os {
         self.adapter().native_look
     }
 
+    /// The accent colour the OS has now, as the number the OS keeps it as; none when the OS has no accent
+    /// to pick or the user has picked none.
+    pub fn accent_preference(self) -> Option<i64> {
+        (self.adapter().accent_preference)()
+    }
+
     /// The theme of the Omarchy desktop this home is used on.
     pub fn omarchy_theme(self, home: &Path) -> Option<OmarchyTheme> {
         (self.adapter().omarchy_theme)(home)
@@ -152,6 +158,7 @@ struct Adapter {
     app_menu: Option<AppMenu>,
     herdr_raise: HerdrRaise,
     native_look: Option<NativeLook>,
+    accent_preference: fn() -> Option<i64>,
     omarchy_theme: fn(&Path) -> Option<OmarchyTheme>,
     /// This OS's Desktop entry in a home, starting a bin link.
     desktop_entry: fn(&Path, &Path) -> Arc<dyn DesktopEntry>,

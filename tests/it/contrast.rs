@@ -1,5 +1,5 @@
 use gpui::Rgba;
-use guided_review::app::components::palette::{Appearance, Colors, Theme, Tone};
+use guided_review::app::components::palette::{Appearance, Colors, MacAccent, Theme, Tone};
 use guided_review::platform::{OmarchyPalette, ThemeColor};
 use guided_review::viewer::Capture;
 
@@ -237,18 +237,36 @@ fn every_text_colour_of_the_dark_appearance_reads_at_body_contrast() {
     );
 }
 
-const MAC: [Theme; 2] = [Theme::Mac(Appearance::Light), Theme::Mac(Appearance::Dark)];
+const ACCENTS: [MacAccent; 8] = [
+    MacAccent::Graphite,
+    MacAccent::Red,
+    MacAccent::Orange,
+    MacAccent::Yellow,
+    MacAccent::Green,
+    MacAccent::Blue,
+    MacAccent::Purple,
+    MacAccent::Pink,
+];
+
+fn mac_themes() -> Vec<Theme> {
+    ACCENTS
+        .into_iter()
+        .flat_map(|accent| {
+            [Appearance::Light, Appearance::Dark].map(|appearance| Theme::Mac(appearance, accent))
+        })
+        .collect()
+}
 
 #[test]
 fn every_text_colour_of_the_mac_theme_reads_at_body_contrast() {
-    for theme in MAC {
+    for theme in mac_themes() {
         assert_eq!(shortfalls(theme), Vec::<String>::new(), "{theme:?}");
     }
 }
 
 #[test]
 fn the_strong_fills_and_the_ground_of_inline_code_stand_out_in_the_mac_theme() {
-    for theme in MAC {
+    for theme in mac_themes() {
         let colors = theme.colors();
         for tone in [Tone::Accent, Tone::Danger] {
             let strong = colors.strong_tone(tone);
@@ -276,7 +294,7 @@ fn the_strong_fills_and_the_ground_of_inline_code_stand_out_in_the_mac_theme() {
 
 #[test]
 fn the_mac_theme_tells_added_from_removed() {
-    for theme in MAC {
+    for theme in mac_themes() {
         assert!(tells_added_from_removed(&theme.colors()), "{theme:?}");
     }
 }

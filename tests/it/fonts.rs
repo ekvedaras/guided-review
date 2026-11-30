@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use guided_review::app::components::palette::{Appearance, Fonts, OS_FONTS, Theme, font_files};
+use guided_review::app::components::palette::{
+    Appearance, Fonts, MacAccent, OS_FONTS, Theme, font_files,
+};
 use guided_review::platform::{FontRole, NativeLook, Os};
 
 #[test]
@@ -71,7 +73,9 @@ fn the_mac_theme_sets_code_in_menlo_when_sf_mono_is_not_installed() {
 fn the_app_fonts_are_installed_files() {
     let mut families = vec![OS_FONTS.text, OS_FONTS.code];
     if Os::RUNNING.native_look() == Some(NativeLook::MacOs) {
-        let mac = Theme::Mac(Appearance::Light).colors().fonts;
+        let mac = Theme::Mac(Appearance::Light, MacAccent::Blue)
+            .colors()
+            .fonts;
         families.extend([mac.drawn_text, mac.code]);
     }
     for family in families {

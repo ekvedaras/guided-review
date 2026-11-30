@@ -3,6 +3,8 @@ mod mixing;
 mod omarchy;
 mod sizes;
 
+pub use mac::MacAccent;
+
 pub use sizes::{ButtonSize, Sizes, TextSize, WithTextSize};
 
 use std::path::PathBuf;
@@ -162,7 +164,7 @@ impl Appearance {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Theme {
     Own(Appearance),
-    Mac(Appearance),
+    Mac(Appearance, MacAccent),
     Omarchy(OmarchyPalette),
 }
 
@@ -178,7 +180,7 @@ impl Theme {
             .filter(|_| !crate::app::snapshots::stages_own_theme());
         #[cfg(not(feature = "snapshots"))]
         let native = Os::RUNNING.native_look();
-        let theme = Self::first(native, omarchy, Appearance::of_system(cx));
+        let theme = Self::first(native, omarchy, Appearance::of_system(cx), system_accent());
         theme.activate(cx);
         theme.appearance()
     }
@@ -188,20 +190,44 @@ impl Theme {
         native: Option<NativeLook>,
         omarchy: Option<OmarchyPalette>,
         appearance: Appearance,
+        accent: MacAccent,
     ) -> Self {
         match (omarchy, native) {
             (Some(palette), _) => Self::Omarchy(palette),
-            (None, Some(NativeLook::MacOs)) => Self::Mac(appearance),
+            (None, Some(NativeLook::MacOs)) => Self::Mac(appearance, accent),
             (None, None) => Self::Own(appearance),
         }
     }
 
-    /// The window's light or dark picks the app's own look and the Mac's; it says nothing about an Omarchy theme.
+    /// The window's light or dark picks the app's own look and the Mac's, and the Mac's accent is the one
+    /// System Settings has now. Both say nothing about an Omarchy theme. Called when a window opens, when
+    /// its appearance changes and when it becomes active, which is where a Mac comes back from changing
+    /// the accent in System Settings.
     pub fn follow_window(window: &Window, cx: &mut App) {
-        match Self::active(cx) {
-            Self::Own(_) => Self::show(Self::Own(Appearance::of(window)), cx),
-            Self::Mac(_) => Self::show(Self::Mac(Appearance::of(window)), cx),
-            Self::Omarchy(_) => {}
+        let shown = Self::active(cx);
+        let next = shown.followed(Appearance::of(window), system_accent());
+        if next == shown {
+            return;
+        }
+        Self::show(next, cx);
+        if next.accent() != shown.accent() {
+            cx.refresh_windows();
+        }
+    }
+
+    /// This theme moved to the window's appearance and the system's accent; an Omarchy theme stays.
+    pub fn followed(self, appearance: Appearance, accent: MacAccent) -> Self {
+        match self {
+            Self::Own(_) => Self::Own(appearance),
+            Self::Mac(..) => Self::Mac(appearance, accent),
+            Self::Omarchy(_) => self,
+        }
+    }
+
+    fn accent(self) -> Option<MacAccent> {
+        match self {
+            Self::Mac(_, accent) => Some(accent),
+            Self::Own(_) | Self::Omarchy(_) => None,
         }
     }
 
@@ -218,7 +244,7 @@ impl Theme {
 
     pub fn appearance(self) -> Appearance {
         match self {
-            Self::Own(appearance) | Self::Mac(appearance) => appearance,
+            Self::Own(appearance) | Self::Mac(appearance, _) => appearance,
             Self::Omarchy(palette) => omarchy::appearance_of(palette),
         }
     }
@@ -228,8 +254,8 @@ impl Theme {
         match self {
             Self::Own(Appearance::Light) => Some(Self::Own(Appearance::Dark)),
             Self::Own(Appearance::Dark) => Some(Self::Own(Appearance::Light)),
-            Self::Mac(Appearance::Light) => Some(Self::Mac(Appearance::Dark)),
-            Self::Mac(Appearance::Dark) => Some(Self::Mac(Appearance::Light)),
+            Self::Mac(Appearance::Light, accent) => Some(Self::Mac(Appearance::Dark, accent)),
+            Self::Mac(Appearance::Dark, accent) => Some(Self::Mac(Appearance::Light, accent)),
             Self::Omarchy(_) => None,
         }
     }
@@ -237,7 +263,7 @@ impl Theme {
     pub fn colors(self) -> Colors {
         match self {
             Self::Own(appearance) => Colors::of(appearance),
-            Self::Mac(appearance) => mac::colors_of(appearance),
+            Self::Mac(appearance, accent) => mac::colors_of(appearance, accent),
             Self::Omarchy(palette) => omarchy::colors_of(palette),
         }
     }
@@ -265,6 +291,15 @@ impl Theme {
         cx.set_global(self);
         cx.set_global(Colors { radii, ..colors });
     }
+}
+
+/// The accent System Settings has now. Pictures take the accent they are staged with.
+fn system_accent() -> MacAccent {
+    #[cfg(feature = "snapshots")]
+    if let Some(staged) = crate::app::snapshots::accent() {
+        return staged;
+    }
+    MacAccent::from_preference(Os::RUNNING.accent_preference())
 }
 
 /// The colour ladders the roles are picked from (OKLCH-derived, chroma falling near white and

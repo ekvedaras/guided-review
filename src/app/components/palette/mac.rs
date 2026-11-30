@@ -29,13 +29,6 @@ struct System {
     control_alpha: f32,
     /// `unemphasizedSelectedContentBackgroundColor`.
     unemphasized_selection: u32,
-    /// `selectedTextBackgroundColor`.
-    selected_text: u32,
-    /// `selectedContentBackgroundColor`: a selected row or a default button, under white.
-    selected_content: u32,
-    /// `linkColor`.
-    link: u32,
-    blue: u32,
     green: u32,
     red: u32,
     orange: u32,
@@ -64,10 +57,6 @@ const AQUA: System = System {
     separator_alpha: 0.1,
     control_alpha: 0.,
     unemphasized_selection: 0xdcdcdc,
-    selected_text: 0xb3d7ff,
-    selected_content: 0x0064e1,
-    link: 0x0068da,
-    blue: 0x0088ff,
     green: 0x34c759,
     red: 0xff383c,
     orange: 0xff8d28,
@@ -93,10 +82,6 @@ const DARK_AQUA: System = System {
     separator_alpha: 0.12,
     control_alpha: 0.247,
     unemphasized_selection: 0x464646,
-    selected_text: 0x3f638b,
-    selected_content: 0x0059d1,
-    link: 0x419cff,
-    blue: 0x0091ff,
     green: 0x30d158,
     red: 0xff4245,
     orange: 0xff9230,
@@ -111,6 +96,124 @@ const DARK_AQUA: System = System {
         property: 0x67b7a4,
     },
 };
+
+/// The accent colour a Mac picks in System Settings. A Mac with none picked (Multicolor) draws blue, as
+/// does a value this app does not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MacAccent {
+    Graphite,
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
+    Pink,
+}
+
+impl MacAccent {
+    /// The accent from the global preference `AppleAccentColor`: -1 graphite, 0 red, 1 orange, 2 yellow,
+    /// 3 green, 4 blue, 5 purple, 6 pink; absent when the Mac is on Multicolor.
+    pub const fn from_preference(value: Option<i64>) -> Self {
+        match value {
+            Some(-1) => Self::Graphite,
+            Some(0) => Self::Red,
+            Some(1) => Self::Orange,
+            Some(2) => Self::Yellow,
+            Some(3) => Self::Green,
+            Some(5) => Self::Purple,
+            Some(6) => Self::Pink,
+            Some(_) | None => Self::Blue,
+        }
+    }
+
+    fn tint(self, appearance: Appearance) -> Tint {
+        let (light, dark) = match self {
+            Self::Graphite => GRAPHITE,
+            Self::Red => RED,
+            Self::Orange => ORANGE,
+            Self::Yellow => YELLOW,
+            Self::Green => GREEN,
+            Self::Blue => BLUE,
+            Self::Purple => PURPLE,
+            Self::Pink => PINK,
+        };
+        match appearance {
+            Appearance::Light => light,
+            Appearance::Dark => dark,
+        }
+    }
+}
+
+/// What an accent colours, as `AppKit` gives it in one appearance.
+struct Tint {
+    /// The accent itself: the edge of a hovered control, the trail of a progress, the tint of the current line.
+    base: u32,
+    /// What text in the accent colour starts from.
+    link: u32,
+    /// `selectedContentBackgroundColor`: a selected row or a default button, under white.
+    fill: u32,
+    /// `selectedTextBackgroundColor`.
+    selection: u32,
+}
+
+/// Blue in Aqua and Dark Aqua: `systemBlue`, `linkColor`, and the two selection colours. It is the colour of
+/// Multicolor too. The other accents give `controlAccentColor` for `base` and `link`, since `AppKit` keeps
+/// `systemBlue` and `linkColor` blue whatever the accent.
+const BLUE: (Tint, Tint) = (
+    Tint {
+        base: 0x0088ff,
+        link: 0x0068da,
+        fill: 0x0064e1,
+        selection: 0xb3d7ff,
+    },
+    Tint {
+        base: 0x0091ff,
+        link: 0x419cff,
+        fill: 0x0059d1,
+        selection: 0x3f638b,
+    },
+);
+
+const fn tint(base: u32, fill: u32, selection: u32) -> Tint {
+    Tint {
+        base,
+        link: base,
+        fill,
+        selection,
+    }
+}
+
+/// `controlAccentColor`, `selectedContentBackgroundColor` and `selectedTextBackgroundColor` of each accent
+/// in Aqua and Dark Aqua, read from `AppKit` on macOS 27 with the preference given as an argument.
+const GRAPHITE: (Tint, Tint) = (
+    tint(0x989898, 0x808080, 0xe0e0e0),
+    tint(0x8c8c8c, 0x696969, 0x696969),
+);
+const RED: (Tint, Tint) = (
+    tint(0xe0383e, 0xc4262b, 0xf6c4c5),
+    tint(0xff5257, 0xd13539, 0x8b5759),
+);
+const ORANGE: (Tint, Tint) = (
+    tint(0xf7821b, 0xd96b0a, 0xfddabb),
+    tint(0xf7821b, 0xc96003, 0x896647),
+);
+const YELLOW: (Tint, Tint) = (
+    tint(0xffc726, 0xe1ac15, 0xffeebe),
+    tint(0xffc600, 0xd19e00, 0x8b7a3f),
+);
+const GREEN: (Tint, Tint) = (
+    tint(0x62ba46, 0x4da033, 0xd0eac8),
+    tint(0x62ba46, 0x43932a, 0x5c7654),
+);
+const PURPLE: (Tint, Tint) = (
+    tint(0x953d96, 0x7d2a7e, 0xdfc5e0),
+    tint(0xa550a7, 0x803482, 0x705771),
+);
+const PINK: (Tint, Tint) = (
+    tint(0xf74f9e, 0xd93b86, 0xfdcbe2),
+    tint(0xf74f9e, 0xc93379, 0x89576e),
+);
 
 impl Fonts {
     /// The system font, which gpui calls `.SystemUIFont` and the font database `System Font`, and
@@ -142,12 +245,13 @@ const RADII: Radii = Radii {
     pill: 999.,
 };
 
-pub(super) fn colors_of(appearance: Appearance) -> Colors {
+pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let own = Colors::of(appearance);
     let system = match appearance {
         Appearance::Light => &AQUA,
         Appearance::Dark => &DARK_AQUA,
     };
+    let tint = accent.tint(appearance);
     let page = rgb(system.text_background);
     let label = rgb(system.label);
     let far_end = label;
@@ -191,7 +295,7 @@ pub(super) fn colors_of(appearance: Appearance) -> Colors {
     let inset = label_at(system.quaternary_label_alpha);
     let hover = label_at(0.07);
     let pressed = rgb(system.unemphasized_selection);
-    let current = tinted(system.blue, 0.12);
+    let current = tinted(tint.base, 0.12);
     let grounds = [
         page,
         surface,
@@ -219,7 +323,11 @@ pub(super) fn colors_of(appearance: Appearance) -> Colors {
         label_at(system.secondary_label_alpha),
         &on_page(&[current, removed_gutter, added_gutter]),
     );
-    let accent = reading(rgb(system.link), &on_page(&[current]));
+    // Graphite's selection in the dark is too light for the text over it.
+    let text_selection = moved(rgb(tint.selection), page, |selection| {
+        contrast(text, selection) >= BODY_TEXT
+    });
+    let accent_text = reading(rgb(tint.link), &on_page(&[current]));
     let success = reading(rgb(system.green), &on_page(&[success_background]));
     let warning = reading(rgb(system.orange), &on_page(&[warning_background]));
     let danger = reading(rgb(system.red), &on_page(&[danger_background]));
@@ -233,7 +341,10 @@ pub(super) fn colors_of(appearance: Appearance) -> Colors {
             contrast(fill, page) >= STRONG_FILL_AGAINST_PAGE
         })
     };
-    let accent_fill = rgb(system.selected_content);
+    // White reads on the fill, as on the strong fills: AppKit's yellow, orange and green are too light.
+    let accent_fill = moved(rgb(tint.fill), rgb(0x000000), |fill| {
+        contrast(white, fill) >= BODY_TEXT
+    });
 
     let code_text = |color: u32| reading(rgb(color), &[page, surface, added_line, removed_line]);
     let xcode = &system.xcode;
@@ -250,7 +361,7 @@ pub(super) fn colors_of(appearance: Appearance) -> Colors {
         overlay,
         raised,
         inset,
-        accent_border: rgb(system.blue),
+        accent_border: rgb(tint.base),
         icon_tile,
         success_fill,
         hover,
@@ -261,21 +372,21 @@ pub(super) fn colors_of(appearance: Appearance) -> Colors {
         text,
         sidebar_text: text,
         muted_text,
-        text_selection: rgb(system.selected_text),
+        text_selection,
         current,
-        current_border: tinted(system.blue, 0.3),
+        current_border: tinted(tint.base, 0.3),
         removed_line,
         added_line,
         removed_gutter,
         added_gutter,
         removed_word,
         added_word,
-        accent,
+        accent: accent_text,
         accent_fill: flat(accent_fill),
         accent_fill_hover: flat(mix(accent_fill, rgb(0x000000), 0.08)),
         accent_fill_pressed: mix(accent_fill, rgb(0x000000), 0.16),
         on_accent_fill: white,
-        merged_fill: strong_fill(system.selected_content),
+        merged_fill: strong_fill(tint.fill),
         closed_fill: strong_fill(system.red),
         warning,
         warning_background,
@@ -286,7 +397,7 @@ pub(super) fn colors_of(appearance: Appearance) -> Colors {
         danger,
         danger_background,
         danger_border,
-        trail: flat(rgb(system.blue)),
+        trail: flat(rgb(tint.base)),
         trail_done: flat(rgb(system.green)),
         page_wash: flat(page),
         scrim: black(shade.scrim),

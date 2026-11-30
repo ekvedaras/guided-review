@@ -56,25 +56,21 @@ static LIGHT: LazyLock<Arc<DiagramDrawer>> =
     LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Own(Appearance::Light))));
 static DARK: LazyLock<Arc<DiagramDrawer>> =
     LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Own(Appearance::Dark))));
-static MAC_LIGHT: LazyLock<Arc<DiagramDrawer>> =
-    LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Mac(Appearance::Light))));
-static MAC_DARK: LazyLock<Arc<DiagramDrawer>> =
-    LazyLock::new(|| Arc::new(DiagramDrawer::new(Theme::Mac(Appearance::Dark))));
-static OMARCHY: Mutex<Option<(Theme, Arc<DiagramDrawer>)>> = Mutex::new(None);
+/// The drawer of the last theme that has no static one: a Mac's accent has eight values and an Omarchy
+/// palette is the desktop's, so each is drawn for when it is asked for.
+static LAST_OTHER: Mutex<Option<(Theme, Arc<DiagramDrawer>)>> = Mutex::new(None);
 
 impl DiagramDrawer {
     pub fn for_theme(theme: Theme) -> Arc<Self> {
         match theme {
             Theme::Own(Appearance::Light) => Arc::clone(&LIGHT),
             Theme::Own(Appearance::Dark) => Arc::clone(&DARK),
-            Theme::Mac(Appearance::Light) => Arc::clone(&MAC_LIGHT),
-            Theme::Mac(Appearance::Dark) => Arc::clone(&MAC_DARK),
-            Theme::Omarchy(_) => Self::for_omarchy(theme),
+            Theme::Mac(..) | Theme::Omarchy(_) => Self::for_last_other(theme),
         }
     }
 
-    fn for_omarchy(theme: Theme) -> Arc<Self> {
-        let mut last = OMARCHY.lock().unwrap_or_else(PoisonError::into_inner);
+    fn for_last_other(theme: Theme) -> Arc<Self> {
+        let mut last = LAST_OTHER.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((drawn_for, drawer)) = last.as_ref()
             && *drawn_for == theme
         {

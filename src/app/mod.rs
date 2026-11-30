@@ -1281,6 +1281,12 @@ fn new_layout(
         cx.notify();
     })
     .detach();
+    cx.observe_window_activation(window, |_, window, cx| {
+        if window.is_window_active() {
+            Theme::follow_window(window, cx);
+        }
+    })
+    .detach();
     if !keeps_settings_focused {
         cx.focus_self(window);
     }

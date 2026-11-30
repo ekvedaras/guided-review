@@ -1,4 +1,4 @@
-use guided_review::app::components::palette::{Appearance, Theme};
+use guided_review::app::components::palette::{Appearance, MacAccent, Theme};
 use guided_review::platform::{OmarchyPalette, Os, ThemeColor};
 
 const DESKTOP: OmarchyPalette = OmarchyPalette {
@@ -17,15 +17,25 @@ const DESKTOP: OmarchyPalette = OmarchyPalette {
 #[test]
 fn macos_opens_in_the_mac_theme() {
     assert_eq!(
-        Theme::first(Os::MacOs.native_look(), None, Appearance::Dark),
-        Theme::Mac(Appearance::Dark)
+        Theme::first(
+            Os::MacOs.native_look(),
+            None,
+            Appearance::Dark,
+            MacAccent::Purple
+        ),
+        Theme::Mac(Appearance::Dark, MacAccent::Purple)
     );
 }
 
 #[test]
 fn linux_opens_in_the_app_s_own_theme() {
     assert_eq!(
-        Theme::first(Os::Linux.native_look(), None, Appearance::Light),
+        Theme::first(
+            Os::Linux.native_look(),
+            None,
+            Appearance::Light,
+            MacAccent::Purple
+        ),
         Theme::Own(Appearance::Light)
     );
 }
@@ -33,7 +43,12 @@ fn linux_opens_in_the_app_s_own_theme() {
 #[test]
 fn an_omarchy_desktop_s_theme_comes_before_the_os_s_look() {
     assert_eq!(
-        Theme::first(Os::MacOs.native_look(), Some(DESKTOP), Appearance::Light),
+        Theme::first(
+            Os::MacOs.native_look(),
+            Some(DESKTOP),
+            Appearance::Light,
+            MacAccent::Purple
+        ),
         Theme::Omarchy(DESKTOP)
     );
 }
