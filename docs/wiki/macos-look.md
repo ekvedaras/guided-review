@@ -19,14 +19,18 @@
 - **Clippy refuses a text size set directly** outside the palette module (`clippy.toml` `disallowed-methods`, as for `gpui::deferred` in [floating panels](floating-panels.md)), so new code takes a named size.
 - **Mac theme values follow Apple's system colours and metrics**: system greys for grounds, labels and separators, system blue as the default accent, SF Pro for text, Menlo or SF Mono for code, smaller radii, flat fills (a `Gradient` whose ends are one colour), soft shadows, 13 pt body text and Mac control heights. Diff green and red stay apart and pass the contrast check `tests/it/contrast.rs` runs for Omarchy.
 - **Accent**: read `AppleAccentColor` from macOS preferences; Multicolor (absent) and any unknown value give system blue. Read without starting a process where the platform crates allow it.
-- **Frosted sidebar**: on macOS the window is `Blurred`; the sidebar paints a translucent ground and everything else stays opaque.
+- **Frosted sidebar** (replaced by step 4b): on macOS the window is `Blurred`; the sidebar paints a translucent ground and everything else stays opaque.
 
 ## Steps
 
 1. **Named sizes.** Add `Sizes`, move every text size, control height and spacing step under `src/app` to it, add the clippy rule. No pixel changes for `Own`.
 2. **Mac theme.** Third `Theme` kind, picked on macOS; Mac colours, fonts, radii, flat fills, shadows, sizes. Snapshots can stage `Own` and the Mac theme.
 3. **Accent colour** from `AppleAccentColor`, blue fallback.
-4. **Frosted sidebar.**
+4. **Frosted sidebar.** Replaced by 4b on 2026-11-30: nobody can see the frost at 90% cover, and gpui blurs only the desktop behind the window, never the app's own content, which is what gives Mail and Finder their sidebar glow.
+4b. **Calmer grounds and a flush sidebar** (2026-11-30, after the maintainer found the dark Mac theme hard on the eyes). Mac theme only; `Own` and Omarchy do not change.
+    - Grounds: the neutrals lean cool, as Xcode's dark editor (`#1f1f24`) does, instead of AppKit's pure greys. The page is one step darker and cards and raised surfaces one step lighter, so a surface stands apart by its ground and leans less on borders. Light gets the same in proportion: a cool, near-white page, cards a step apart. Contrast tests pass for every accent.
+    - The frost goes: the window is opaque for every theme.
+    - Sidebar: flush with the window edges (no inset, no rounding, as Mail's), its own ground a step apart from the page in the same cool tint, a thin separator on the page side. The current row casts a faint, soft glow in the accent colour onto the sidebar around it (a large-blur shadow at low alpha): the part of Mail's colour-from-nearby look that can be drawn. The glow stays faint and text over it passes contrast.
 5. **Docs and evidence.** Glossary (`Theme`, `Sizes`), this page rewritten as decisions, change notes, PR with before and after pictures.
 
 ## Tests
