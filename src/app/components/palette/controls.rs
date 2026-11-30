@@ -55,13 +55,14 @@ pub enum OnOffLook {
     Switch,
 }
 
-/// What the title bar's action buttons show: their name and key, or only their icon.
+/// How the title bar's action buttons choose between showing their name and key and showing only their icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolbarLook {
-    /// The icon, the name and the key.
+    /// Always the icon, the name and the key.
     Labeled,
-    /// Only the icon, in a circle; the name and the key are in a tooltip, as a macOS toolbar's items.
-    IconOnly,
+    /// The name and key while the bar has room, then only the icon, in a circle with the name and key in a
+    /// tooltip, as a macOS toolbar's items collapse.
+    Adapts,
 }
 
 impl Colors {
@@ -111,7 +112,7 @@ impl Colors {
     pub fn toolbar_look(&self) -> ToolbarLook {
         match self.control_style {
             ControlStyle::Outlined => ToolbarLook::Labeled,
-            ControlStyle::Filled(_) => ToolbarLook::IconOnly,
+            ControlStyle::Filled(_) => ToolbarLook::Adapts,
         }
     }
 

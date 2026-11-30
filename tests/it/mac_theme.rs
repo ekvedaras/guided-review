@@ -449,7 +449,7 @@ fn a_mac_title_bar_shows_only_the_icon_of_its_actions_and_the_other_themes_their
     for theme in mac_themes() {
         assert_eq!(
             theme.colors().toolbar_look(),
-            ToolbarLook::IconOnly,
+            ToolbarLook::Adapts,
             "{theme:?}"
         );
     }

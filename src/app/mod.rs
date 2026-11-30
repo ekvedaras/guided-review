@@ -1229,8 +1229,13 @@ fn raise(window: &mut Window) {
     }
 }
 
+/// The size a review window opens at.
+pub(crate) fn opening_window_size() -> gpui::Size<gpui::Pixels> {
+    size(px(1200.), px(800.))
+}
+
 fn window_options(title: String, cx: &App) -> WindowOptions {
-    let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
+    let bounds = Bounds::centered(None, opening_window_size(), cx);
     WindowOptions {
         focus: takes_focus(),
         window_bounds: Some(WindowBounds::Windowed(bounds)),

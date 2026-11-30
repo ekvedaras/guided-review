@@ -179,6 +179,7 @@ mod symbol_edges;
 mod text_boxes;
 mod timestamp;
 mod toasts;
+mod toolbar_fit;
 mod tour_agent;
 mod tour_file;
 mod tour_skill;

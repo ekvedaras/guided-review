@@ -7,10 +7,10 @@ use gpui::{
 
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{CapGround, chord_caps};
-use super::palette::{Colors, ToolbarLook, inside_edge};
+use super::palette::{Colors, inside_edge};
 use super::tooltip::tooltip;
 use crate::app::keymap::keymap;
-use crate::viewer::{Chord, Command};
+use crate::viewer::{ActionForm, Chord, Command};
 
 /// How loud a button is. A screen has one `Primary`: the step the reader takes next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,27 +323,28 @@ const SWITCH_HEIGHT: f32 = 22.;
 const SWITCH_PADDING: f32 = 2.;
 const SWITCH_KNOB_WIDTH: f32 = 26.;
 
-/// An action of the window's title bar: the icon, the name and the key, or, where the theme draws only the
-/// icon, a circle with the name and the key in its tooltip. `tip` says more than the name where the action
-/// has more to say; the theme that draws the name always shows it.
+/// An action of the window's title bar: the icon, the name and the key, or only the icon in a circle with the
+/// name and the key in its tooltip, as `form` says. `tip` says more than the name where the action has more
+/// to say; the labelled form always shows the name.
 pub fn toolbar_action(
-    colors: &Colors,
     id: impl Into<ElementId>,
     icon: Icon,
     name: impl Into<SharedString>,
     tip: Option<SharedString>,
     command: Command,
+    form: ActionForm,
     cx: &App,
 ) -> Stateful<Div> {
+    let colors = &Colors::active(cx);
     let (kind, size) = (ButtonKind::Toolbar, colors.sizes.toolbar);
     let name = name.into();
-    match colors.toolbar_look() {
-        ToolbarLook::Labeled => icon_label_button(colors, id, kind, size, icon, name)
+    match form {
+        ActionForm::Labelled => icon_label_button(colors, id, kind, size, icon, name)
             .child(button_keys(colors, kind, command, cx))
             .when_some(tip, |button, tip| {
                 button.tooltip(tooltip(move |_| tip.clone()))
             }),
-        ToolbarLook::IconOnly => {
+        ActionForm::IconOnly => {
             let key = keymap(cx).first_chord(command).map(Chord::spelled);
             let tip = tip.unwrap_or_else(|| name.clone());
             button(colors, id, kind, size)

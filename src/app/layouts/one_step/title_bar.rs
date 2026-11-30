@@ -13,6 +13,7 @@ use gpui::{
 
 use super::OneStepLayout;
 use super::issue_card::{CardSide, issue_card};
+use super::title_bar_fit::{ActionKey, Drawn, Part, PartRole};
 use crate::app::components::button::{
     ButtonKind, button, button_keys, icon_label_button, toolbar_action,
 };
@@ -22,15 +23,15 @@ use crate::app::components::key_cap::{KeyLabel, key_cap};
 use crate::app::components::markdown_view::{InlineMarkdown, PreparedMarkdown};
 use crate::app::components::motion::{glide_to, glide_to_share};
 use crate::app::components::overlay::popover;
-use crate::app::components::palette::{Colors, Tone, TrailStage};
+use crate::app::components::palette::{Colors, Tone, ToolbarLook, TrailStage};
 use crate::app::components::scrollbar::scrollbar;
 use crate::app::components::thread_view::avatar_circle;
 use crate::app::components::title_bar::{TitleBarArea, TitleBarEdge};
 use crate::app::components::tooltip::tooltip;
 use crate::viewer::RelatedIssue;
 use crate::viewer::{
-    AutoMerge, CheckList, CheckState, Checks, Command, Intent, MergeChange, MergeOffer, Merging,
-    OpenPrStatus, PrStatus, Readiness,
+    ActionForm, AutoMerge, CheckList, CheckState, Checks, Command, Intent, MergeChange, MergeOffer,
+    Merging, OpenPrStatus, PrStatus, Readiness,
 };
 
 impl OneStepLayout {
@@ -38,6 +39,7 @@ impl OneStepLayout {
     pub(super) fn title_bar(
         &self,
         is_writing_tour: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let colors = Colors::active(cx);
@@ -54,25 +56,54 @@ impl OneStepLayout {
         let status = review.pr_status();
         let merge_in_flight = review.merge_in_flight();
         let merging = review.merging();
+        let issue_label = issue_label(&self.session.read(cx).review().related_issues());
+        let mut present: Vec<(ActionKey, SharedString)> = Vec::new();
+        if review.can_open_pr() {
+            present.push((ActionKey::OpenPr, "Open PR".into()));
+        }
+        present.extend(
+            issue_label
+                .as_ref()
+                .map(|(label, _)| (ActionKey::Issue, label.clone())),
+        );
+        present.extend(host.map(|host| (ActionKey::Host, host.name().into())));
+        present.push((ActionKey::Jump, "Jump".into()));
+        let window_width = window.viewport_size().width;
+        let icon_width = colors.button_height(colors.sizes.toolbar);
+        let adapts = colors.toolbar_look() == ToolbarLook::Adapts;
+        let forms = if adapts {
+            self.title_bar_fit
+                .borrow()
+                .forms(window_width, &present, icon_width)
+        } else {
+            vec![ActionForm::Labelled; present.len()]
+        };
+        let form_of = |key: ActionKey| {
+            present
+                .iter()
+                .zip(&forms)
+                .find_map(|((acts, _), form)| (*acts == key).then_some(*form))
+                .unwrap_or(ActionForm::Labelled)
+        };
         let jump = toolbar_action(
-            &colors,
             "title-bar-jump",
             Icon::Search,
             "Jump",
             None,
             Command::Jump,
+            form_of(ActionKey::Jump),
             cx,
         )
         .aria_label("Jump to a step or action")
         .on_click(cx.listener(|this, _, window, cx| this.act(Intent::ToggleJump, window, cx)));
         let open_on_host = host.map(|host| {
             toolbar_action(
-                &colors,
                 "title-bar-open-on-host",
                 Icon::ExternalLink,
                 host.name(),
                 None,
                 Command::OpenOnHost,
+                form_of(ActionKey::Host),
                 cx,
             )
             .aria_label(format!("Open on {}", host.name()))
@@ -80,12 +111,12 @@ impl OneStepLayout {
         });
         let open_pr = review.can_open_pr().then(|| {
             toolbar_action(
-                &colors,
                 "title-bar-open-pr",
                 Icon::PullRequest,
                 "Open PR",
                 Some("Ask your agent to open the PR: it types `pr it`".into()),
                 Command::OpenPr,
+                form_of(ActionKey::OpenPr),
                 cx,
             )
             .aria_label("Open PR")
@@ -172,48 +203,75 @@ impl OneStepLayout {
             -self.screen_list.scroll_px_offset_for_scrollbar().y,
             self.screen_list.max_offset_for_scrollbar().y,
         );
+        let mut parts = vec![Part::new(
+            PartRole::Shrinks(px(PR_TITLE_MIN_WIDTH)),
+            switch_pr,
+        )];
+        parts.extend(self.merge_route_parts(&colors, cx));
+        parts.extend(status.as_ref().map(|status| {
+            let chip = match status {
+                PrStatus::Open(open) => self.status_chip(&colors, open, cx).into_any_element(),
+                PrStatus::Merged => {
+                    closed_pr_chip(&colors, Tone::Accent, Icon::GitMerge, status.label())
+                        .into_any_element()
+                }
+                PrStatus::Closed => {
+                    closed_pr_chip(&colors, Tone::Danger, Icon::Close, status.label())
+                        .into_any_element()
+                }
+            };
+            Part::new(PartRole::Fixed, chip)
+        }));
+        parts.extend(
+            merging
+                .and_then(|merging| merge_button(&colors, merging, merge_in_flight, cx))
+                .map(|button| Part::new(PartRole::Fixed, button)),
+        );
+        parts.push(Part::new(PartRole::Spacer, div().flex_1()));
+        let action = |key: ActionKey, element: AnyElement| {
+            let name = present
+                .iter()
+                .find_map(|(acts, name)| (*acts == key).then(|| name.clone()))
+                .unwrap_or_default();
+            Part::new(PartRole::Action(key, name), element)
+        };
+        parts.push(action(ActionKey::Jump, jump.into_any_element()));
+        parts.extend(
+            self.issue_button(&colors, form_of(ActionKey::Issue), cx)
+                .map(|button| action(ActionKey::Issue, button.into_any_element())),
+        );
+        parts.extend(open_pr.map(|button| action(ActionKey::OpenPr, button.into_any_element())));
+        parts.extend(open_on_host.map(|button| action(ActionKey::Host, button.into_any_element())));
+        let (roles, elements) = Part::split(parts);
+        let drawn = Drawn {
+            window_width,
+            actions: present,
+            icon_width,
+            forms,
+            gap: colors.sizes.space.s2.to_pixels(window.rem_size()),
+            padding: colors.sizes.space.s4.to_pixels(window.rem_size()),
+            roles,
+            bar: cx.entity_id(),
+        };
+        let fit = Rc::clone(&self.title_bar_fit);
+        let row = div()
+            .flex_1()
+            .min_w_0()
+            .px(colors.sizes.space.s4)
+            .flex()
+            .items_center()
+            .gap(colors.sizes.space.s2)
+            .with_text_size(colors.sizes.text.body)
+            .children(elements)
+            .when(adapts, |row| {
+                row.child(div().absolute().size_full())
+                    .on_children_prepainted(move |bounds, _, cx| {
+                        fit.borrow_mut().measure(&drawn, &bounds, cx);
+                    })
+            });
         TitleBarArea::new("title-bar", gpui::transparent_black())
             .edge(TitleBarEdge::Open)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .px(colors.sizes.space.s4)
-                    .flex()
-                    .items_center()
-                    .gap(colors.sizes.space.s2)
-                    .with_text_size(colors.sizes.text.body)
-                    .child(switch_pr)
-                    .children(self.merge_route_parts(&colors, cx))
-                    .children(status.as_ref().map(|status| {
-                        match status {
-                            PrStatus::Open(open) => {
-                                self.status_chip(&colors, open, cx).into_any_element()
-                            }
-                            PrStatus::Merged => closed_pr_chip(
-                                &colors,
-                                Tone::Accent,
-                                Icon::GitMerge,
-                                status.label(),
-                            )
-                            .into_any_element(),
-                            PrStatus::Closed => {
-                                closed_pr_chip(&colors, Tone::Danger, Icon::Close, status.label())
-                                    .into_any_element()
-                            }
-                        }
-                    }))
-                    .children(
-                        merging.and_then(|merging| {
-                            merge_button(&colors, merging, merge_in_flight, cx)
-                        }),
-                    )
-                    .child(div().flex_1())
-                    .child(jump)
-                    .children(self.issue_button(&colors, cx))
-                    .children(open_pr)
-                    .children(open_on_host),
-            )
+            .child(row)
             .when(!is_writing_tour, |bar| {
                 bar.child(page_hairline(&colors, page_share))
             })
@@ -221,7 +279,7 @@ impl OneStepLayout {
 
     /// Beside the title: the PR author's picture, the branch it merges into, and the branch it comes
     /// from. Each is a child of the bar so that the head branch alone is cut, before the title.
-    fn merge_route_parts(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn merge_route_parts(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<Part> {
         let review = self.session.read(cx).review();
         let (Some(route), Some(sentence)) = (review.merge_route(), review.merge_route_sentence())
         else {
@@ -244,12 +302,13 @@ impl OneStepLayout {
                 ))
                 .into_any_element()
         });
+        let base_least = base_branch_min_width(&route.base.to_string(), cx);
         let mut base = explained("title-bar-base-branch");
         base.style().flex_shrink = Some(BASE_BRANCH_SHRINKS_BEFORE_TITLE);
         let mut base_chip = chip(colors, Tone::Neutral);
         base_chip.style().flex_shrink = Some(1.);
         let base = base
-            .min_w(base_branch_min_width(&route.base.to_string(), cx))
+            .min_w(base_least)
             .flex()
             .child(
                 base_chip
@@ -268,39 +327,34 @@ impl OneStepLayout {
             .text_color(colors.muted_text)
             .child(format!("← {}", route.head))
             .into_any_element();
-        picture.into_iter().chain([base, head]).collect()
+        picture
+            .map(|picture| Part::new(PartRole::Fixed, picture))
+            .into_iter()
+            .chain([
+                Part::new(PartRole::Shrinks(base_least), base),
+                Part::new(PartRole::Shrinks(Pixels::ZERO), head),
+            ])
+            .collect()
     }
 
     /// The review's issue, or how many there are; a click is the key `I`.
     fn issue_button(
         &self,
         colors: &Colors,
+        form: ActionForm,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let issues = self.session.read(cx).review().related_issues();
-        let (label, tip): (SharedString, SharedString) = match &*issues {
-            [] => return None,
-            [only] => (
-                only.link.label().into(),
-                only.title
-                    .as_deref()
-                    .map_or_else(|| format!("Open {}", only.link), str::to_owned)
-                    .into(),
-            ),
-            several => (
-                format!("{} issues", several.len()).into(),
-                "List the related issues".into(),
-            ),
-        };
+        let (label, tip) = issue_label(&issues)?;
         let several = issues.len() > 1;
         let list = (self.issue_list_open && several).then(|| self.issue_list(colors, &issues, cx));
         let button = toolbar_action(
-            colors,
             "title-bar-issue",
             Icon::CircleDot,
             label,
             several.then_some(tip),
             Command::OpenIssue,
+            form,
             cx,
         )
         .aria_label(if several {
@@ -675,6 +729,24 @@ impl OneStepLayout {
 const CHECKS_LIST_WIDTH: f32 = 340.;
 /// The keys that open the issue list's rows, in order.
 const ISSUE_KEYS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+/// The issue button's name, and what its tooltip says: one issue's title, or that several are listed.
+fn issue_label(issues: &[RelatedIssue]) -> Option<(SharedString, SharedString)> {
+    match issues {
+        [] => None,
+        [only] => Some((
+            only.link.label().into(),
+            only.title
+                .as_deref()
+                .map_or_else(|| format!("Open {}", only.link), str::to_owned)
+                .into(),
+        )),
+        several => Some((
+            format!("{} issues", several.len()).into(),
+            "List the related issues".into(),
+        )),
+    }
+}
+
 /// What the PR's name and title keep of the bar: its icon, the name (which never truncates), the
 /// chevron and the switch keys, with a few characters of title. Past it the title is cut with an ellipsis, down to
 /// nothing, and the controls to its right keep their width.

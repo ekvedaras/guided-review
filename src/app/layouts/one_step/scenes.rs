@@ -16,6 +16,7 @@ use crate::app::components::diff_view::RowGesture;
 use crate::app::components::finding_view::FindingBox;
 use crate::app::components::pr_switcher::PrSwitching;
 use crate::app::components::toast_stack::{ToastShelf, Toaster};
+use crate::app::opening_window_size;
 use crate::app::review_session::{ReviewSession, StagedReReview};
 use crate::app::snapshots::{Camera, StagedFinishReview, StagedGallery, sample_pr};
 use crate::app::updater::Updates;
@@ -126,10 +127,12 @@ enum Scene {
     AgentPicker,
     AgentThread,
     JumpPaletteScrolled,
+    TitleBarWide,
+    TitleBarTight,
 }
 
 impl Scene {
-    const ALL: [Self; 79] = [
+    const ALL: [Self; 81] = [
         Self::Settings,
         Self::JumpPalette,
         Self::PrSwitcher,
@@ -209,6 +212,8 @@ impl Scene {
         Self::AgentPicker,
         Self::AgentThread,
         Self::JumpPaletteScrolled,
+        Self::TitleBarWide,
+        Self::TitleBarTight,
     ];
 
     fn file_name(self) -> &'static str {
@@ -292,6 +297,17 @@ impl Scene {
             Self::AgentPicker => "99-agent-picker",
             Self::AgentThread => "100-agent-thread",
             Self::JumpPaletteScrolled => "102-jump-palette-scrolled",
+            Self::TitleBarWide => "103-title-bar-wide",
+            Self::TitleBarTight => "104-title-bar-tight",
+        }
+    }
+
+    /// The window width a scene is drawn at, where it is not the opening one.
+    const fn staged_window_width(self) -> Option<f32> {
+        match self {
+            Self::TitleBarWide => Some(1800.),
+            Self::TitleBarTight => Some(1100.),
+            _ => None,
         }
     }
 
@@ -311,7 +327,9 @@ impl Scene {
             )
         };
         match self {
-            Self::TitleBarIssue => vec![titled(9001, "Show the issue a review is about")],
+            Self::TitleBarIssue | Self::TitleBarWide | Self::TitleBarTight => {
+                vec![titled(9001, "Show the issue a review is about")]
+            }
             Self::TitleBarIssueCard => {
                 let title = "Show the issue a review is about in the title bar";
                 let details = IssueDetails {
@@ -1388,11 +1406,24 @@ impl OneStepLayout {
                 }
                 self.checks_hover.chip = scene == Scene::TitleBarChecksList;
             }
-            Scene::TitleBarIssue | Scene::TitleBarIssueCard | Scene::TitleBarIssueList => {
+            Scene::TitleBarIssue
+            | Scene::TitleBarIssueCard
+            | Scene::TitleBarIssueList
+            | Scene::TitleBarWide
+            | Scene::TitleBarTight => {
+                if let Some(width) = scene.staged_window_width() {
+                    window.resize(gpui::size(px(width), opening_window_size().height));
+                }
                 let issues = scene.staged_issues();
                 self.session.update(cx, |session, cx| {
                     session.stage_related_issues(issues, cx);
                 });
+                if matches!(scene, Scene::TitleBarWide | Scene::TitleBarTight)
+                    && let Some(origin) = Scene::staged_origin()
+                {
+                    self.session
+                        .update(cx, |session, cx| session.stage_pr_origin(origin, cx));
+                }
                 self.issue_hover.target = (scene == Scene::TitleBarIssueCard).then_some(0);
                 self.issue_list_open = scene == Scene::TitleBarIssueList;
             }
@@ -1625,9 +1656,17 @@ impl OneStepLayout {
                 self.session.update(cx, ReviewSession::unstage_pr_status);
                 self.checks_hover.chip = false;
             }
-            Scene::TitleBarIssue | Scene::TitleBarIssueCard | Scene::TitleBarIssueList => {
+            Scene::TitleBarIssue
+            | Scene::TitleBarIssueCard
+            | Scene::TitleBarIssueList
+            | Scene::TitleBarWide
+            | Scene::TitleBarTight => {
+                window.resize(opening_window_size());
                 self.session
                     .update(cx, ReviewSession::unstage_related_issues);
+                if matches!(scene, Scene::TitleBarWide | Scene::TitleBarTight) {
+                    self.session.update(cx, ReviewSession::unstage_pr_origin);
+                }
                 self.issue_hover = IssueHover::default();
                 self.issue_list_open = false;
             }

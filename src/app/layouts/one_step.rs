@@ -89,6 +89,7 @@ mod scroll;
 mod sidebar;
 mod stations_view;
 mod title_bar;
+mod title_bar_fit;
 
 actions!(
     one_step,
@@ -192,6 +193,8 @@ pub struct OneStepLayout {
     page_drag: ScrollbarDrag,
     issue_card_drag: ScrollbarDrag,
     frame_stats: FrameStatsHook,
+    /// What the title bar measured of its last frame, to decide which actions show their names.
+    title_bar_fit: Rc<std::cell::RefCell<title_bar_fit::TitleBarFit>>,
     #[cfg(feature = "snapshots")]
     _snapshots: Option<gpui::Task<()>>,
     jump: Entity<JumpPalette>,
@@ -410,6 +413,7 @@ impl OneStepLayout {
             page_drag: ScrollbarDrag::default(),
             issue_card_drag: ScrollbarDrag::default(),
             frame_stats,
+            title_bar_fit: Rc::default(),
             #[cfg(feature = "snapshots")]
             _snapshots: scenes::start(window, cx),
             jump,
@@ -1521,7 +1525,7 @@ impl Render for OneStepLayout {
                             .border_color(colors.subtle_border)
                             .shadow(colors.page_shadow())
                     })
-                    .child(self.title_bar(is_writing_tour, cx))
+                    .child(self.title_bar(is_writing_tour, window, cx))
                     .children(old_head.clone().map(|old_head| {
                         NewCommitsBanner::new(
                             old_head,

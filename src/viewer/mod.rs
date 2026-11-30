@@ -107,6 +107,7 @@ mod switch_to_guided;
 mod thread_actions;
 mod threads;
 mod toasts;
+mod toolbar_fit;
 mod tour_agent;
 mod tour_writing;
 mod typing_save;
@@ -302,6 +303,7 @@ pub use thread_actions::{
 };
 pub use threads::ThreadView;
 pub use toasts::{Toast, ToastId, ToastTone, Toasts};
+pub use toolbar_fit::{ActionForm, ActionWidths, fit_actions};
 pub use tour_agent::OpenOrigin;
 pub use tour_agent::{
     AgentChoice, AgentLinkOff, AgentRole, AgentStatus, AppAgent, HerdrRefused, LiveTerminal,
