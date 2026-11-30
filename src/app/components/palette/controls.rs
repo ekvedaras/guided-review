@@ -65,6 +65,27 @@ impl Colors {
         }
     }
 
+    /// The edge of a card or a box on the page: `outline` where the theme outlines what it frames, none where a
+    /// step of ground sets it apart.
+    pub fn card_outline(&self, outline: Rgba) -> Rgba {
+        self.control_outline(outline)
+    }
+
+    /// The line between two rows of one box or list: `line` where the theme draws one, none where spacing and
+    /// ground group the rows.
+    pub fn row_divider(&self, line: Rgba) -> Rgba {
+        self.control_outline(line)
+    }
+
+    /// The ground of a text field, and of a list or file row the settings show beside its fields: the page
+    /// where an outline frames them, a quiet fill where it does not.
+    pub fn well_fill(&self) -> Background {
+        match self.control_style {
+            ControlStyle::Outlined => self.background.into(),
+            ControlStyle::Filled(fills) => fills.track.into(),
+        }
+    }
+
     /// The shadow a control casts: `shadow` where the theme lifts its controls, none where they lie flat.
     pub fn control_lift(&self, shadow: Vec<BoxShadow>) -> Vec<BoxShadow> {
         match self.control_style {

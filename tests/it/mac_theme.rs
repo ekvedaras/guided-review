@@ -188,6 +188,38 @@ fn the_mac_theme_tells_controls_apart_by_a_fill_with_no_outline_or_shadow() {
 }
 
 #[test]
+fn the_mac_theme_draws_no_outline_on_boxes_or_divider_between_rows() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        assert_eq!(colors.card_outline(colors.subtle_border).a, 0., "{theme:?}");
+        assert_eq!(colors.row_divider(colors.subtle_border).a, 0., "{theme:?}");
+        assert_ne!(
+            colors.well_fill(),
+            colors.background.into(),
+            "{theme:?}: a field reads as one with no outline"
+        );
+    }
+}
+
+#[test]
+fn the_other_themes_keep_the_outlines_and_dividers_of_their_boxes() {
+    for theme in other_themes() {
+        let colors = theme.colors();
+        assert_eq!(
+            colors.card_outline(colors.subtle_border),
+            colors.subtle_border,
+            "{theme:?}"
+        );
+        assert_eq!(
+            colors.row_divider(colors.subtle_border),
+            colors.subtle_border,
+            "{theme:?}"
+        );
+        assert_eq!(colors.well_fill(), colors.background.into(), "{theme:?}");
+    }
+}
+
+#[test]
 fn the_other_themes_keep_their_outlined_controls() {
     for theme in other_themes() {
         let colors = theme.colors();

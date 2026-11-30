@@ -85,8 +85,8 @@ impl SettingsPanel {
                         .flex_col()
                         .rounded(px(colors.radii.control))
                         .border_1()
-                        .border_color(colors.subtle_border)
-                        .bg(colors.background)
+                        .border_color(colors.card_outline(colors.subtle_border))
+                        .bg(colors.well_fill())
                         .children(rows),
                 )
         });
@@ -233,7 +233,8 @@ impl SettingsPanel {
             .items_center()
             .gap(colors.sizes.space.s3)
             .when(has_rule_above, |row| {
-                row.border_t_1().border_color(colors.subtle_border)
+                row.border_t_1()
+                    .border_color(colors.row_divider(colors.subtle_border))
             })
             .child(div().flex_1().min_w_0().child(command.label()))
             .child(div().w(px(190.)).flex_none().child(keys))

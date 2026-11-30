@@ -308,7 +308,8 @@ impl SettingsPanel {
                         .flex_col()
                         .gap(colors.sizes.space.s1p5)
                         .when(row > 0, |line| {
-                            line.border_t_1().border_color(colors.subtle_border)
+                            line.border_t_1()
+                                .border_color(colors.row_divider(colors.subtle_border))
                         })
                         .child(
                             div()
@@ -399,8 +400,8 @@ impl SettingsPanel {
                     .flex_col()
                     .rounded(px(colors.radii.control))
                     .border_1()
-                    .border_color(colors.subtle_border)
-                    .bg(colors.background)
+                    .border_color(colors.card_outline(colors.subtle_border))
+                    .bg(colors.well_fill())
                     .children(rows),
             )
             .child(

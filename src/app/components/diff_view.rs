@@ -469,7 +469,7 @@ pub fn piece_row(colors: &Colors) -> Div {
     div()
         .w_full()
         .border_x_1()
-        .border_color(colors.subtle_border)
+        .border_color(colors.card_outline(colors.subtle_border))
 }
 
 pub const PIECE_HEADER_HEIGHT: Pixels = px(34.);
@@ -547,7 +547,7 @@ impl RenderOnce for PieceHeader {
                     .rounded_b(px(colors.radii.card))
                     .shadow(colors.card_shadow())
             })
-            .border_color(colors.subtle_border)
+            .border_color(colors.card_outline(colors.subtle_border))
             .with_text_size(colors.sizes.text.body)
             .children(self.fold_toggle)
             .child(

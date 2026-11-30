@@ -272,9 +272,9 @@ fn file_row(colors: &Colors, path: SharedString, is_invalid: bool) -> gpui::Div 
         .border_color(if is_invalid {
             colors.danger
         } else {
-            colors.subtle_border
+            colors.card_outline(colors.subtle_border)
         })
-        .bg(colors.background)
+        .bg(colors.well_fill())
         .child(sized_icon(Icon::FileText, colors.muted_text, px(16.)))
         .child(
             div()

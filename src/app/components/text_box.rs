@@ -101,7 +101,7 @@ impl RenderOnce for Field {
             .frame
             .rounded(px(colors.radii.control))
             .border_1()
-            .bg(colors.background)
+            .bg(colors.well_fill())
             .cursor(CursorStyle::IBeam);
         if self.focus.is_focused(window) {
             frame
@@ -111,8 +111,8 @@ impl RenderOnce for Field {
             frame.border_color(colors.danger)
         } else {
             frame
-                .border_color(colors.border)
-                .hover(|frame| frame.border_color(colors.muted_text))
+                .border_color(colors.control_outline(colors.border))
+                .hover(|frame| frame.border_color(colors.control_outline(colors.muted_text)))
         }
     }
 }
