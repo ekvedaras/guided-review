@@ -23,6 +23,16 @@ pub struct CommentsListRow {
     pub is_resolved: bool,
     pub is_outdated: bool,
     pub is_under_cursor: bool,
+    /// The chars of the shown texts the search matched.
+    pub matched: CommentsRowMarks,
+}
+
+/// Chars of the author, the first line and the place of a row that a search matched.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommentsRowMarks {
+    pub author: Vec<usize>,
+    pub first_line: Vec<usize>,
+    pub place: Vec<usize>,
 }
 
 /// The rows of one screen, under its heading: "Step 3 · Title", "Safety net", a basic tour's file, or
@@ -298,9 +308,23 @@ impl CommentsList {
     }
 
     fn row_at(&self, position: usize, listed: &ListedThread) -> CommentsListRow {
+        let row = row_of(listed);
         CommentsListRow {
             is_under_cursor: self.stop_of(position) == Some(self.cursor),
-            ..row_of(listed)
+            matched: self.marks_of(&row),
+            ..row
+        }
+    }
+
+    fn marks_of(&self, row: &CommentsListRow) -> CommentsRowMarks {
+        let mut marks = self
+            .query
+            .highlights_in(&[&row.author, &row.first_line, &row.place])
+            .into_iter();
+        CommentsRowMarks {
+            author: marks.next().unwrap_or_default(),
+            first_line: marks.next().unwrap_or_default(),
+            place: marks.next().unwrap_or_default(),
         }
     }
 
@@ -342,6 +366,7 @@ fn row_of(listed: &ListedThread) -> CommentsListRow {
         is_resolved: thread.is_resolved,
         is_outdated: thread.is_outdated,
         is_under_cursor: false,
+        matched: CommentsRowMarks::default(),
     }
 }
 

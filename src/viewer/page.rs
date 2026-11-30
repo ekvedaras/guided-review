@@ -13,7 +13,7 @@ use crate::findings::FindingId;
 
 pub use rows::{
     BinaryFileRow, BoxEdges, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl,
-    FullDiffControl, HunkGapRow, PageRow, PieceHeading, PieceLabel, ReviewerSummaryRow,
+    FullDiffControl, HunkGapRow, PageRow, PieceHeading, PieceLabel, PieceMarks, ReviewerSummaryRow,
     RouteStopRow, ScreenFooter, ShownLine, StepHeading, StepIntro, StepNotes, SummaryColumns,
     SummaryStatsRow, ThreadRowPlace, Toolbar, line_count, pluralised,
 };

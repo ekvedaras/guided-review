@@ -1,6 +1,6 @@
 use guided_review::file_path::FilePath;
 use guided_review::pieces::PieceId;
-use guided_review::viewer::PieceLabel;
+use guided_review::viewer::{PieceLabel, PieceMarks, SearchQuery};
 
 fn path(text: &str) -> FilePath {
     FilePath::new(text).unwrap()
@@ -151,5 +151,19 @@ fn a_symbol_shows_its_name_and_a_whole_file_its_file_name() {
     assert_eq!(
         label("app/Order.php").shown_name().as_deref(),
         Some("Order.php")
+    );
+}
+
+#[test]
+fn a_search_marks_the_letters_of_the_symbol_the_folder_and_the_file_name_it_matches() {
+    let marks = label("app/Order.php#Order::total").matched_by(&SearchQuery::new("tot app ord"));
+
+    assert_eq!(
+        marks,
+        PieceMarks {
+            symbol_name: vec![0, 1, 2],
+            folder: vec![0, 1, 2],
+            file_name: vec![0, 1, 2],
+        }
     );
 }

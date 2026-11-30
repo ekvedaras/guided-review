@@ -20,12 +20,13 @@ use crate::app::code_links::open_link;
 use crate::app::prose_selection::ProseSelections;
 use crate::image_facts::{PixelSize, is_svg_path};
 use crate::viewer::{
-    Block, Capture, ColumnAlignment, FenceLine, Markdown, Run, Span, Table, fence_lines,
+    Block, Capture, ColumnAlignment, FenceLine, Markdown, Run, Span, Table, byte_runs, fence_lines,
 };
 
 use super::diagram::{DiagramSet, DiagramView};
-use super::diff_view::with_selection;
+use super::diff_view::{laid_over, with_selection};
 use super::icon::{Icon, sized_icon};
+use super::matched_text::match_style;
 use super::motion::turn_to;
 use super::palette::{Colors, Tone, inside_edge};
 use super::picture_zoom::{ZoomedPicture, zoom_picture};
@@ -757,6 +758,7 @@ fn table_view(
                             &format!("{row_key}-{index}"),
                             selectable_as,
                             Tone::Neutral,
+                            &[],
                             cx,
                         ));
                     cell_view.style().flex_grow = Some(column.weight);
@@ -916,6 +918,8 @@ pub struct InlineMarkdown {
     text: Rc<InlineText>,
     ground: Tone,
     selectable: bool,
+    /// The chars of the shown text (`plain_text`) a search matched.
+    matched: Vec<usize>,
 }
 
 impl InlineMarkdown {
@@ -925,7 +929,19 @@ impl InlineMarkdown {
             text: parsed_inline(source),
             ground: Tone::Neutral,
             selectable: false,
+            matched: Vec::new(),
         }
+    }
+
+    /// What `source` shows as text, with its markup gone: the text a search's matches count in.
+    pub fn plain_text(source: &str) -> SharedString {
+        parsed_inline(source).text.clone()
+    }
+
+    /// The letters at `marks` of the plain text drawn in the theme's match colour.
+    pub fn matching(mut self, marks: &[usize]) -> Self {
+        self.matched = marks.to_vec();
+        self
     }
 
     /// The reader can drag over it and copy it, as a body of its own under its key. Not for text
@@ -957,6 +973,7 @@ impl RenderOnce for InlineMarkdown {
             &self.key,
             self.selectable.then_some(&self.key),
             self.ground,
+            &self.matched,
             cx,
         )
     }
@@ -1019,6 +1036,7 @@ fn inline_text(
             key,
             selectable_as,
             Tone::Neutral,
+            &[],
             cx,
         ))
         .into_any_element()
@@ -1121,6 +1139,7 @@ fn styled_text(
     key: &str,
     selectable_as: Option<&SharedString>,
     ground: Tone,
+    matched: &[usize],
     cx: &mut App,
 ) -> AnyElement {
     let row = selectable_as.map(|body| {
@@ -1130,6 +1149,7 @@ fn styled_text(
         )
     });
     let highlights = inline.highlights(colors);
+    let highlights = matched_over(colors, &inline.text, highlights, matched);
     let highlights = match row
         .as_ref()
         .and_then(|(body, row)| ProseSelections::range_on(body, *row, inline.text.len(), cx))
@@ -1157,6 +1177,21 @@ fn styled_text(
             .into_any_element(),
         None => text,
     }
+}
+
+/// The theme's match style laid over the runs' own, for the chars at `marks`.
+fn matched_over(
+    colors: &Colors,
+    text: &str,
+    highlights: Vec<(Range<usize>, HighlightStyle)>,
+    marks: &[usize],
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    let style = match_style(colors);
+    byte_runs(text, marks)
+        .into_iter()
+        .fold(highlights, |highlights, run| {
+            laid_over(&highlights, run, style)
+        })
 }
 
 fn styled_links(styled: StyledText, inline: &Rc<InlineText>, key: &str) -> AnyElement {

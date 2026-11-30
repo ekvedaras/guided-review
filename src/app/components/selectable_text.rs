@@ -10,6 +10,7 @@ use crate::app::code_selection::TextSpot;
 use crate::app::prose_selection::ProseSelections;
 
 use super::diff_view::{byte_at, with_selection};
+use super::matched_text::match_highlights;
 use super::palette::Colors;
 
 /// Plain words the reader can drag over and copy, as a body of their own under the key: a
@@ -19,6 +20,8 @@ use super::palette::Colors;
 pub struct SelectableText {
     key: SharedString,
     text: SharedString,
+    /// The chars a search matched.
+    matched: Vec<usize>,
 }
 
 impl SelectableText {
@@ -26,7 +29,14 @@ impl SelectableText {
         Self {
             key: key.into(),
             text: text.into(),
+            matched: Vec::new(),
         }
+    }
+
+    /// The letters at `marks` drawn in the theme's match colour.
+    pub fn matching(mut self, marks: &[usize]) -> Self {
+        self.matched = marks.to_vec();
+        self
     }
 }
 
@@ -34,10 +44,12 @@ impl RenderOnce for SelectableText {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         ProseSelections::body_drawn(&self.key, cx);
         let row = ProseSelections::text_drawn(&self.key, self.text.clone(), cx);
-        let highlights = ProseSelections::range_on(&self.key, row, self.text.len(), cx)
-            .map_or_else(Vec::new, |selected| {
-                with_selection(&[], selected, Colors::active(cx).text_selection)
-            });
+        let colors = Colors::active(cx);
+        let matches = match_highlights(&colors, &self.text, &self.matched);
+        let highlights = match ProseSelections::range_on(&self.key, row, self.text.len(), cx) {
+            Some(selected) => with_selection(&matches, selected, colors.text_selection),
+            None => matches,
+        };
         let styled = StyledText::new(self.text).with_highlights(highlights);
         let layout = styled.layout().clone();
         selectable_text(styled.into_any_element(), Some((self.key, row)), layout)

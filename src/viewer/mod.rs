@@ -151,7 +151,9 @@ pub use comments::{
     CommentDraft, CommentPlace, CommentProblem, CommentRefusal, CommentResult, QueuedComment,
     SendMode, Sending,
 };
-pub use comments_list::{CommentsList, CommentsListRow, CommentsSection, ScreenGroup, ThreadVisit};
+pub use comments_list::{
+    CommentsList, CommentsListRow, CommentsRowMarks, CommentsSection, ScreenGroup, ThreadVisit,
+};
 pub use diff_display::{
     ChangeId, DiffHunk, Edge, FilesAtHead, FilesAtHeadRequest, HiddenLines, MoreContext,
     hidden_lines_after, hidden_lines_before,
@@ -178,7 +180,7 @@ pub use fix_requests::{
     FixNote, FixReply, FixRequest, FixRequests, FixState, FixTiming, NoFixRequest,
 };
 pub use focused_change::{ChangeInView, PageChange, ReadStep};
-pub use fuzzy::{Found, MatchKind, Rank, SearchQuery};
+pub use fuzzy::{Found, MatchKind, Rank, SearchQuery, byte_runs};
 pub use guided_tour::{GuidedTourBanner, GuidedTourProgress, GuidedTourRefusal, GuidedTourStage};
 pub use hand_offs::{
     AgentReplied, AgentReplyDone, AgentReplyRefused, AgentReplyRequest, HandOff, HandOffButton,
@@ -228,7 +230,7 @@ pub use outdated_lines::{FollowedLines, follow_outdated};
 pub use overview::{OverviewFile, OverviewPage, OverviewStats};
 pub use page::{
     BinaryFileRow, BoxEdges, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl,
-    FullDiffControl, HunkGapRow, Page, PageRow, PieceHeading, PieceLabel, PinnedHeader,
+    FullDiffControl, HunkGapRow, Page, PageRow, PieceHeading, PieceLabel, PieceMarks, PinnedHeader,
     ReviewerSummaryRow, RouteStopRow, ScreenFooter, SelectedRows, ShownLine, StepHeading,
     StepIntro, StepNotes, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, line_count,
     pluralised,
@@ -306,9 +308,9 @@ pub use toasts::{Toast, ToastId, ToastTone, Toasts};
 pub use toolbar_fit::{ActionForm, ActionWidths, fit_actions};
 pub use tour_agent::OpenOrigin;
 pub use tour_agent::{
-    AgentChoice, AgentLinkOff, AgentRole, AgentStatus, AppAgent, HerdrRefused, LiveTerminal,
-    OwnAgentHandOff, ReviewAgentStart, SendOutcome, TerminalId, TourAgentPort, TourAgentStart,
-    TourAgentState, TourAgents, TourKind, WriterHandOver,
+    AgentChoice, AgentLinkOff, AgentRole, AgentStatus, AppAgent, ChoiceMarks, HerdrRefused,
+    LiveTerminal, OwnAgentHandOff, ReviewAgentStart, SendOutcome, TerminalId, TourAgentPort,
+    TourAgentStart, TourAgentState, TourAgents, TourKind, WriterHandOver,
 };
 pub use tour_writing::{TourWriting, WritingPhase, WritingStage};
 pub use typing_save::TypingSave;

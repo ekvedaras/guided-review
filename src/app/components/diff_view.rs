@@ -402,7 +402,7 @@ pub(super) fn with_selection(
 }
 
 /// Lays `style` over the styles in `range`; the styles must stay sorted and apart.
-fn laid_over(
+pub(super) fn laid_over(
     highlights: &[(Range<usize>, HighlightStyle)],
     selected: Range<usize>,
     selection_style: HighlightStyle,

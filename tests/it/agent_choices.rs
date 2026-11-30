@@ -5,8 +5,8 @@ use crate::support::fake_ports::{FakeHost, SentLog};
 use crate::support::fake_tour_agent::{FakeTourAgent, TourAgentCall};
 use guided_review::review_subject::{BranchName, ReviewSubject};
 use guided_review::viewer::{
-    AgentChoice, AgentLinkOff, AgentRole, AgentStatus, TerminalId, TourAgentPort, TourAgentState,
-    TourAgents,
+    AgentChoice, AgentLinkOff, AgentRole, AgentStatus, ChoiceMarks, SearchQuery, TerminalId,
+    TourAgentPort, TourAgentState, TourAgents,
 };
 
 const PR_9: &str = "https://github.com/acme/shop/pull/9";
@@ -178,4 +178,21 @@ fn the_agent_can_be_picked_by_hand_while_herdr_answers() {
     assert!(TourAgentState::None.can_pick());
     assert!(!TourAgentState::Unknown.can_pick());
     assert!(!TourAgentState::LinkOff(AgentLinkOff::ServerNotRunning).can_pick());
+}
+
+#[test]
+fn a_search_marks_the_letters_it_matched_in_the_name_terminal_checkout_and_folder_of_a_choice() {
+    let one = choice("t6k", "claude-a", "fix/412-short-expiry");
+
+    let marks = one.matched_by(&SearchQuery::new("claude exp shop t6"));
+
+    assert_eq!(
+        marks,
+        ChoiceMarks {
+            space: vec![0, 1, 2, 3, 4, 5],
+            terminal: vec![0, 1],
+            checkout: vec![5, 6, 7, 8, 26, 27, 28],
+            folder: vec![],
+        }
+    );
 }

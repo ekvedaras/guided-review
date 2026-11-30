@@ -254,6 +254,11 @@ impl PrSwitcher {
         }
     }
 
+    /// The chars of each of `parts` that the filter matches, for a row shown in parts.
+    pub fn matches_in(&self, parts: &[&str]) -> Vec<Vec<usize>> {
+        SearchQuery::new(&self.filter).highlights_in(parts)
+    }
+
     pub fn filter(&mut self, text: &str) {
         text.clone_into(&mut self.filter);
         self.apply_filter();

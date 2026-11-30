@@ -21,6 +21,7 @@ use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
+use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
@@ -443,11 +444,11 @@ impl CommentsSheet {
         } else {
             colors.text
         };
-        let first_line = div()
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .child(row.first_line.clone());
+        let first_line = div().flex_1().min_w_0().truncate().child(matched_text(
+            colors,
+            row.first_line.clone(),
+            &row.matched.first_line,
+        ));
         let first_line = if row.is_suggestion {
             first_line.italic().text_color(colors.muted_text)
         } else {
@@ -486,7 +487,11 @@ impl CommentsSheet {
                 .truncate()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(text)
-                .child(row.author.clone()),
+                .child(matched_text(
+                    colors,
+                    row.author.clone(),
+                    &row.matched.author,
+                )),
         )
         .child(first_line)
         .child(
@@ -497,7 +502,7 @@ impl CommentsSheet {
                 .font_family(colors.fonts.code)
                 .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
-                .child(row.place.clone()),
+                .child(matched_text(colors, row.place.clone(), &row.matched.place)),
         )
         .child(
             div()

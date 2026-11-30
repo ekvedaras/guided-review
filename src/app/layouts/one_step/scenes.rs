@@ -124,6 +124,8 @@ enum Scene {
     GithubCardLongState,
     FilesList,
     FilesListSearch,
+    /// The jump palette after typing a query, which marks the letters it matched.
+    JumpPaletteSearch,
     AgentPicker,
     AgentThread,
     JumpPaletteScrolled,
@@ -132,7 +134,7 @@ enum Scene {
 }
 
 impl Scene {
-    const ALL: [Self; 81] = [
+    const ALL: [Self; 82] = [
         Self::Settings,
         Self::JumpPalette,
         Self::PrSwitcher,
@@ -209,6 +211,7 @@ impl Scene {
         Self::GithubCardLongState,
         Self::FilesList,
         Self::FilesListSearch,
+        Self::JumpPaletteSearch,
         Self::AgentPicker,
         Self::AgentThread,
         Self::JumpPaletteScrolled,
@@ -294,6 +297,7 @@ impl Scene {
             Self::GithubCardLongState => "101-sidebar-github-card-long-state",
             Self::FilesList => "97-files-list",
             Self::FilesListSearch => "98-files-list-search",
+            Self::JumpPaletteSearch => "100-jump-palette-search",
             Self::AgentPicker => "99-agent-picker",
             Self::AgentThread => "100-agent-thread",
             Self::JumpPaletteScrolled => "102-jump-palette-scrolled",
@@ -1433,6 +1437,18 @@ impl OneStepLayout {
                         .update(cx, |session, cx| session.stage_pr_origin(origin, cx));
                 }
             }
+            Scene::JumpPaletteSearch => {
+                let query = "sett pan";
+                let groups = self
+                    .session
+                    .read(cx)
+                    .review()
+                    .palette(query, running_build());
+                self.jump.update(cx, |palette, cx| {
+                    palette.open(Vec::new(), window, cx);
+                    palette.stage_query(query, groups, cx);
+                });
+            }
             Scene::JumpActions => {
                 let query = ">";
                 let groups = self
@@ -1459,7 +1475,10 @@ impl OneStepLayout {
             | Scene::SettingsComments => self
                 .settings
                 .update(cx, |settings, cx| settings.close(window, cx)),
-            Scene::JumpPalette | Scene::JumpActions | Scene::JumpPaletteScrolled => self
+            Scene::JumpPalette
+            | Scene::JumpActions
+            | Scene::JumpPaletteSearch
+            | Scene::JumpPaletteScrolled => self
                 .jump
                 .update(cx, |palette, cx| palette.close(window, cx)),
             Scene::PrSwitcher | Scene::PrSwitcherEnd => self

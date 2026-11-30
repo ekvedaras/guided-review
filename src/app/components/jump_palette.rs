@@ -11,12 +11,13 @@ use gpui::{
 use crate::pieces::PieceId;
 use crate::viewer::{
     JumpPlace, JumpTarget, ListCursor, PaletteAction, PaletteEntry, PaletteGroup, PaletteGroupKind,
-    PieceLabel, Presence, ScrolledLine, ScrolledList,
+    PieceLabel, PieceMarks, Presence, ScrolledLine, ScrolledList, SearchQuery,
 };
 
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{CapGround, KeyLabel, chord_caps, key_hint};
 use super::markdown_view::InlineMarkdown;
+use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
@@ -70,31 +71,41 @@ struct ShownEntry {
     detail: Option<SharedString>,
 }
 
+/// A label with the chars of its shown text that the query matched.
 enum ShownLabel {
-    Step(SharedString),
-    Piece(PieceLabel),
-    Action(&'static str),
+    Step(SharedString, Vec<usize>),
+    Piece(PieceLabel, PieceMarks),
+    Action(&'static str, Vec<usize>),
 }
 
 impl ShownEntry {
-    fn of(entry: PaletteEntry) -> Self {
+    fn of(entry: PaletteEntry, query: &SearchQuery) -> Self {
+        let piece = |id: &PieceId| {
+            let label = PieceLabel::of(id);
+            let marks = label.matched_by(query);
+            ShownLabel::Piece(label, marks)
+        };
         let (label, detail) = match &entry {
             PaletteEntry::Place(target) => (
                 match &target.place {
                     JumpPlace::StepTop | JumpPlace::Overview => {
-                        ShownLabel::Step(target.label().into_owned().into())
+                        let title = InlineMarkdown::plain_text(&target.label());
+                        let marks = query.highlights_in(&[&title]).concat();
+                        ShownLabel::Step(target.label().into_owned().into(), marks)
                     }
-                    JumpPlace::File(path) => {
-                        ShownLabel::Piece(PieceLabel::of(&PieceId::whole_file(path.clone())))
-                    }
-                    JumpPlace::Line(line) => {
-                        ShownLabel::Piece(PieceLabel::of(&PieceId::whole_file(line.path.clone())))
-                    }
-                    JumpPlace::Piece(id) => ShownLabel::Piece(PieceLabel::of(id)),
+                    JumpPlace::File(path) => piece(&PieceId::whole_file(path.clone())),
+                    JumpPlace::Line(line) => piece(&PieceId::whole_file(line.path.clone())),
+                    JumpPlace::Piece(id) => piece(id),
                 },
                 target.detail().map(|detail| detail.to_owned().into()),
             ),
-            PaletteEntry::Action(action) => (ShownLabel::Action(action.label()), None),
+            PaletteEntry::Action(action) => (
+                ShownLabel::Action(
+                    action.label(),
+                    query.highlights_in(&[action.label()]).concat(),
+                ),
+                None,
+            ),
         };
         Self {
             entry,
@@ -211,6 +222,7 @@ impl JumpPalette {
 
     pub fn set_groups(&mut self, groups: Vec<PaletteGroup>, cx: &App) {
         let colors = Colors::active(cx);
+        let query = SearchQuery::new(&self.query);
         self.rows.clear();
         let mut index = 0;
         for group in groups {
@@ -218,7 +230,7 @@ impl JumpPalette {
             for entry in group.entries {
                 self.rows.push(ShownRow::Entry {
                     index,
-                    entry: Box::new(ShownEntry::of(entry)),
+                    entry: Box::new(ShownEntry::of(entry, &query)),
                 });
                 index += 1;
             }
@@ -334,13 +346,19 @@ impl JumpPalette {
         let colors = Colors::active(cx);
         let is_selected = index == self.selected;
         let label = match &shown.label {
-            ShownLabel::Step(title) => div()
+            ShownLabel::Step(title, marks) => div()
                 .min_w_0()
                 .truncate()
-                .child(InlineMarkdown::new(format!("jump-label-{index}"), title))
+                .child(InlineMarkdown::new(format!("jump-label-{index}"), title).matching(marks))
                 .into_any_element(),
-            ShownLabel::Piece(label) => piece_label(&colors, label.clone()).into_any_element(),
-            ShownLabel::Action(name) => div().min_w_0().truncate().child(*name).into_any_element(),
+            ShownLabel::Piece(label, marks) => {
+                piece_label(&colors, label.clone(), marks).into_any_element()
+            }
+            ShownLabel::Action(name, marks) => div()
+                .min_w_0()
+                .truncate()
+                .child(matched_text(&colors, *name, marks))
+                .into_any_element(),
         };
         let detail = shown.detail.as_ref().map(|detail| {
             div()
@@ -367,8 +385,8 @@ impl JumpPalette {
         )
         .h(colors.sizes.control.regular)
         .aria_label(match &shown.label {
-            ShownLabel::Action(name) => (*name).to_owned(),
-            ShownLabel::Step(_) | ShownLabel::Piece(_) => format!("Jump to result {}", index + 1),
+            ShownLabel::Action(name, _) => (*name).to_owned(),
+            ShownLabel::Step(..) | ShownLabel::Piece(..) => format!("Jump to result {}", index + 1),
         })
         .on_click(cx.listener(move |this, _, window, cx| {
             this.selected = index;
@@ -405,7 +423,7 @@ fn heading_row(colors: &Colors, group: PaletteGroupKind) -> impl IntoElement {
 
 /// A file or symbol target as `folder/` dim, then the file name, then the symbol, so the end of a
 /// long path is what stays readable.
-fn piece_label(colors: &Colors, label: PieceLabel) -> impl IntoElement {
+fn piece_label(colors: &Colors, label: PieceLabel, marks: &PieceMarks) -> impl IntoElement {
     let PieceLabel {
         folder,
         file_name: file,
@@ -424,7 +442,7 @@ fn piece_label(colors: &Colors, label: PieceLabel) -> impl IntoElement {
             div()
                 .flex_none()
                 .font_weight(FontWeight::MEDIUM)
-                .child(SharedString::from(name))
+                .child(matched_text(colors, name, &marks.symbol_name))
         }))
         .child(
             div()
@@ -440,13 +458,13 @@ fn piece_label(colors: &Colors, label: PieceLabel) -> impl IntoElement {
                         .overflow_hidden()
                         .text_ellipsis_start()
                         .text_color(colors.muted_text)
-                        .child(SharedString::from(folder)),
+                        .child(matched_text(colors, folder, &marks.folder)),
                 )
                 .child(
                     div()
                         .flex_none()
                         .when(symbol.is_some(), |file| file.text_color(colors.muted_text))
-                        .child(SharedString::from(file)),
+                        .child(matched_text(colors, file, &marks.file_name)),
                 ),
         )
 }

@@ -12,14 +12,15 @@ use gpui::{
 };
 
 use crate::viewer::{
-    AgentChoice, AgentRole, AgentStatus, ListCursor, Presence, ScrolledLine, ScrolledList,
-    TerminalId,
+    AgentChoice, AgentRole, AgentStatus, ChoiceMarks, ListCursor, Presence, ScrolledLine,
+    ScrolledList, SearchQuery, TerminalId,
 };
 
 use super::button::{ButtonKind, ButtonSize, icon_button, icon_label_button};
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
+use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
@@ -60,6 +61,8 @@ pub struct AgentPicker {
     query: String,
     /// The terminals the query keeps, one row each.
     shown: Vec<AgentChoice>,
+    /// What the query matched in each of `shown`, in the same order.
+    marks: Vec<ChoiceMarks>,
     selected: usize,
     scrolled: ScrolledRows,
 }
@@ -84,6 +87,7 @@ impl AgentPicker {
             of_what: SharedString::default(),
             query: String::new(),
             shown: Vec::new(),
+            marks: Vec::new(),
             selected: 0,
             scrolled: ScrolledRows::default(),
         }
@@ -127,6 +131,12 @@ impl AgentPicker {
             Listed::Found(choices) => AgentChoice::ranked(choices.clone(), &self.query),
             Listed::Looking | Listed::Failed(_) => Vec::new(),
         };
+        let query = SearchQuery::new(&self.query);
+        self.marks = self
+            .shown
+            .iter()
+            .map(|choice| choice.matched_by(&query))
+            .collect();
         self.selected = 0;
         self.scrolled.set_lines(ScrolledList::new(
             self.shown.iter().map(|_| ScrolledLine::Row(ROW_HEIGHT)),
@@ -275,11 +285,8 @@ impl AgentPicker {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let terminal = choice.terminal.clone();
-        let where_it_works = match (&choice.repo, &choice.branch) {
-            (Some(repo), Some(branch)) => format!("{} · {}", repo.repo, branch.as_str()),
-            (None, Some(branch)) => format!("no origin · {}", branch.as_str()),
-            _ => "not a git checkout".to_owned(),
-        };
+        let where_it_works = choice.checkout_label();
+        let marks = self.marks.get(at).cloned().unwrap_or_default();
         let picked_role_tone = |role: AgentRole| {
             if role == self.role {
                 Tone::Accent
@@ -373,7 +380,7 @@ impl AgentPicker {
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(colors.text)
-                                .child(choice.space.clone()),
+                                .child(matched_text(colors, choice.space.clone(), &marks.space)),
                         )
                         .child(
                             div()
@@ -389,31 +396,37 @@ impl AgentPicker {
                                 )
                                 .child(choice.status.to_string()),
                         )
-                        .child(
-                            div()
-                                .text_color(colors.muted_text)
-                                .child(terminal.to_string()),
-                        )
+                        .child(div().text_color(colors.muted_text).child(matched_text(
+                            colors,
+                            terminal.to_string(),
+                            &marks.terminal,
+                        )))
                         .children(tags),
                 )
                 .child(
                     div()
                         .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
-                        .child(SelectableText::new(
-                            format!("agent-picker-code-{terminal}"),
-                            where_it_works,
-                        )),
+                        .child(
+                            SelectableText::new(
+                                format!("agent-picker-code-{terminal}"),
+                                where_it_works,
+                            )
+                            .matching(&marks.checkout),
+                        ),
                 )
                 .child(
                     div()
                         .with_text_size(colors.sizes.text.caption)
                         .font_family(colors.fonts.code)
                         .text_color(colors.muted_text)
-                        .child(SelectableText::new(
-                            format!("agent-picker-folder-{terminal}"),
-                            choice.folder.display().to_string(),
-                        )),
+                        .child(
+                            SelectableText::new(
+                                format!("agent-picker-folder-{terminal}"),
+                                choice.folder.display().to_string(),
+                            )
+                            .matching(&marks.folder),
+                        ),
                 ),
         )
         .child(

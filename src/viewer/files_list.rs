@@ -43,6 +43,8 @@ pub enum FilesListRowKind {
         removed: usize,
         /// Every file under it is read.
         is_read: bool,
+        /// The chars of `label` the search matched.
+        matched: Vec<usize>,
     },
     File {
         path: FilePath,
@@ -51,6 +53,8 @@ pub enum FilesListRowKind {
         removed: usize,
         is_read: bool,
         place_count: usize,
+        /// The chars of `label` the search matched.
+        matched: Vec<usize>,
     },
 }
 
@@ -252,6 +256,20 @@ impl FilesList {
             })
     }
 
+    /// What the query matched in a row's label, which is the end of the path it searched.
+    fn matched_in_label(&self, whole: &str, label: &str) -> Vec<usize> {
+        if self.query.is_empty() || !whole.ends_with(label) {
+            return Vec::new();
+        }
+        let label_starts_at = whole.chars().count() - label.chars().count();
+        self.query
+            .highlights_in(&[whole])
+            .into_iter()
+            .flatten()
+            .filter_map(|at| at.checked_sub(label_starts_at))
+            .collect()
+    }
+
     fn has_row(&self, key: &RowKey) -> bool {
         self.keyed_rows().iter().any(|(row, _)| row == key)
     }
@@ -301,6 +319,7 @@ impl FilesList {
                             added: self.files_under(&path).map(|file| file.added).sum(),
                             removed: self.files_under(&path).map(|file| file.removed).sum(),
                             is_read: self.files_under(&path).all(|file| file.is_read),
+                            matched: self.matched_in_label(&path.to_string(), &label),
                             path,
                             label,
                             is_folded,
@@ -315,6 +334,7 @@ impl FilesList {
                                 removed: file.removed,
                                 is_read: file.is_read,
                                 place_count: file.places.len(),
+                                matched: self.matched_in_label(path.as_str(), &label),
                                 path,
                                 label,
                             },

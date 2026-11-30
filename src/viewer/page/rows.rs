@@ -11,6 +11,7 @@ use crate::findings::{FindingId, Severity};
 use crate::local_facts::LocalChange;
 use crate::pieces::PieceId;
 use crate::tour::Step;
+use crate::viewer::SearchQuery;
 use crate::viewer::finding_threads::WhyMessage;
 use crate::viewer::{
     AiReviewAction, Capture, CodeLink, CommentPlace, CommentProblem, DiffLine, HiddenLines,
@@ -268,6 +269,14 @@ pub struct PieceLabel {
     pub part_name: Option<Arc<str>>,
 }
 
+/// Chars of a piece label's parts that a search matched.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PieceMarks {
+    pub symbol_name: Vec<usize>,
+    pub folder: Vec<usize>,
+    pub file_name: Vec<usize>,
+}
+
 impl PieceLabel {
     pub fn of(id: &PieceId) -> Self {
         Self {
@@ -277,6 +286,23 @@ impl PieceLabel {
             symbol_name: id.symbol_name().filter(|_| !id.is_hunk()).map(Arc::from),
             is_part: id.is_hunk(),
             part_name: None,
+        }
+    }
+
+    /// The letters of what is shown (the symbol's name, the folder, the file name) that the query's
+    /// words match, each word in the part it matches best.
+    pub fn matched_by(&self, query: &SearchQuery) -> PieceMarks {
+        let mut marks = query
+            .highlights_in(&[
+                self.symbol_name.as_deref().unwrap_or_default(),
+                &self.folder,
+                &self.file_name,
+            ])
+            .into_iter();
+        PieceMarks {
+            symbol_name: marks.next().unwrap_or_default(),
+            folder: marks.next().unwrap_or_default(),
+            file_name: marks.next().unwrap_or_default(),
         }
     }
 

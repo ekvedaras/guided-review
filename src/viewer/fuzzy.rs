@@ -195,6 +195,35 @@ impl Field {
     }
 }
 
+/// The byte ranges of `text` that the chars at `marks` (sorted, as `highlights_in` gives them) cover, one
+/// range per run of neighbouring chars, for drawing.
+pub fn byte_runs(text: &str, marks: &[usize]) -> Vec<std::ops::Range<usize>> {
+    let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+    for (at, (start, letter)) in text.char_indices().enumerate() {
+        if !marks.contains(&at) {
+            continue;
+        }
+        let end = start + letter.len_utf8();
+        let follows_a_mark = at
+            .checked_sub(1)
+            .is_some_and(|before| marks.contains(&before));
+        match runs.last_mut() {
+            Some(run) if follows_a_mark => run.end = end,
+            _ => runs.push(start..end),
+        }
+    }
+    runs
+}
+
+/// The field a word matches best, with the match.
+fn best_field(fields: &[Field], word: &[char]) -> Option<(usize, (Rank, Vec<usize>))> {
+    fields
+        .iter()
+        .enumerate()
+        .filter_map(|(at, field)| Some((at, field.matching(word)?)))
+        .reduce(|best, next| if next.1.0 > best.1.0 { next } else { best })
+}
+
 fn lowered(letter: char) -> char {
     letter.to_lowercase().next().unwrap_or(letter)
 }
@@ -239,11 +268,7 @@ impl SearchQuery {
         }
         let mut rank: Option<Rank> = None;
         for word in &self.words {
-            let (at, (word_rank, positions)) = fields
-                .iter()
-                .enumerate()
-                .filter_map(|(at, field)| Some((at, field.matching(word)?)))
-                .reduce(|best, next| if next.1.0 > best.1.0 { next } else { best })?;
+            let (at, (word_rank, positions)) = best_field(&fields, word)?;
             if let Some(slot) = highlights.get_mut(at) {
                 slot.extend(positions);
                 slot.sort_unstable();
@@ -258,6 +283,27 @@ impl SearchQuery {
             rank: rank.unwrap_or_default(),
             highlights,
         })
+    }
+
+    /// Per field, the positions (in chars) of the letters the query's words match in it. Each word
+    /// marks the field it matches best; a word no field matches marks nothing, so the fields of a
+    /// row that a list shows in parts are marked as far as the query reaches them.
+    pub fn highlights_in<S: AsRef<str>>(&self, fields: &[S]) -> Vec<Vec<usize>> {
+        let fields: Vec<Field> = fields
+            .iter()
+            .map(|field| Field::of(field.as_ref()))
+            .collect();
+        let mut highlights: Vec<Vec<usize>> = fields.iter().map(|_| Vec::new()).collect();
+        for word in &self.words {
+            if let Some((at, (_, positions))) = best_field(&fields, word)
+                && let Some(slot) = highlights.get_mut(at)
+            {
+                slot.extend(positions);
+                slot.sort_unstable();
+                slot.dedup();
+            }
+        }
+        highlights
     }
 
     /// The items the query matches, best first, ties in the items' order; with an empty query all of

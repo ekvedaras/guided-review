@@ -26,6 +26,7 @@ use super::chip::{chip, notice_band};
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
 use super::markdown_view::InlineMarkdown;
+use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
@@ -168,7 +169,11 @@ struct RowWords {
     lead: Lead,
     title: SharedString,
     title_is_branch: bool,
+    /// The chars of the title as drawn (a PR's with its markup gone) that the filter matched.
+    title_marks: Vec<usize>,
     facts: SharedString,
+    /// Likewise for the facts: only the author's login there is searched.
+    facts_marks: Vec<usize>,
     is_draft: bool,
 }
 
@@ -198,34 +203,46 @@ struct ShownRow {
 impl ShownRow {
     fn of(row: &SwitcherRow, switcher: &PrSwitcher) -> Self {
         let words = match &row.kind {
-            RowKind::PullRequest(pull_request) => RowWords {
-                lead: Lead::Author {
-                    login: pull_request.author.login.to_string().into(),
-                    avatar_url: pull_request
-                        .author
-                        .avatar_url
-                        .as_deref()
-                        .map(|url| url.to_owned().into()),
-                },
-                title: pull_request.title.clone().into(),
-                title_is_branch: false,
-                facts: format!(
-                    "#{} · {} · {}",
-                    pull_request.url.number,
-                    pull_request.author.login,
-                    match pull_request.why_listed {
-                        WhyListed::Mine => "mine",
-                        WhyListed::ReviewRequested => "review requested",
-                        WhyListed::Involved => "involved",
-                    }
-                )
-                .into(),
-                is_draft: pull_request.is_draft,
-            },
+            RowKind::PullRequest(pull_request) => {
+                let title_shown = InlineMarkdown::plain_text(&pull_request.title);
+                let login = pull_request.author.login.to_string();
+                let [title_marks, login_marks] = two(switcher.matches_in(&[&title_shown, &login]));
+                let facts_start = format!("#{} · ", pull_request.url.number).chars().count();
+                RowWords {
+                    lead: Lead::Author {
+                        login: pull_request.author.login.to_string().into(),
+                        avatar_url: pull_request
+                            .author
+                            .avatar_url
+                            .as_deref()
+                            .map(|url| url.to_owned().into()),
+                    },
+                    title: pull_request.title.clone().into(),
+                    title_is_branch: false,
+                    title_marks,
+                    facts_marks: login_marks.into_iter().map(|at| at + facts_start).collect(),
+                    facts: format!(
+                        "#{} · {} · {}",
+                        pull_request.url.number,
+                        pull_request.author.login,
+                        match pull_request.why_listed {
+                            WhyListed::Mine => "mine",
+                            WhyListed::ReviewRequested => "review requested",
+                            WhyListed::Involved => "involved",
+                        }
+                    )
+                    .into(),
+                    is_draft: pull_request.is_draft,
+                }
+            }
             RowKind::Local(local) => RowWords {
                 lead: Lead::LocalFolder,
                 title: local.change_set.branch().as_str().to_owned().into(),
                 title_is_branch: true,
+                title_marks: switcher
+                    .matches_in(&[local.change_set.branch().as_str()])
+                    .concat(),
+                facts_marks: Vec::new(),
                 facts: std::iter::once("local review".to_owned())
                     .chain(Some(changes_of(local)).filter(|changes| !changes.is_empty()))
                     .collect::<Vec<_>>()
@@ -248,6 +265,15 @@ impl ShownRow {
             offers_drop_review: row.local().is_some_and(LocalRow::offers_drop_review),
         }
     }
+}
+
+/// The two lists of marks of two parts.
+fn two(marks: Vec<Vec<usize>>) -> [Vec<usize>; 2] {
+    let mut marks = marks.into_iter();
+    [
+        marks.next().unwrap_or_default(),
+        marks.next().unwrap_or_default(),
+    ]
 }
 
 /// "1 commit, 2 uncommitted files": what the reviewer would find in the folder.
@@ -582,9 +608,11 @@ impl PrSwitcherView {
                     .with_text_size(colors.sizes.text.branch)
             })
             .child(if shown.words.title_is_branch {
-                shown.words.title.clone().into_any_element()
+                matched_text(&colors, shown.words.title.clone(), &shown.words.title_marks)
+                    .into_any_element()
             } else {
                 InlineMarkdown::new(format!("switcher-title-{index}"), &shown.words.title)
+                    .matching(&shown.words.title_marks)
                     .into_any_element()
             });
         let facts = div()
@@ -593,7 +621,11 @@ impl PrSwitcherView {
             .line_height(px(16.))
             .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
-            .child(shown.words.facts.clone());
+            .child(matched_text(
+                &colors,
+                shown.words.facts.clone(),
+                &shown.words.facts_marks,
+            ));
         let (place, hovered_touching) = place;
         picker_row_at(
             &colors,

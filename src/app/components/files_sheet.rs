@@ -20,6 +20,7 @@ use crate::viewer::{
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
+use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
@@ -296,6 +297,7 @@ impl FilesSheet {
                 is_folded,
                 added,
                 removed,
+                matched,
                 ..
             } => base
                 .text_color(colors.sidebar_text)
@@ -323,7 +325,7 @@ impl FilesSheet {
                         .min_w_0()
                         .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(label.clone()),
+                        .child(matched_text(colors, label.clone(), matched)),
                 )
                 .child(line_counts(colors, *added, *removed)),
             FilesListRowKind::File {
@@ -332,6 +334,7 @@ impl FilesSheet {
                 removed,
                 is_read,
                 place_count,
+                matched,
                 ..
             } => base
                 .text_color(if *is_read {
@@ -340,7 +343,11 @@ impl FilesSheet {
                     colors.text
                 })
                 .child(read_mark(colors, *is_read))
-                .child(div().flex_1().min_w_0().truncate().child(label.clone()))
+                .child(div().flex_1().min_w_0().truncate().child(matched_text(
+                    colors,
+                    label.clone(),
+                    matched,
+                )))
                 .children((*place_count > 1).then(|| {
                     div()
                         .flex_none()

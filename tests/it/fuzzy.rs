@@ -1,4 +1,4 @@
-use guided_review::viewer::{MatchKind, SearchQuery};
+use guided_review::viewer::{MatchKind, SearchQuery, byte_runs};
 
 fn ranked(query: &str, texts: &[&str]) -> Vec<String> {
     SearchQuery::new(query)
@@ -138,4 +138,50 @@ fn the_matched_letters_are_given_by_position_in_each_field() {
 fn a_run_at_a_word_start_is_highlighted_before_an_earlier_run_inside_a_word() {
     let found = SearchQuery::new("or").find(&["fork or"]).unwrap();
     assert_eq!(found.highlights(), [vec![5, 6]]);
+}
+
+fn marked(query: &str, fields: &[&str]) -> Vec<Vec<usize>> {
+    SearchQuery::new(query).highlights_in(fields)
+}
+
+#[test]
+fn a_word_marks_the_letters_it_matches() {
+    assert_eq!(marked("ord", &["Order totals"]), [[0, 1, 2]]);
+    assert_eq!(marked("total", &["Order totals"]), [[6, 7, 8, 9, 10]]);
+    assert_eq!(marked("odr", &["Order"]), [[0, 2, 4]]);
+}
+
+#[test]
+fn each_word_marks_the_field_it_matches_best() {
+    assert_eq!(
+        marked("ord ann", &["Order totals", "acme/shop", "Ann"]),
+        [vec![0, 1, 2], vec![], vec![0, 1, 2]]
+    );
+}
+
+#[test]
+fn a_word_no_field_matches_marks_nothing_and_the_others_still_mark() {
+    assert_eq!(marked("ord zzz", &["Order totals"]), [[0, 1, 2]]);
+    assert_eq!(marked("zzz", &["Order totals"]), [Vec::<usize>::new()]);
+    assert_eq!(
+        marked("", &["Order totals", "Cart"]),
+        [Vec::<usize>::new(), Vec::new()]
+    );
+}
+
+#[test]
+fn marks_count_chars_not_bytes_and_ignore_case() {
+    assert_eq!(marked("N", &["Ünï"]), [[1]]);
+    assert_eq!(marked("ORD", &["order"]), [[0, 1, 2]]);
+}
+
+#[test]
+fn neighbouring_marks_make_one_byte_run_and_runs_follow_utf8_boundaries() {
+    assert_eq!(byte_runs("Order", &[0, 1, 4]), [0..2, 4..5]);
+    assert_eq!(byte_runs("Ünï x", &[0, 2]), [0..2, 3..5]);
+    assert_eq!(
+        byte_runs("Order", &[]),
+        Vec::<std::ops::Range<usize>>::new()
+    );
+    assert_eq!(byte_runs("Or", &[7]), Vec::<std::ops::Range<usize>>::new());
 }
