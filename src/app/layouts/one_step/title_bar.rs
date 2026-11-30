@@ -22,7 +22,7 @@ use crate::app::components::key_cap::{KeyLabel, key_cap};
 use crate::app::components::markdown_view::{InlineMarkdown, PreparedMarkdown};
 use crate::app::components::motion::{glide_to, glide_to_share};
 use crate::app::components::overlay::popover;
-use crate::app::components::palette::{CODE_FONT, Colors, Tone, TrailStage};
+use crate::app::components::palette::{Colors, Tone, TrailStage};
 use crate::app::components::scrollbar::scrollbar;
 use crate::app::components::thread_view::avatar_circle;
 use crate::app::components::title_bar::{TitleBarArea, TitleBarEdge};
@@ -277,7 +277,7 @@ impl OneStepLayout {
             .child(
                 base_chip
                     .min_w_0()
-                    .font_family(*CODE_FONT)
+                    .font_family(colors.fonts.code)
                     .child(div().min_w_0().truncate().child(route.base.to_string())),
             )
             .into_any_element();
@@ -286,7 +286,7 @@ impl OneStepLayout {
         let head = head
             .min_w_0()
             .truncate()
-            .font_family(*CODE_FONT)
+            .font_family(colors.fonts.code)
             .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
             .child(format!("← {}", route.head))
@@ -728,7 +728,7 @@ fn base_branch_min_width(name: &str, cx: &App) -> Pixels {
     const CHIP_TEXT_SIZE: f32 = 12.;
     const CHIP_EDGES: f32 = 14.;
     let text = cx.text_system();
-    let font_id = text.resolve_font(&gpui::font(*CODE_FONT));
+    let font_id = text.resolve_font(&gpui::font(Colors::active(cx).fonts.code));
     let name_width = name
         .chars()
         .filter_map(|ch| text.advance(font_id, px(CHIP_TEXT_SIZE), ch).ok())

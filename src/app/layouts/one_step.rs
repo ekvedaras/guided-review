@@ -38,7 +38,7 @@ use crate::app::components::loading_screen::LoadingScreen;
 use crate::app::components::markdown_view::PreparedMarkdown;
 use crate::app::components::motion::{Edge, SCREEN, SCREEN_SLIDE, slide_in};
 use crate::app::components::new_commits_banner::NewCommitsBanner;
-use crate::app::components::palette::{CODE_FONT, Colors, TEXT_FONT, Tone, WithTextSize};
+use crate::app::components::palette::{Colors, Tone, WithTextSize};
 use crate::app::components::picture_zoom::{PictureZoom, use_picture_zoom};
 use crate::app::components::pr_switcher::{
     DropShownReview, PrSwitcherView, PrSwitching, SwitcherPlace,
@@ -1115,8 +1115,11 @@ impl OneStepLayout {
         cx: &mut Context<Self>,
     ) {
         let session = self.session.read(cx);
-        let font_size = Colors::active(cx).body_text_pixels(window.rem_size());
-        let font_id = window.text_system().resolve_font(&gpui::font(*CODE_FONT));
+        let colors = Colors::active(cx);
+        let font_size = colors.body_text_pixels(window.rem_size());
+        let font_id = window
+            .text_system()
+            .resolve_font(&gpui::font(colors.fonts.code));
         let char_width = window
             .text_system()
             .advance(font_id, font_size, 'm')
@@ -1499,7 +1502,7 @@ impl Render for OneStepLayout {
             } else {
                 colors.sidebar_ground()
             })
-            .font_family(*TEXT_FONT)
+            .font_family(colors.fonts.text)
             .with_text_size(colors.sizes.text.prose)
             .text_color(colors.text)
             .child(self.sidebar(cx))

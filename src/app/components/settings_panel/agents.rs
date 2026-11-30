@@ -9,7 +9,7 @@ use gpui::{
 use super::super::button::{ButtonKind, ButtonSize, icon_label_button, toggle_button};
 use super::super::chip::chip;
 use super::super::icon::{Icon, sized_icon};
-use super::super::palette::{CODE_FONT, Colors, Tone};
+use super::super::palette::{Colors, Tone};
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{Editing, SettingsPanel, Slot, rising};
 use crate::instructions::{InstructionsChoice, InstructionsKind};
@@ -283,7 +283,7 @@ fn file_row(colors: &Colors, path: SharedString, is_invalid: bool) -> gpui::Div 
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis_middle()
-                .font_family(*CODE_FONT)
+                .font_family(colors.fonts.code)
                 .with_text_size(colors.sizes.text.caption)
                 .child(path),
         )

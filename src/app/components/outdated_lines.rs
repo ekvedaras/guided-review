@@ -1,7 +1,7 @@
 use crate::app::components::palette::WithTextSize;
 use gpui::{Div, ParentElement, SharedString, Styled, div, px};
 
-use super::palette::{CODE_FONT, Colors};
+use super::palette::Colors;
 
 /// What outdated lines were when they were written about, since the code under them shows what they are now.
 pub fn before_block(colors: &Colors, label: &'static str, before: &[String]) -> Div {
@@ -21,7 +21,7 @@ pub fn before_block(colors: &Colors, label: &'static str, before: &[String]) -> 
                 .px(colors.sizes.space.s2)
                 .rounded(px(colors.radii.control))
                 .bg(colors.removed_line)
-                .font_family(*CODE_FONT)
+                .font_family(colors.fonts.code)
                 .with_text_size(colors.sizes.text.body)
                 .overflow_hidden()
                 .children(before.iter().map(|line| {

@@ -8,7 +8,7 @@
 use gpui::{Rgba, rgb};
 
 use super::mixing::{BODY_TEXT, contrast, gradient, mix, moved};
-use super::{Appearance, CodeColors, Colors, Gradient, Radii, Sizes};
+use super::{Appearance, CodeColors, Colors, Fonts, Gradient, MAC_FONTS, Radii, Sizes};
 
 const STRONG_FILL_AGAINST_PAGE: f32 = 3.;
 
@@ -111,6 +111,27 @@ const DARK_AQUA: System = System {
         property: 0x67b7a4,
     },
 };
+
+impl Fonts {
+    /// The system font, which gpui calls `.SystemUIFont` and the font database `System Font`, and
+    /// SF Mono for code when it is installed: macOS keeps its own copy hidden from other apps, and
+    /// Xcode and the SF Mono download install it. Else Menlo, which comes with macOS.
+    pub fn mac(installed: impl Fn(&str) -> bool) -> Self {
+        Self {
+            text: ".SystemUIFont",
+            code: if installed("SF Mono") {
+                "SF Mono"
+            } else {
+                "Menlo"
+            },
+            drawn_text: if installed("System Font") {
+                "System Font"
+            } else {
+                "Helvetica Neue"
+            },
+        }
+    }
+}
 
 /// Apple's corners: 6 px on a push button or a field, 10 px on a grouped box or a popover.
 const RADII: Radii = Radii {
@@ -221,6 +242,7 @@ pub(super) fn colors_of(appearance: Appearance) -> Colors {
     Colors {
         radii: RADII,
         sizes: Sizes::MAC,
+        fonts: *MAC_FONTS,
         background: page,
         sidebar,
         surface,

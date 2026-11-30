@@ -1336,7 +1336,7 @@ impl RenderOnce for ThreadElement {
             .m(colors.sizes.space.s2)
             .px(colors.sizes.space.s3)
             .py(colors.sizes.space.s2)
-            .font_family(*super::palette::TEXT_FONT)
+            .font_family(colors.fonts.text)
             .child(
                 div()
                     .flex()

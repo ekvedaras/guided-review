@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use super::motion::{STATE, busy_dot, busy_sweep, fade_in, rise_in};
-use super::palette::{Colors, TEXT_FONT};
+use super::palette::Colors;
 use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::review_subject::ReviewSubject;
 
@@ -66,7 +66,7 @@ impl RenderOnce for SwitchingVeil {
                 .justify_center()
                 .bg(colors.scrim)
                 .occlude()
-                .font_family(*TEXT_FONT),
+                .font_family(colors.fonts.text),
             "switching-veil",
             STATE,
         )

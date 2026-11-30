@@ -32,7 +32,7 @@ use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
-use super::palette::{CODE_FONT, Colors, Tone};
+use super::palette::{Colors, Tone};
 use super::scrollbar::{ScrollbarDrag, TRACK_WIDTH, drag_listener, scrollbar};
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
@@ -613,7 +613,7 @@ impl PrSwitcherView {
             })
             .when(shown.words.title_is_branch, |title| {
                 title
-                    .font_family(*CODE_FONT)
+                    .font_family(colors.fonts.code)
                     .with_text_size(colors.sizes.text.branch)
             })
             .child(if shown.words.title_is_branch {

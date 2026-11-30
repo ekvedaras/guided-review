@@ -10,7 +10,7 @@ use merman::{
     Engine, OperationControl, RenderOutput, RenderRequest, Renderer, SvgEnvironment, SvgRequest,
 };
 
-use crate::app::components::palette::{Appearance, Colors, TEXT_FONT, Theme, font_files};
+use crate::app::components::palette::{Appearance, Colors, Fonts, Theme, font_files};
 use crate::app::components::svg_picture;
 
 /// A diagram drawn as SVG for one theme. Only this text is kept between steps;
@@ -117,7 +117,7 @@ impl Setup {
             request: SvgRequest {
                 pipeline: Some(output.pipeline()),
                 presentation: presentation.render_policy(),
-                environment: measured_with_app_font()?,
+                environment: measured_with_app_font(colors.fonts)?,
                 ..Default::default()
             },
         })
@@ -183,10 +183,10 @@ fn far_corner_of_shapes(group: &usvg::Group) -> Option<(f32, f32)> {
 }
 
 /// Merman places boxes around the text it measures; with any other font the labels overflow them.
-fn measured_with_app_font() -> Result<SvgEnvironment, String> {
-    let files = font_files(*TEXT_FONT);
+fn measured_with_app_font(fonts: Fonts) -> Result<SvgEnvironment, String> {
+    let files = font_files(fonts.drawn_text);
     if files.is_empty() {
-        return Err(format!("no file holds the app font {}", *TEXT_FONT));
+        return Err(format!("no file holds the app font {}", fonts.drawn_text));
     }
     let fonts = files
         .into_iter()
@@ -231,7 +231,7 @@ fn host_theme(appearance: Appearance, colors: &Colors) -> Result<HostTheme, Stri
             Appearance::Light => HostThemeAppearance::Light,
             Appearance::Dark => HostThemeAppearance::Dark,
         })
-        .try_with_font_family(*TEXT_FONT)
+        .try_with_font_family(colors.fonts.drawn_text)
         .map_err(|error| format!("the app font name is not a font family: {error}"))?;
     let theme = roles.into_iter().try_fold(theme, |theme, (role, color)| {
         theme

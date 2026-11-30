@@ -25,7 +25,7 @@ use super::button::{ButtonKind, ButtonSize, button};
 use super::chip::chip;
 use super::diff_view::with_selection;
 use super::overlay::{overlay_panel, picker_row_at};
-use super::palette::{CODE_FONT, Colors, Tone};
+use super::palette::{Colors, Tone};
 use super::scrollbar::TRACK_WIDTH;
 use super::selectable_text::selectable_text;
 use super::sidebar_row::RowPlace;
@@ -163,7 +163,7 @@ fn header(colors: &Colors, found: &FoundNames) -> Div {
             div()
                 .min_w_0()
                 .truncate()
-                .font_family(*CODE_FONT)
+                .font_family(colors.fonts.code)
                 .with_text_size(colors.sizes.text.body)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(found.word.shared_text())),
@@ -344,7 +344,7 @@ fn definition_row(
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .font_family(*CODE_FONT)
+                        .font_family(colors.fonts.code)
                         .with_text_size(colors.sizes.text.body)
                         .child(code_text(colors, &row.signature, &row.signature_runs)),
                 )
@@ -364,7 +364,7 @@ fn definition_row(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis_start()
-                .font_family(*CODE_FONT)
+                .font_family(colors.fonts.code)
                 .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(SharedString::from(Arc::clone(&row.place))),
@@ -387,7 +387,7 @@ fn usage_file(
             picker_row_at(colors, ("name-usage-file", index), RowPlace::Apart, None)
                 .py(colors.sizes.space.s1)
                 .gap(colors.sizes.space.s2)
-                .font_family(*CODE_FONT)
+                .font_family(colors.fonts.code)
                 .with_text_size(colors.sizes.text.caption)
                 .aria_label(format!("Open {}", file.name))
                 .on_click(move |_, window, cx| open_file(&target, window, cx))
@@ -441,7 +441,7 @@ fn usage_line(
     .flex_none()
     .py(colors.sizes.space.s0p5)
     .gap(colors.sizes.space.s3)
-    .font_family(*CODE_FONT)
+    .font_family(colors.fonts.code)
     .with_text_size(colors.sizes.text.caption)
     .aria_label(format!("Open line {}", row.number))
     .on_click(move |_, window, cx| on_open(&target, window, cx))
@@ -501,7 +501,7 @@ fn code_pane(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis_start()
-                .font_family(*CODE_FONT)
+                .font_family(colors.fonts.code)
                 .with_text_size(colors.sizes.text.caption)
                 .text_color(colors.muted_text)
                 .child(SharedString::from(Arc::clone(&pane.place))),
@@ -523,7 +523,7 @@ fn code_pane(
                         .overflow_scroll()
                         .pt(px(CODE_TOP))
                         .pb(TRACK_WIDTH)
-                        .font_family(*CODE_FONT)
+                        .font_family(colors.fonts.code)
                         .with_text_size(colors.sizes.text.caption)
                         .line_height(px(CODE_LINE_HEIGHT))
                         .child(

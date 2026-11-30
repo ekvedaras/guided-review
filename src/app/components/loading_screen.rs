@@ -8,7 +8,7 @@ use gpui::{
 use super::button::{ButtonKind, ButtonSize, icon_label_button};
 use super::icon::Icon;
 use super::motion::{OVERLAY, busy_dot, busy_sweep, fade_in};
-use super::palette::{CODE_FONT, Colors, SIDEBAR_WIDTH, TEXT_FONT};
+use super::palette::{Colors, SIDEBAR_WIDTH};
 use super::selectable_text::SelectableText;
 use super::title_bar::TITLE_BAR_HEIGHT;
 use crate::app::tour_writer;
@@ -133,7 +133,7 @@ impl Render for LoadingScreen {
             .px(colors.sizes.space.s6)
             .gap(colors.sizes.space.s4)
             .bg(colors.background)
-            .font_family(*TEXT_FONT)
+            .font_family(colors.fonts.text)
             .text_color(colors.text)
             .child(
                 div()
@@ -172,7 +172,7 @@ impl Render for LoadingScreen {
                     .p(colors.sizes.space.s3)
                     .rounded(px(colors.radii.card))
                     .bg(colors.surface)
-                    .font_family(*CODE_FONT)
+                    .font_family(colors.fonts.code)
                     .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .whitespace_nowrap()

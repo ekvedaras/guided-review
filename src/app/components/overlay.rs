@@ -11,7 +11,7 @@ use gpui::{
 use crate::viewer::{Closing, Motion, Presence, Shown};
 
 use super::motion::{OVERLAY_RISE, STATE, along, fade_in, fade_out, panel_level, scrim_level};
-use super::palette::{Colors, TEXT_FONT, inside_edge};
+use super::palette::{Colors, inside_edge};
 use super::sidebar_row::RowPlace;
 
 /// The layer a modal overlay sits in: it covers the window, takes every click, and fades its
@@ -248,7 +248,7 @@ pub fn overlay_panel(colors: &Colors) -> Div {
         .border_color(colors.border)
         .rounded(px(colors.radii.card))
         .shadow(colors.overlay_shadow())
-        .font_family(*TEXT_FONT)
+        .font_family(colors.fonts.text)
         .with_text_size(colors.sizes.text.body)
         .text_color(colors.text)
 }

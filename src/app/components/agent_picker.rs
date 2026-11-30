@@ -19,7 +19,7 @@ use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
 use super::motion::OVERLAY;
 use super::overlay::{close_presence, modal_layer_for, overlay_panel, picker_footer, rise_for};
-use super::palette::{CODE_FONT, Colors, Tone};
+use super::palette::{Colors, Tone};
 use super::search_row::search_row;
 use super::selectable_text::SelectableText;
 use super::text_box::TextBox;
@@ -316,7 +316,7 @@ impl AgentPicker {
                     .child(
                         div()
                             .with_text_size(colors.sizes.text.caption)
-                            .font_family(*CODE_FONT)
+                            .font_family(colors.fonts.code)
                             .text_color(colors.muted_text)
                             .child(SelectableText::new(
                                 format!("agent-picker-folder-{terminal}"),

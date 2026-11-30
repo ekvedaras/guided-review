@@ -33,7 +33,7 @@ use crate::app::components::markdown_view::{
     InlineMarkdown, MarkdownView, PreparedMarkdown, UnderPicture, bullet, parsed_markdown,
 };
 use crate::app::components::motion::{grow_when_shown, pop_in, turn_to};
-use crate::app::components::palette::{CODE_FONT, Colors, Tone};
+use crate::app::components::palette::{Colors, Tone};
 use crate::app::components::safety_net_view::SafetyNetIntro;
 use crate::app::components::sidebar_row::check_flag;
 use crate::app::components::step_notes::{StepNotesCard, note_label};
@@ -456,7 +456,7 @@ impl OneStepLayout {
                         .flex()
                         .overflow_hidden()
                         .whitespace_nowrap()
-                        .font_family(*CODE_FONT)
+                        .font_family(colors.fonts.code)
                         .with_text_size(colors.sizes.text.body)
                         .children(folder.map(|folder| {
                             div()
@@ -1180,7 +1180,7 @@ fn summary_stats(colors: &Colors, stats: &SummaryStatsRow, clicks: StatClicks) -
             div()
                 .flex()
                 .gap(colors.sizes.space.s2)
-                .font_family(*CODE_FONT)
+                .font_family(colors.fonts.code)
                 .child(
                     div()
                         .text_color(colors.success)
@@ -1363,7 +1363,7 @@ fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElemen
         .flex()
         .gap(colors.sizes.space.s2)
         .with_text_size(colors.sizes.text.body)
-        .font_family(*CODE_FONT)
+        .font_family(colors.fonts.code)
         .child(div().text_color(colors.success).child(format!("+{added}")))
         .child(
             div()

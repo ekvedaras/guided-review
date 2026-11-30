@@ -27,7 +27,7 @@ use super::diagram::{DiagramSet, DiagramView};
 use super::diff_view::with_selection;
 use super::icon::{Icon, sized_icon};
 use super::motion::turn_to;
-use super::palette::{CODE_FONT, Colors, Tone, inside_edge};
+use super::palette::{Colors, Tone, inside_edge};
 use super::picture_zoom::{ZoomedPicture, zoom_picture};
 use super::selectable_text::selectable_text;
 use super::svg_picture;
@@ -533,7 +533,7 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
         .border_1()
         .border_color(colors.subtle_border)
         .bg(colors.background)
-        .font_family(*CODE_FONT)
+        .font_family(colors.fonts.code)
         .with_text_size(colors.sizes.text.body)
         .overflow_hidden()
         .child(
@@ -868,7 +868,7 @@ fn code_block(colors: &Colors, key: &str, lines: &[CodeLine]) -> AnyElement {
         .bg(colors.background)
         .border_1()
         .border_color(colors.subtle_border)
-        .font_family(*CODE_FONT)
+        .font_family(colors.fonts.code)
         .with_text_size(colors.sizes.text.body)
         .overflow_x_scroll()
         .child(
@@ -1137,7 +1137,7 @@ fn styled_text(
         Some(selected) => with_selection(&highlights, selected, colors.text_selection),
         None => highlights,
     };
-    let code_font = SharedString::from(*CODE_FONT);
+    let code_font = SharedString::from(colors.fonts.code);
     let styled = StyledText::new(inline.text.clone())
         .with_highlights(highlights)
         .with_font_family_overrides(

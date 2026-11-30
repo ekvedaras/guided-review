@@ -26,7 +26,7 @@ use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
-use super::palette::{CODE_FONT, Colors, Tone};
+use super::palette::{Colors, Tone};
 use super::sidebar_row::RowPlace;
 
 /// What the reviewer asked of the selected findings, or of one of them.
@@ -592,7 +592,7 @@ fn code_block(colors: &Colors, lines: &[FindingLine]) -> Option<gpui::Div> {
             .px(colors.sizes.space.s2)
             .rounded(px(colors.radii.control))
             .bg(colors.subtle_border)
-            .font_family(*CODE_FONT)
+            .font_family(colors.fonts.code)
             .with_text_size(colors.sizes.text.body)
             .overflow_hidden()
             .children(lines.iter().map(|line| {

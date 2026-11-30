@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use guided_review::app::components::diagram::{DiagramDrawer, Strip, Svg, rasterize, write_png};
-use guided_review::app::components::palette::{Appearance, Colors, TEXT_FONT, Theme};
+use guided_review::app::components::palette::{Appearance, Colors, Theme};
 use guided_review::platform::{OmarchyPalette, ThemeColor};
 
 const FLOWCHART: &str = "flowchart TD\n  A[Open the tour] --> B{Has diagram?}\n  B -->|yes| C[Draw it]\n  B -->|no| D[Skip]\n";
@@ -38,7 +38,7 @@ fn a_diagram_has_no_ground_of_its_own_so_the_page_shows_through_and_is_in_the_ap
             "{appearance:?} diagram covers the page at its corner"
         );
         assert!(
-            svg.text().contains(*TEXT_FONT),
+            svg.text().contains(Colors::of(appearance).fonts.drawn_text),
             "{appearance:?} diagram is not in the app font"
         );
         assert!(svg.width() > 0.0 && svg.height() > 0.0);

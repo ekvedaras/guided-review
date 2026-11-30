@@ -28,7 +28,7 @@ use super::chip::{build_chip, dropping_in, notice_band};
 use super::icon::{Icon, sized_icon};
 use super::motion::{BOX_RISE, Edge, OVERLAY, STATE, fade_in, slide_in};
 use super::overlay::{close_presence, picker_row_at, rise_for, scrim_fade, touching_places};
-use super::palette::{CODE_FONT, Colors, TEXT_FONT, Tone, inside_edge};
+use super::palette::{Colors, Tone, inside_edge};
 use super::selectable_text::SelectableText;
 use super::text_box::{Field, TextBox};
 use super::text_input::Lines;
@@ -648,7 +648,7 @@ impl SettingsPanel {
     fn shown_text(colors: &Colors, text: impl Into<SharedString>) -> gpui::Div {
         div()
             .with_text_size(colors.sizes.text.caption)
-            .font_family(*CODE_FONT)
+            .font_family(colors.fonts.code)
             .text_color(colors.muted_text)
             .child(text.into())
     }
@@ -1214,7 +1214,7 @@ impl Render for SettingsPanel {
             .on_key_down(cx.listener(Self::on_key_down))
             .flex()
             .flex_col()
-            .font_family(*TEXT_FONT)
+            .font_family(colors.fonts.text)
             .with_text_size(colors.sizes.text.body)
             .text_color(colors.text);
         match self.placement {

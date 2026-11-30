@@ -10,7 +10,7 @@ use gpui::{
 use super::super::button::{ButtonKind, ButtonSize, icon_button, icon_label_button};
 use super::super::icon::{Icon, sized_icon};
 use super::super::motion::pop_when_shown;
-use super::super::palette::{CODE_FONT, Colors};
+use super::super::palette::Colors;
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{ClonePart, Editing, SettingsPanel, Slot, rising, setting_row};
 use crate::ide::{IdeChoice, IdeTemplate};
@@ -105,7 +105,7 @@ impl SettingsPanel {
                                     editing.ide.text = text;
                                 },
                             )
-                            .font_family(*CODE_FONT),
+                            .font_family(colors.fonts.code),
                         )
                         .child(div().with_text_size(colors.sizes.text.caption).text_color(colors.muted_text).child(
                             "A link or a shell command. {path} and {line} become the file and the line.",
@@ -175,7 +175,7 @@ impl SettingsPanel {
                         div()
                             .min_w_0()
                             .truncate()
-                            .font_family(*CODE_FONT)
+                            .font_family(colors.fonts.code)
                             .with_text_size(colors.sizes.text.body)
                             .child(SharedString::from(row.codebase.to_string())),
                     )
@@ -347,7 +347,7 @@ impl SettingsPanel {
                                                 .text_ellipsis_middle()
                                                 .with_text_size(colors.sizes.text.caption)
                                                 .when(has_folder, |path| {
-                                                    path.font_family(*CODE_FONT)
+                                                    path.font_family(colors.fonts.code)
                                                 })
                                                 .text_color(folder_color)
                                                 .child(label),

@@ -21,7 +21,7 @@ use crate::viewer::{
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
-use super::palette::{CODE_FONT, Colors, Tone, inside_edge};
+use super::palette::{Colors, Tone, inside_edge};
 
 /// What a gap row asks for: a few more lines from one side, or every hidden line.
 pub enum GapAsk<'a> {
@@ -309,7 +309,7 @@ impl RenderOnce for DiffRow {
             .flex()
             .overflow_hidden()
             .when(!line.wraps, Styled::whitespace_nowrap)
-            .font_family(*CODE_FONT)
+            .font_family(colors.fonts.code)
             .with_text_size(colors.sizes.text.body)
             .when_some(self.on_scroll_x, |row, on_scroll_x| {
                 row.on_scroll(move |event, window, cx| {
@@ -559,7 +559,7 @@ impl RenderOnce for PieceHeader {
                     .gap(colors.sizes.space.s2)
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .font_family(*CODE_FONT)
+                    .font_family(colors.fonts.code)
                     .child(
                         div()
                             .flex()
@@ -633,7 +633,7 @@ impl RenderOnce for PieceMarker {
             .px(colors.sizes.space.s3)
             .border_t_1()
             .with_text_size(colors.sizes.text.caption)
-            .font_family(*CODE_FONT)
+            .font_family(colors.fonts.code)
             .text_color(colors.muted_text)
             .child(
                 div()

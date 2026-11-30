@@ -11,7 +11,7 @@ use crate::viewer::{Toast, ToastTone, Toasts};
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::icon::{Icon, sized_icon};
 use super::motion::rise_in;
-use super::palette::{Colors, TEXT_FONT};
+use super::palette::Colors;
 use super::selectable_text::SelectableText;
 
 /// The window's toasts. It lives in a global, so a toast posted just before the PR reopens (after
@@ -188,7 +188,7 @@ impl Render for ToastShelf {
             .flex_col()
             .items_end()
             .gap(colors.sizes.space.s2)
-            .font_family(*TEXT_FONT)
+            .font_family(colors.fonts.text)
             .occlude()
             .on_hover(cx.listener(|this, is_over: &bool, _, cx| this.hover(*is_over, cx)))
             .children(toasts)

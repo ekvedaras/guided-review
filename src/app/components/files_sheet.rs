@@ -24,7 +24,7 @@ use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
-use super::palette::{CODE_FONT, Colors};
+use super::palette::Colors;
 use super::search_row::search_row;
 use super::text_box::TextBox;
 use super::text_input::Lines;
@@ -328,7 +328,7 @@ impl FilesSheet {
         panel
             .child(
                 div()
-                    .font_family(*CODE_FONT)
+                    .font_family(colors.fonts.code)
                     .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
                     .child(file.path.to_string()),
@@ -402,7 +402,7 @@ fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElemen
         .flex()
         .justify_end()
         .gap(colors.sizes.space.s1)
-        .font_family(*CODE_FONT)
+        .font_family(colors.fonts.code)
         .with_text_size(colors.sizes.text.caption)
         .child(div().text_color(colors.success).child(format!("+{added}")))
         .child(div().text_color(colors.danger).child(format!("−{removed}")))

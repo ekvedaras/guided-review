@@ -293,7 +293,7 @@ impl RenderOnce for CommentComposer {
             .gap(colors.sizes.space.s2p5)
             .m(colors.sizes.space.s2)
             .p(colors.sizes.space.s3)
-            .font_family(*super::palette::TEXT_FONT)
+            .font_family(colors.fonts.text)
             .on_click(move |_, window, cx| on_focus(window, cx))
             .child(
                 div()

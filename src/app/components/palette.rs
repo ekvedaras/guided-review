@@ -21,17 +21,32 @@ use gpui::{
 
 use crate::viewer::{Capture, ReadProgress};
 
-/// GPUI has no usable default font outside Zed, so every text names its family.
-pub static TEXT_FONT: LazyLock<&'static str> = LazyLock::new(|| {
-    Os::RUNNING.font(FontRole::Text, is_installed, || {
+/// The families a theme sets its text and its code in. gpui has no usable default font outside Zed,
+/// so every text names its family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fonts {
+    pub text: &'static str,
+    pub code: &'static str,
+    /// The text family as the font database names it, for what is drawn as SVG, like a diagram:
+    /// gpui knows names the database does not, like `.SystemUIFont`.
+    pub drawn_text: &'static str,
+}
+
+/// The fonts this OS's adapter picks, which the app's own theme sets its text in.
+pub static OS_FONTS: LazyLock<Fonts> = LazyLock::new(|| {
+    let text = Os::RUNNING.font(FontRole::Text, is_installed, || {
         INSTALLED_FONTS.family_name(&Family::SansSerif)
-    })
+    });
+    Fonts {
+        text,
+        code: Os::RUNNING.font(FontRole::Code, is_installed, || {
+            INSTALLED_FONTS.family_name(&Family::Monospace)
+        }),
+        drawn_text: text,
+    }
 });
-pub static CODE_FONT: LazyLock<&'static str> = LazyLock::new(|| {
-    Os::RUNNING.font(FontRole::Code, is_installed, || {
-        INSTALLED_FONTS.family_name(&Family::Monospace)
-    })
-});
+
+static MAC_FONTS: LazyLock<Fonts> = LazyLock::new(|| Fonts::mac(is_installed));
 
 /// The fonts on this machine, read once: reading them is slow.
 pub static INSTALLED_FONTS: LazyLock<Database> = LazyLock::new(|| {
@@ -432,6 +447,7 @@ impl Gradient {
 pub struct Colors {
     pub radii: Radii,
     pub sizes: Sizes,
+    pub fonts: Fonts,
     /// The canvas and the ground of code.
     pub background: Rgba,
     /// The coloured rail on the left, top to bottom; draw it with `sidebar_ground`.
@@ -594,6 +610,7 @@ impl Colors {
         Self {
             radii: Radii::OWN,
             sizes: Sizes::OWN,
+            fonts: *OS_FONTS,
             background: rgb(WHITE),
             sidebar: Gradient::of(0xf4f5fc, 0xeaecfa),
             surface: rgb(0xf7f8fd),
@@ -671,6 +688,7 @@ impl Colors {
         Self {
             radii: Radii::OWN,
             sizes: Sizes::OWN,
+            fonts: *OS_FONTS,
             background: rgb(0x16171a),
             sidebar: Gradient::of(0x15161c, 0x0d0e11),
             surface: rgb(0x1e1f23),
