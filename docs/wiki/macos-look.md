@@ -32,3 +32,16 @@
 ## Tests
 
 Tests in `tests/it` cover the logic: which theme each OS starts with, each accent value and the fallback, contrast of the Mac colours. Pictures cover the look: `scripts/snapshot` of `main` and the branch, `Own` unchanged, Mac theme changed.
+
+## Notes from step 1
+
+2026-11-30, last code commit `ceb0ab1d`.
+
+- `Sizes` is in `src/app/components/palette/sizes.rs` and is the field `Colors::sizes`; `Sizes::OWN` holds today's values and both light and dark use it. `Theme::activate` keeps `radii` across a switch and takes `sizes` from `self.colors()`, so the Mac theme sets its sizes where it builds its `Colors`.
+- Text sizes (`TextSizes`): `caption` (12 px), `body` (14), `heading` (16), `veil` (18), `title` (24), `branch` (13 px, the one size in pixels, a branch name in the code font), `prose` (a paragraph of written text; markdown headings are `prose_scaled(factor)`). All but `branch` are in rems, as gpui's `text_xs` ... `text_2xl` were. Set a size with `with_text_size(colors.sizes.text.caption)` (`WithTextSize`); `clippy.toml` refuses `text_xs` ... `text_3xl` and `text_size`.
+- Control heights (`ControlHeights`): `large` 40, `regular` 32, `small` 26 (the three `ButtonSize`s), `field` 36, `row` 28, `compact` 24, `mini` 22, `key` 18. `ButtonSize` now lives in `sizes.rs` and `button.rs` re-exports it.
+- Spacing (`Spacing`): the usages were gpui's step scale (0.5 to 10), not roles, so the fields are named by the step: `s0p5` ... `s10`. 547 `gap_N`, `p*_N` and `m*_N` calls became `.gap(colors.sizes.space.s2)` and the like. Two calls stay, `px_0` in `button.rs` and `gap_0` in `page.rs`, since zero is no size. No clippy rule refuses the old spacing methods; step 2 may add one.
+- `scripts/deslop` reports a `field-leak` when code outside `Colors` calls a method on, or passes whole, `colors.sizes`. Plain leaf reads such as `colors.sizes.text.caption` pass. So `Colors` has `button_height(ButtonSize)`, `prose_size(factor)` and `body_text_pixels(rem_size)`; the Mac theme's sizes need no new method unless a caller does more than read a leaf.
+- Not moved, because they are layout, not theme: widths and max widths, icon sizes (`sized_icon(.., px(11.))`), the minimum heights of text areas (56 to 64 px), `LINE_HEIGHT`, `LINE_GUTTER`, `TILE_SIZE` and the other module constants, `ButtonSize::padding` (still literal pixels). `TLDR_LINE` in `step_notes.rs` (26 px) is the line height of the old `text_base` and must follow `heading` if the Mac theme changes it.
+- `scripts/check` stops at the change-notes rule on this branch (no note, no PR). It ended `ALL GREEN` with `CHANGELOG_NONE=1`. The notes belong to step 5.
+- Proof for `Own`: `scripts/snapshot` of `a6ac374c` and of `ceb0ab1d`, public PR 12's tour, light and dark, 104 pictures each. Compared by pixels, every picture is identical except the version label in the sidebar's foot (it shows the commit) and `22-pr-switcher` and `75-pr-switcher-end`, which gain a row for this checkout's local review. A byte comparison alone fails on the label, so compare by pixels and ignore the box around it. Cargo does not rerun the build script when only the commit changes, so a snapshot taken without a rebuild can show a stale sha.
