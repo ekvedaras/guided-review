@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 use gpui::{Hsla, Rgba, rgb};
 
 use super::ladder::{BLACK, WHITE};
-use super::mixing::{BODY_TEXT, contrast, gradient, luminance, mix, moved};
+use super::mixing::{BODY_TEXT, contrast, gradient, luminance, mix, moved, over};
 use super::{Appearance, CodeColors, Colors};
 use crate::platform::OmarchyPalette;
 
@@ -38,7 +38,9 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
 
     let surface = raised_by(0.04);
     let surface_sheen = raised_by(0.02);
-    let hover = raised_by(0.08);
+    // The theme's ink laid over whatever is under it, so a hovered row shows as well on a panel, which
+    // is raised from the page, as on the page.
+    let hover = ink.opacity(0.08);
     let pressed = raised_by(0.12);
     let (sidebar, overlay, raised, inset) = match appearance {
         Appearance::Dark => (
@@ -58,7 +60,9 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
         page,
         surface,
         surface_sheen,
-        hover,
+        over(hover, page),
+        over(hover, overlay),
+        over(hover, sidebar.start),
         pressed,
         overlay,
         sidebar.start,

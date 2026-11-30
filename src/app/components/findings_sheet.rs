@@ -6,14 +6,17 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, px,
+    AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::app::keymap::{chord_of, keymap};
 use crate::findings::FindingId;
-use crate::viewer::{Batch, Command, FindingLine, FindingsList, FindingsListRow, Presence};
+use crate::viewer::{
+    Batch, Command, FindingLine, FindingsList, FindingsListRow, Presence, ScrolledLine,
+    ScrolledList,
+};
 
 use super::button::{ButtonKind, ButtonSize, button, icon_button};
 use super::chip::chip;
@@ -27,6 +30,7 @@ use super::overlay::{
     touching_places,
 };
 use super::palette::{Colors, Tone};
+use super::scrolled_list::ScrolledRows;
 use super::sidebar_row::RowPlace;
 
 /// What the reviewer asked of the selected findings, or of one of them.
@@ -64,9 +68,18 @@ pub struct FindingsSheet {
     focus: FocusHandle,
     owner_focus: FocusHandle,
     list: FindingsList,
-    /// The row under the mouse, so the cursor row squares the corner it shares with it.
-    hovered: Option<RowSpot>,
+    /// The list's rows and lines as drawn, taken again whenever it changes.
+    rows: Vec<FindingsListRow>,
+    dismissed: Vec<FindingsListRow>,
+    lines: Vec<RowSpot>,
+    scrolled: ScrolledRows,
 }
+
+/// The room above and below the line between the open findings and the dismissed ones.
+const SECTION_GAP: f32 = 8.;
+/// The list's height at most, and the room above and below it.
+const BODY_HEIGHT: f32 = 440.;
+const ROWS_GAP: f32 = 8.;
 
 /// A row of the list: its place among the open rows or among the dismissed ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +100,10 @@ impl FindingsSheet {
             focus: cx.focus_handle(),
             owner_focus,
             list: FindingsList::default(),
-            hovered: None,
+            rows: Vec::new(),
+            dismissed: Vec::new(),
+            lines: Vec::new(),
+            scrolled: ScrolledRows::default(),
         }
     }
 
@@ -100,7 +116,9 @@ impl FindingsSheet {
             self.close(window, cx);
         } else {
             self.list = list;
-            self.hovered = None;
+            self.lines_changed(cx);
+            self.scrolled.scroll_to_top();
+            self.reveal_cursor();
             self.presence.open(Instant::now());
             window.focus(&self.focus, cx);
             cx.notify();
@@ -113,6 +131,7 @@ impl FindingsSheet {
         self.list.cursor_down();
         self.list.cursor_down();
         self.list.toggle_open_under_cursor();
+        self.lines_changed(cx);
         cx.notify();
     }
 
@@ -122,6 +141,7 @@ impl FindingsSheet {
         if !self.list.dismissed_are_shown() {
             self.list.toggle_dismissed_shown();
         }
+        self.lines_changed(cx);
         cx.notify();
     }
 
@@ -132,7 +152,105 @@ impl FindingsSheet {
         if self.list.is_empty() {
             self.close(window, cx);
         }
+        self.lines_changed(cx);
         cx.notify();
+    }
+
+    /// The open findings, then the Dismissed header and the dismissed ones while they show. A row with
+    /// its finding open is as tall as it is drawn.
+    fn lines_changed(&mut self, cx: &App) {
+        let row = f32::from(Colors::active(cx).sizes.control.large);
+        self.rows = self.list.rows();
+        self.dismissed = self.list.dismissed_rows();
+        self.lines = (0..self.rows.len())
+            .map(RowSpot::Open)
+            .chain((!self.dismissed.is_empty()).then_some(RowSpot::DismissedHeader))
+            .chain(
+                (0..self.dismissed.len())
+                    .filter(|_| self.list.dismissed_are_shown())
+                    .map(RowSpot::Dismissed),
+            )
+            .collect();
+        let header = row + self.section_gap();
+        let layout = ScrolledList::new(
+            self.lines.iter().map(|spot| match spot {
+                RowSpot::Open(at) if self.rows.get(*at).is_some_and(|row| row.is_open) => {
+                    ScrolledLine::Open(row)
+                }
+                RowSpot::Open(_) | RowSpot::Dismissed(_) => ScrolledLine::Row(row),
+                RowSpot::DismissedHeader => ScrolledLine::Row(header),
+            }),
+            BODY_HEIGHT - 2. * ROWS_GAP,
+        );
+        self.scrolled.set_lines(layout);
+    }
+
+    /// The line and the room around it over the Dismissed header, when open findings are above it.
+    fn section_gap(&self) -> f32 {
+        if self.rows.is_empty() {
+            0.
+        } else {
+            2. * SECTION_GAP
+        }
+    }
+
+    fn cursor(&self) -> Option<RowSpot> {
+        self.rows
+            .iter()
+            .position(|row| row.is_under_cursor)
+            .map(RowSpot::Open)
+            .or_else(|| {
+                self.dismissed
+                    .iter()
+                    .position(|row| row.is_under_cursor)
+                    .map(RowSpot::Dismissed)
+            })
+            .or_else(|| {
+                self.list
+                    .is_on_dismissed_header()
+                    .then_some(RowSpot::DismissedHeader)
+            })
+    }
+
+    fn reveal_cursor(&self) {
+        let cursor = self.cursor();
+        if let Some(line) = self.lines.iter().position(|spot| Some(*spot) == cursor) {
+            self.scrolled.reveal(line);
+        }
+    }
+
+    fn hovered(&self) -> Option<RowSpot> {
+        self.scrolled
+            .hovered_line()
+            .and_then(|line| self.lines.get(line))
+            .copied()
+    }
+
+    /// What line `at` of the list draws.
+    fn line(&self, at: usize, cx: &mut Context<Self>) -> AnyElement {
+        let colors = Colors::active(cx);
+        let (cursor, hovered) = (self.cursor(), self.hovered());
+        match self.lines.get(at) {
+            Some(RowSpot::Open(nth)) => match self.rows.get(*nth) {
+                Some(row) => {
+                    let place = place_of(&self.rows, *nth, RowSpot::Open, cursor, hovered);
+                    Self::row(&colors, row, place, cx).into_any_element()
+                }
+                None => div().into_any_element(),
+            },
+            Some(RowSpot::DismissedHeader) => {
+                Self::dismissed_header(&colors, self, cursor, cx).into_any_element()
+            }
+            Some(RowSpot::Dismissed(nth)) => match self.dismissed.get(*nth) {
+                Some(row) => {
+                    let place =
+                        place_of(&self.dismissed, *nth, RowSpot::Dismissed, cursor, hovered);
+                    Self::dismissed_row(&colors, row, place, cx).into_any_element()
+                }
+                None => div().into_any_element(),
+            },
+            None => div().into_any_element(),
+        }
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -177,6 +295,8 @@ impl FindingsSheet {
             }
             _ => {}
         }
+        self.lines_changed(cx);
+        self.reveal_cursor();
         cx.notify();
     }
 
@@ -212,7 +332,6 @@ impl FindingsSheet {
     fn row(
         colors: &Colors,
         row: &FindingsListRow,
-        spot: RowSpot,
         place: (RowPlace, Option<RowPlace>),
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -223,19 +342,13 @@ impl FindingsSheet {
             place.0,
             place.1,
         )
-        .py(colors.sizes.space.s1p5)
-        .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
-            if *is_hovered {
-                this.hovered = Some(spot);
-            } else if this.hovered == Some(spot) {
-                this.hovered = None;
-            }
-            cx.notify();
-        }))
+        .flex_none()
+        .h(colors.sizes.control.large)
         .aria_label(format!("Open finding {}", row.id))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.list.move_cursor_to(&open_id);
             this.list.toggle_open_under_cursor();
+            this.lines_changed(cx);
             cx.notify();
         }))
         .child(
@@ -253,6 +366,7 @@ impl FindingsSheet {
                     cx.stop_propagation();
                     this.list.move_cursor_to(&tick_id);
                     this.list.toggle_under_cursor();
+                    this.lines_changed(cx);
                     cx.notify();
                 }))
                 .child(Self::checkbox(colors, Selection::of(row.is_selected))),
@@ -343,7 +457,6 @@ impl FindingsSheet {
     fn dismissed_row(
         colors: &Colors,
         row: &FindingsListRow,
-        spot: RowSpot,
         place: (RowPlace, Option<RowPlace>),
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -354,18 +467,11 @@ impl FindingsSheet {
             place.0,
             place.1,
         )
-        .py(colors.sizes.space.s1p5)
-        .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
-            if *is_hovered {
-                this.hovered = Some(spot);
-            } else if this.hovered == Some(spot) {
-                this.hovered = None;
-            }
-            cx.notify();
-        }))
+        .h(colors.sizes.control.large)
         .aria_label(format!("Open dismissed finding {}", row.id))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.list.move_cursor_to_dismissed(&cursor_id);
+            this.lines_changed(cx);
             cx.notify();
         }))
         .child(
@@ -386,6 +492,7 @@ impl FindingsSheet {
                     cx.stop_propagation();
                     this.list.move_cursor_to_dismissed(&tick_id);
                     this.list.toggle_dismissed_selected(&tick_id);
+                    this.lines_changed(cx);
                     cx.notify();
                 }))
                 .child(Self::checkbox(colors, Selection::of(row.is_selected))),
@@ -422,34 +529,29 @@ impl FindingsSheet {
         )
     }
 
-    /// The fold with the dismissed findings under it, and the batch Restore while they show.
-    fn dismissed_section(
+    /// The fold of the dismissed findings, with the batch Restore while they show, under a line that
+    /// parts it from the open findings.
+    fn dismissed_header(
         colors: &Colors,
-        list: &FindingsList,
-        has_open_rows: bool,
+        sheet: &Self,
         cursor: Option<RowSpot>,
-        hovered: Option<RowSpot>,
         cx: &mut Context<Self>,
-    ) -> Option<gpui::Div> {
-        let rows = list.dismissed_rows();
-        if rows.is_empty() {
-            return None;
-        }
-        let places = places_of(&rows, RowSpot::Dismissed, cursor, hovered);
-        let is_shown = list.dismissed_are_shown();
-        let ticked = list.selected_dismissed().len();
+    ) -> impl IntoElement + use<> {
+        let is_shown = sheet.list.dismissed_are_shown();
+        let ticked = sheet.list.selected_dismissed().len();
         let place = if cursor == Some(RowSpot::DismissedHeader) {
             RowPlace::Current
         } else {
             RowPlace::Apart
         };
         let header = picker_row_at(colors, "findings-dismissed-header", place, None)
-            .py(colors.sizes.space.s2)
+            .h(colors.sizes.control.large)
             .gap(colors.sizes.space.s2)
             .aria_label("Show or hide dismissed findings")
             .aria_expanded(is_shown)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.list.toggle_dismissed_shown();
+                this.lines_changed(cx);
                 cx.notify();
             }))
             .child(sized_icon(
@@ -465,7 +567,7 @@ impl FindingsSheet {
                 div()
                     .flex_1()
                     .text_color(colors.muted_text)
-                    .child(with_count("Dismissed", rows.len())),
+                    .child(with_count("Dismissed", sheet.dismissed.len())),
             )
             .when(is_shown, |header| {
                 header.child(
@@ -485,39 +587,19 @@ impl FindingsSheet {
                     })),
                 )
             });
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .when(has_open_rows, |section| {
-                    section
-                        .mt(colors.sizes.space.s2)
+        let has_open_rows = !sheet.rows.is_empty();
+        div()
+            .flex()
+            .flex_col()
+            .when(has_open_rows, |section| {
+                section.pt(px(SECTION_GAP)).child(
+                    div()
+                        .h(px(SECTION_GAP))
                         .border_t_1()
-                        .border_color(colors.subtle_border)
-                        .pt(colors.sizes.space.s2)
-                })
-                .child(header)
-                .children(
-                    is_shown
-                        .then(|| {
-                            rows.iter()
-                                .zip(places)
-                                .enumerate()
-                                .map(|(at, (row, place))| {
-                                    Self::dismissed_row(
-                                        colors,
-                                        row,
-                                        RowSpot::Dismissed(at),
-                                        place,
-                                        cx,
-                                    )
-                                })
-                                .collect::<Vec<_>>()
-                        })
-                        .into_iter()
-                        .flatten(),
-                ),
-        )
+                        .border_color(colors.subtle_border),
+                )
+            })
+            .child(header)
     }
 
     fn batch_button(
@@ -555,30 +637,26 @@ fn batch_label(label: &str, batch: Batch) -> String {
     }
 }
 
-/// How each row touches the cursor row and the hovered one. A row with its body open has nothing
+/// How row `at` touches the cursor row and the hovered one. A row with its body open has nothing
 /// touching it below, nor has the row under it above.
-fn places_of(
+fn place_of(
     rows: &[FindingsListRow],
+    at: usize,
     spot_of: fn(usize) -> RowSpot,
     cursor: Option<RowSpot>,
     hovered: Option<RowSpot>,
-) -> Vec<(RowPlace, Option<RowPlace>)> {
-    rows.iter()
-        .enumerate()
-        .map(|(at, row)| {
-            let Some(cursor) = cursor else {
-                return (RowPlace::Apart, None);
-            };
-            let above = at
-                .checked_sub(1)
-                .filter(|above| rows.get(*above).is_some_and(|row| !row.is_open))
-                .map(spot_of);
-            let below = Some(at + 1)
-                .filter(|below| !row.is_open && rows.get(*below).is_some())
-                .map(spot_of);
-            touching_places(spot_of(at), above, below, cursor, hovered)
-        })
-        .collect()
+) -> (RowPlace, Option<RowPlace>) {
+    let (Some(cursor), Some(row)) = (cursor, rows.get(at)) else {
+        return (RowPlace::Apart, None);
+    };
+    let above = at
+        .checked_sub(1)
+        .filter(|above| rows.get(*above).is_some_and(|row| !row.is_open))
+        .map(spot_of);
+    let below = Some(at + 1)
+        .filter(|below| !row.is_open && rows.get(*below).is_some())
+        .map(spot_of);
+    touching_places(spot_of(at), above, below, cursor, hovered)
 }
 
 /// The code lines a finding is about, with their line numbers; nothing for a finding on no lines.
@@ -617,7 +695,6 @@ impl Render for FindingsSheet {
             return div().into_any_element();
         }
         let colors = Colors::active(cx);
-        let rows = self.list.rows();
         let batch = self.list.batch();
         let selection = Selection::of(batch != Batch::Nothing);
         let close_keys: Vec<KeyLabel> = std::iter::once(KeyLabel::Text("esc"))
@@ -644,7 +721,7 @@ impl Render for FindingsSheet {
                     .flex_1()
                     .with_text_size(colors.sizes.text.heading)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(with_count("Findings", rows.len())),
+                    .child(with_count("Findings", self.rows.len())),
             )
             .child(
                 div()
@@ -714,46 +791,14 @@ impl Render for FindingsSheet {
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
             );
-        let dismissed = self.list.dismissed_rows();
-        let cursor = rows
-            .iter()
-            .position(|row| row.is_under_cursor)
-            .map(RowSpot::Open)
-            .or_else(|| {
-                dismissed
-                    .iter()
-                    .position(|row| row.is_under_cursor)
-                    .map(RowSpot::Dismissed)
-            })
-            .or_else(|| {
-                self.list
-                    .is_on_dismissed_header()
-                    .then_some(RowSpot::DismissedHeader)
-            });
-        let places = places_of(&rows, RowSpot::Open, cursor, self.hovered);
-        let body = div()
-            .id("findings-rows")
-            .max_h(px(440.))
-            .overflow_y_scroll()
-            .pb(colors.sizes.space.s2)
-            .when(!rows.is_empty(), Styled::pt_2)
-            .flex()
-            .flex_col()
-            .children(
-                rows.iter()
-                    .zip(places)
-                    .enumerate()
-                    .map(|(at, (row, place))| Self::row(&colors, row, RowSpot::Open(at), place, cx))
-                    .collect::<Vec<_>>(),
-            )
-            .children(Self::dismissed_section(
-                &colors,
-                &self.list,
-                !rows.is_empty(),
-                cursor,
-                self.hovered,
-                cx,
-            ));
+        let body = div().py(px(ROWS_GAP)).child(self.scrolled.element(
+            "findings-rows",
+            &colors,
+            |this: &mut Self| &mut this.scrolled,
+            |this, line, _, cx| this.line(line, cx),
+            None,
+            cx,
+        ));
         modal_layer_for(&colors, "findings-scrim", &self.presence)
             .on_mouse_down(
                 MouseButton::Left,

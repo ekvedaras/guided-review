@@ -1,5 +1,7 @@
 disallowed-methods = [
     { path = "gpui::deferred", reason = "build a floating panel with app::components::overlay::popover, which occludes what is under it (#133)" },
+    { path = "gpui::list", reason = "draw a list with app::components::scrolled_list::ScrolledRows, so it wraps, scrolls and looks like every list (docs/wiki/review-ux.md)" },
+    { path = "gpui::uniform_list", reason = "draw a list with app::components::scrolled_list::ScrolledRows, so it wraps, scrolls and looks like every list (docs/wiki/review-ux.md)" },
     { path = "gpui::Styled::text_xs", reason = "take a text size from Colors::sizes, so a theme can change it (docs/wiki/macos-look.md)" },
     { path = "gpui::Styled::text_sm", reason = "take a text size from Colors::sizes, so a theme can change it (docs/wiki/macos-look.md)" },
     { path = "gpui::Styled::text_base", reason = "take a text size from Colors::sizes, so a theme can change it (docs/wiki/macos-look.md)" },

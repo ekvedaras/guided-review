@@ -572,3 +572,35 @@ fn a_theme_s_own_red_and_green_are_kept() {
 fn hue(color: Rgba) -> f32 {
     gpui::Hsla::from(color).h * 360.
 }
+
+/// How far a hovered row stands from the ground of the panel its list lies on: a list's hover must
+/// show clearly on every theme (docs/wiki/review-ux.md, "Every list follows one set of rules").
+const HOVER_APART: f32 = 1.1;
+
+#[test]
+fn a_hovered_row_stands_apart_from_the_panel_its_list_lies_on_in_every_theme() {
+    let themes = [
+        ("own light".to_owned(), Theme::Own(Appearance::Light)),
+        ("own dark".to_owned(), Theme::Own(Appearance::Dark)),
+    ]
+    .into_iter()
+    .chain(
+        mac_themes()
+            .into_iter()
+            .map(|theme| (format!("{theme:?}"), theme)),
+    )
+    .chain(
+        THEMES
+            .into_iter()
+            .map(|(name, palette)| (name.to_owned(), Theme::Omarchy(palette))),
+    );
+    let faint: Vec<String> = themes
+        .filter_map(|(name, theme)| {
+            let colors = theme.colors();
+            let ratio = contrast(over(colors.hover, colors.overlay), colors.overlay);
+            (ratio < HOVER_APART).then(|| format!("{name}: {ratio:.3}"))
+        })
+        .collect();
+
+    assert_eq!(faint, Vec::<String>::new());
+}

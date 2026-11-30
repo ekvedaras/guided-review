@@ -77,17 +77,16 @@ fn ticking_selects_in_the_lists_order_and_select_all_toggles_every_row() {
 }
 
 #[test]
-fn the_cursor_moves_over_rows_and_stops_at_the_ends_and_ticks_the_row_it_is_on() {
+fn the_cursor_moves_over_rows_and_comes_round_at_the_ends_and_ticks_the_row_it_is_on() {
     let mut list = FindingsList::of(&three());
     assert_eq!(list.id_under_cursor(), Some(&id("b")));
 
     list.cursor_up();
-    assert_eq!(list.id_under_cursor(), Some(&id("b")));
-    list.cursor_down();
-    list.cursor_down();
-    list.cursor_down();
     assert_eq!(list.id_under_cursor(), Some(&id("a")));
     assert!(list.rows()[2].is_under_cursor);
+    list.cursor_down();
+    assert_eq!(list.id_under_cursor(), Some(&id("b")));
+    list.cursor_up();
 
     list.toggle_under_cursor();
     assert_eq!(list.selected(), [id("a")]);
@@ -644,7 +643,7 @@ fn the_dismissed_section_is_folded_until_toggled_and_opens_by_itself_when_nothin
 #[test]
 fn the_cursor_runs_on_to_the_dismissed_header_and_into_its_rows_once_they_are_shown() {
     let mut list = with_dismissed(&three(), &[on_line_2("d", "Gone.")]);
-    for _ in 0..5 {
+    for _ in 0..3 {
         list.cursor_down();
     }
     assert!(list.is_on_dismissed_header());
@@ -653,9 +652,7 @@ fn the_cursor_runs_on_to_the_dismissed_header_and_into_its_rows_once_they_are_sh
     assert!(!list.rows()[2].is_under_cursor);
 
     list.toggle_dismissed_shown();
-    for _ in 0..5 {
-        list.cursor_down();
-    }
+    list.cursor_down();
     assert!(!list.is_on_dismissed_header());
     assert_eq!(list.id_under_cursor(), None);
     assert!(list.dismissed_rows()[0].is_under_cursor);

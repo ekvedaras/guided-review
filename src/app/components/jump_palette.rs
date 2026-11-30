@@ -4,14 +4,14 @@ use std::time::Instant;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, list, px,
+    IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
 
 use crate::pieces::PieceId;
 use crate::viewer::{
-    JumpPlace, JumpTarget, PaletteAction, PaletteEntry, PaletteGroup, PaletteGroupKind, PieceLabel,
-    Presence, ScrolledLine, ScrolledList,
+    JumpPlace, JumpTarget, ListCursor, PaletteAction, PaletteEntry, PaletteGroup, PaletteGroupKind,
+    PieceLabel, Presence, ScrolledLine, ScrolledList,
 };
 
 use super::icon::{Icon, sized_icon};
@@ -23,7 +23,7 @@ use super::overlay::{
     touching_places,
 };
 use super::palette::Colors;
-use super::scrollbar::{ScrollbarDrag, TRACK_WIDTH, drag_listener, scrollbar};
+use super::scrolled_list::ScrolledRows;
 use super::search_row::search_row;
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
@@ -47,15 +47,10 @@ pub struct JumpPalette {
     presence: Presence,
     query: String,
     rows: Vec<ShownRow>,
-    /// Where each row sits, so the keys scroll only as far as the selected row needs.
-    layout: ScrolledList,
-    list_state: ListState,
-    drag: ScrollbarDrag,
+    scrolled: ScrolledRows,
     /// Of the entries, headings not counted.
     entry_count: usize,
     selected: usize,
-    /// The entry under the mouse, so the selected row squares the corner it shares with it.
-    hovered: Option<usize>,
     focus: FocusHandle,
     owner_focus: FocusHandle,
 }
@@ -167,12 +162,9 @@ impl JumpPalette {
             presence: Presence::lasting(OVERLAY),
             query: String::new(),
             rows: Vec::new(),
-            layout: ScrolledList::default(),
-            list_state: ListState::new(0, ListAlignment::Top, px(200.)).measure_all(),
-            drag: ScrollbarDrag::default(),
+            scrolled: ScrolledRows::default(),
             entry_count: 0,
             selected: 0,
-            hovered: None,
             focus: cx.focus_handle(),
             owner_focus,
         }
@@ -201,10 +193,10 @@ impl JumpPalette {
     #[cfg(feature = "snapshots")]
     pub fn stage_moves(&mut self, downs: usize, ups: usize) {
         for _ in 0..downs {
-            self.select(self.selected + 1);
+            self.select(self.cursor().down());
         }
         for _ in 0..ups {
-            self.select(self.selected.saturating_sub(1));
+            self.select(self.cursor().up());
         }
     }
 
@@ -233,37 +225,30 @@ impl JumpPalette {
         }
         self.entry_count = index;
         self.selected = 0;
-        self.hovered = None;
         let (heading, row) = (
             f32::from(colors.sizes.control.row),
             f32::from(colors.sizes.control.regular),
         );
-        self.layout = ScrolledList::new(
+        self.scrolled.set_lines(ScrolledList::new(
             self.rows.iter().map(|shown| match shown {
                 ShownRow::Heading(_) => ScrolledLine::Heading(heading),
                 ShownRow::Entry { .. } => ScrolledLine::Row(row),
             }),
             row * VISIBLE_ROWS,
-        );
-        self.list_state.reset(self.rows.len());
-        self.list_state.scroll_to(ListOffset::default());
+        ));
+        self.scrolled.scroll_to_top();
     }
 
-    /// Selects the entry `selected`, or the last, and scrolls only as far as it needs to be in sight.
-    fn select(&mut self, selected: usize) {
-        self.selected = selected.min(self.entry_count.saturating_sub(1));
-        let Some(line) = self.line_of_entry(self.selected) else {
-            return;
-        };
-        let top = self.list_state.logical_scroll_top();
-        let scrolled = self
-            .layout
-            .scrolled_at(top.item_ix, f32::from(top.offset_in_item));
-        let (item_ix, into_line) = self.layout.line_at(self.layout.revealing(line, scrolled));
-        self.list_state.scroll_to(ListOffset {
-            item_ix,
-            offset_in_item: px(into_line),
-        });
+    fn cursor(&self) -> ListCursor {
+        ListCursor::on(self.selected, self.entry_count)
+    }
+
+    /// Selects the entry under `cursor` and scrolls only as far as it needs to be in sight.
+    fn select(&mut self, cursor: ListCursor) {
+        self.selected = cursor.at();
+        if let Some(line) = self.line_of_entry(self.selected) {
+            self.scrolled.reveal(line);
+        }
     }
 
     fn line_of_entry(&self, entry: usize) -> Option<usize> {
@@ -289,7 +274,7 @@ impl JumpPalette {
                     self.entry_at(line.checked_sub(1)),
                     self.entry_at(Some(line + 1)),
                     self.selected,
-                    self.hovered,
+                    self.entry_at(self.scrolled.hovered_line()),
                 );
                 self.row(*index, entry, place, cx).into_any_element()
             }
@@ -317,8 +302,8 @@ impl JumpPalette {
     /// Up and down pick a target; the query box takes every other key.
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
-            "down" => self.select(self.selected + 1),
-            "up" => self.select(self.selected.saturating_sub(1)),
+            "down" => self.select(self.cursor().down()),
+            "up" => self.select(self.cursor().up()),
             _ => return,
         }
         cx.notify();
@@ -381,14 +366,6 @@ impl JumpPalette {
             place.1,
         )
         .h(colors.sizes.control.regular)
-        .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
-            if *is_hovered {
-                this.hovered = Some(index);
-            } else if this.hovered == Some(index) {
-                this.hovered = None;
-            }
-            cx.notify();
-        }))
         .aria_label(match &shown.label {
             ShownLabel::Action(name) => (*name).to_owned(),
             ShownLabel::Step(_) | ShownLabel::Piece(_) => format!("Jump to result {}", index + 1),
@@ -480,53 +457,15 @@ impl Render for JumpPalette {
         if self.presence.shown().is_none() {
             return div().into_any_element();
         }
-        let overflows = self.layout.overflows();
-        let is_dragging = self.drag.is_dragging();
-        let scrollbar = scrollbar(
+        let rows = self.scrolled.element(
+            "jump-palette-list",
             &colors,
-            "jump-palette-scrollbar",
-            &self.list_state,
-            &self.drag,
-        )
-        .filter(|_| overflows)
-        .map(|bar| {
-            bar.top_0().on_mouse_down(
-                gpui::MouseButton::Left,
-                cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.drag.press(&this.list_state, event.position);
-                    cx.notify();
-                }),
-            )
-        });
-        let rows = div()
-            .id("jump-palette-list")
-            .relative()
-            .h(px(self.layout.view_height()))
-            .overflow_hidden()
-            .when(overflows, |rows| rows.pr(TRACK_WIDTH - px(8.)))
-            .child(
-                list(
-                    self.list_state.clone(),
-                    cx.processor(|this, line, _window, cx| this.line_element(line, cx)),
-                )
-                .size_full(),
-            )
-            .children(scrollbar);
+            |this: &mut Self| &mut this.scrolled,
+            |this, line, _, cx| this.line_element(line, cx),
+            None,
+            cx,
+        );
         modal_layer_for(&colors, "jump-palette-scrim", &self.presence)
-            .when(is_dragging, |layer| {
-                layer.child(drag_listener(
-                    cx.weak_entity(),
-                    |this: &mut Self, pointer, cx| {
-                        this.drag.drag_to(&this.list_state, pointer);
-                        cx.notify();
-                    },
-                    |this: &mut Self, _, cx| {
-                        this.drag.release(&this.list_state);
-                        cx.notify();
-                    },
-                ))
-            })
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.close(window, cx)),

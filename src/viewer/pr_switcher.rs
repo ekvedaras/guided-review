@@ -8,6 +8,7 @@ use super::local_row::LocalRow;
 use super::ports::HostError;
 use super::relevant_prs::{RelevantPullRequest, RelevantPullRequests};
 use super::remembered_prs::RememberedPullRequestsFile;
+use super::scrolled_list::ListCursor;
 use crate::tour::ToursOnDisk;
 
 /// The list behind the PR title: the reviewer's relevant PRs, what each has, and what was typed
@@ -25,8 +26,6 @@ pub struct PrSwitcher {
     state: LoadState,
     is_refreshing: bool,
     is_finding_local: bool,
-    /// The nth visible row under the pointer.
-    hovered: Option<usize>,
     memory: Option<RememberedPullRequestsFile>,
     /// The list from last time could not be read, or this one could not be kept for next time.
     memory_problem: Option<String>,
@@ -108,7 +107,6 @@ impl Default for PrSwitcher {
             state: LoadState::Loading,
             is_refreshing: true,
             is_finding_local: true,
-            hovered: None,
             memory: None,
             memory_problem: None,
         }
@@ -138,24 +136,6 @@ impl PrSwitcher {
         }
         switcher.memory = Some(memory);
         switcher
-    }
-
-    /// The visible row under the pointer.
-    pub fn hovered(&self) -> Option<usize> {
-        self.hovered
-    }
-
-    /// The pointer is over the `nth` visible row.
-    pub fn hover(&mut self, nth: usize) {
-        self.hovered = Some(nth);
-    }
-
-    /// The pointer left the `nth` visible row. Rows report leaving and entering in no set order, so
-    /// leaving a row the pointer is no longer over changes nothing.
-    pub fn unhover(&mut self, nth: usize) {
-        if self.hovered == Some(nth) {
-            self.hovered = None;
-        }
     }
 
     /// A read of the list starts; the rows listed so far stay until its answer.
@@ -283,7 +263,7 @@ impl PrSwitcher {
     }
 
     pub fn select_next(&mut self) {
-        self.select((self.selected + 1).min(self.visible.len().saturating_sub(1)));
+        self.select(self.cursor().down().at());
     }
 
     pub fn select_last(&mut self) {
@@ -291,7 +271,11 @@ impl PrSwitcher {
     }
 
     pub fn select_previous(&mut self) {
-        self.select(self.selected.saturating_sub(1));
+        self.select(self.cursor().up().at());
+    }
+
+    fn cursor(&self) -> ListCursor {
+        ListCursor::on(self.selected, self.visible.len())
     }
 
     pub fn select(&mut self, nth: usize) {

@@ -352,16 +352,14 @@ fn twelve_pull_requests() -> PrSwitcher {
 }
 
 #[test]
-fn the_selection_stops_at_both_ends_of_the_list() {
+fn the_selection_comes_round_at_both_ends_of_the_list() {
     let mut switcher = twelve_pull_requests();
 
     switcher.select_previous();
-    assert_eq!(switcher.selected(), 0);
-    for _ in 0..20 {
-        switcher.select_next();
-    }
-
     assert_eq!(switcher.selected(), 11);
+    switcher.select_next();
+
+    assert_eq!(switcher.selected(), 0);
 }
 
 #[test]

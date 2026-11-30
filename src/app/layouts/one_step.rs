@@ -1304,18 +1304,19 @@ impl Render for OneStepLayout {
             expect(unused_mut, reason = "the gallery picture has no code")
         )]
         let mut pinned_header = self.pinned_file_header(pinned_header_top, cx);
-        let screen = div().size_full().child(
-            list(
-                self.screen_list.clone(),
-                cx.processor(move |this, index, _window, cx| {
-                    let row = this.render_row(index, selected.as_ref().as_ref(), cx);
-                    let is_focused = this.session.read(cx).rows().is_in_focused_change(index);
-                    page_column_row(&Colors::active(cx), index, row, is_focused)
-                }),
-            )
-            .pt(PAGE_TOP)
-            .size_full(),
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the page is rows of code and prose whose heights are known only once drawn, with no selection, and its scrollbar sits in the title bar"
+        )]
+        let page = list(
+            self.screen_list.clone(),
+            cx.processor(move |this, index, _window, cx| {
+                let row = this.render_row(index, selected.as_ref().as_ref(), cx);
+                let is_focused = this.session.read(cx).rows().is_in_focused_change(index);
+                page_column_row(&Colors::active(cx), index, row, is_focused)
+            }),
         );
+        let screen = div().size_full().child(page.pt(PAGE_TOP).size_full());
         let screen = slide_in(
             screen,
             ("screen", self.screen_travel.arrival().count()),

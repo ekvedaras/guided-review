@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use super::file_tree::{FileTree, FolderPath, TreeRowKind};
 use super::jump::JumpTarget;
 use super::screen::Screen;
+use super::scrolled_list::ListCursor;
 use crate::file_path::FilePath;
 
 /// A screen that shows a file: a step, the safety net, or a basic tour's file screen.
@@ -125,12 +126,12 @@ impl FilesList {
 
     /// Down from the last row goes to the first.
     pub fn cursor_down(&mut self) {
-        self.move_cursor(1);
+        self.move_cursor(ListCursor::down);
     }
 
     /// Up from the first row goes to the last.
     pub fn cursor_up(&mut self) {
-        self.move_cursor(-1);
+        self.move_cursor(ListCursor::up);
     }
 
     /// Puts the cursor on a row by its place in `rows`, as a click does.
@@ -254,19 +255,20 @@ impl FilesList {
         self.keyed_rows().iter().any(|(row, _)| row == key)
     }
 
-    fn move_cursor(&mut self, by: isize) {
+    /// With the cursor on no row, down goes to the first and up to the last.
+    fn move_cursor(&mut self, step: fn(ListCursor) -> ListCursor) {
         let keys: Vec<RowKey> = self.keyed_rows().into_iter().map(|(key, _)| key).collect();
-        if keys.is_empty() {
-            return;
-        }
-        let count = keys.len().cast_signed();
         let at = self
             .cursor
             .as_ref()
-            .and_then(|cursor| keys.iter().position(|key| key == cursor))
-            .map_or(if by > 0 { -1 } else { 0 }, usize::cast_signed);
-        let next = (at + by).rem_euclid(count).cast_unsigned();
-        self.cursor = keys.into_iter().nth(next);
+            .and_then(|cursor| keys.iter().position(|key| key == cursor));
+        let next = match at {
+            Some(at) => step(ListCursor::on(at, keys.len())),
+            None => step(ListCursor::on(0, keys.len()).up()),
+        };
+        if let Some(key) = keys.into_iter().nth(next.at()) {
+            self.cursor = Some(key);
+        }
     }
 
     fn keyed_rows(&self) -> Vec<(RowKey, FilesListRow)> {

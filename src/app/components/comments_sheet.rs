@@ -6,13 +6,16 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement, Render, ScrollHandle, SharedString,
+    AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::app::keymap::{chord_of, keymap};
-use crate::viewer::{Command, CommentsList, CommentsListRow, CommentsSection, Presence, ThreadId};
+use crate::viewer::{
+    Command, CommentsList, CommentsListRow, CommentsSection, Presence, ScrolledLine, ScrolledList,
+    ThreadId,
+};
 
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::chip::chip;
@@ -24,6 +27,7 @@ use super::overlay::{
     touching_places,
 };
 use super::palette::{Colors, Tone};
+use super::scrolled_list::ScrolledRows;
 use super::search_row::search_row;
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
@@ -42,13 +46,106 @@ pub struct CommentsSheet {
     focus: FocusHandle,
     owner_focus: FocusHandle,
     list: CommentsList,
-    scroll: ScrollHandle,
-    /// The keys moved the cursor: the next draw scrolls its row into view.
-    cursor_moved: bool,
+    /// The list's lines as drawn, taken again whenever it changes.
+    lines: Vec<CommentsLine>,
+    scrolled: ScrolledRows,
     /// What the search box holds; `?` gives it the keys.
     query: String,
     search_focus: FocusHandle,
 }
+
+/// A line of the drawn list.
+enum CommentsLine {
+    /// The open threads' title, which the cursor does not stop on.
+    Title(SharedString),
+    /// The resolved threads' title, a stop of the cursor that folds them.
+    ResolvedHeader {
+        title: SharedString,
+        is_shown: bool,
+        is_under_cursor: bool,
+    },
+    /// The screen that shows the rows under it.
+    ScreenHeading(SharedString),
+    /// A thread, with its place among the rows the cursor walks and the places of the rows it touches.
+    Row {
+        row: Box<CommentsListRow>,
+        position: usize,
+        above: Option<usize>,
+        below: Option<usize>,
+    },
+}
+
+impl CommentsLine {
+    fn is_under_cursor(&self) -> bool {
+        match self {
+            Self::ResolvedHeader {
+                is_under_cursor, ..
+            } => *is_under_cursor,
+            Self::Row { row, .. } => row.is_under_cursor,
+            Self::Title(_) | Self::ScreenHeading(_) => false,
+        }
+    }
+
+    const fn position(&self) -> Option<usize> {
+        match self {
+            Self::Row { position, .. } => Some(*position),
+            _ => None,
+        }
+    }
+
+    fn scrolled(&self, colors: &Colors) -> ScrolledLine {
+        let heights = &colors.sizes.control;
+        match self {
+            Self::Title(_) => ScrolledLine::Heading(f32::from(heights.large)),
+            Self::ScreenHeading(_) => ScrolledLine::Heading(f32::from(heights.field)),
+            Self::ResolvedHeader { .. } => {
+                ScrolledLine::Row(f32::from(heights.large) + SECTION_GAP)
+            }
+            Self::Row { .. } => ScrolledLine::Row(f32::from(heights.large)),
+        }
+    }
+}
+
+/// The lines of `sections`, top to bottom.
+fn lines_of(sections: Vec<CommentsSection>) -> Vec<CommentsLine> {
+    let mut lines = Vec::new();
+    let mut next_position = 0;
+    for section in sections {
+        lines.push(if section.is_resolved {
+            CommentsLine::ResolvedHeader {
+                title: section.title.into(),
+                is_shown: section.is_shown,
+                is_under_cursor: section.is_header_under_cursor,
+            }
+        } else {
+            CommentsLine::Title(section.title.into())
+        });
+        if !section.is_shown {
+            continue;
+        }
+        for group in section.groups {
+            lines.push(CommentsLine::ScreenHeading(group.heading.into()));
+            let (first, count) = (next_position, group.rows.len());
+            next_position += count;
+            for (nth, row) in group.rows.into_iter().enumerate() {
+                let position = first + nth;
+                lines.push(CommentsLine::Row {
+                    row: Box::new(row),
+                    position,
+                    above: (nth > 0).then(|| position - 1),
+                    below: (nth + 1 < count).then_some(position + 1),
+                });
+            }
+        }
+    }
+    lines
+}
+
+/// The room above the resolved threads' title, which parts them from the open ones.
+const SECTION_GAP: f32 = 8.;
+/// The list's height at most, and the room above and below it.
+const BODY_HEIGHT: f32 = 440.;
+const ROWS_GAP: f32 = 8.;
 
 impl EventEmitter<CommentsEvent> for CommentsSheet {}
 
@@ -61,8 +158,8 @@ impl CommentsSheet {
             focus: cx.focus_handle(),
             owner_focus,
             list: CommentsList::default(),
-            scroll: ScrollHandle::new(),
-            cursor_moved: false,
+            lines: Vec::new(),
+            scrolled: ScrolledRows::default(),
             query: String::new(),
             search_focus: cx.focus_handle(),
         }
@@ -74,7 +171,9 @@ impl CommentsSheet {
         } else {
             self.list = list;
             self.query.clear();
-            self.cursor_moved = true;
+            self.lines_changed(cx);
+            self.scrolled.scroll_to_top();
+            self.reveal_cursor();
             self.presence.open(Instant::now());
             window.focus(&self.focus, cx);
             cx.notify();
@@ -92,7 +191,23 @@ impl CommentsSheet {
         }
         self.list = self.list.refreshed_to(list);
         self.list.set_query(&self.query);
+        self.lines_changed(cx);
         cx.notify();
+    }
+
+    fn lines_changed(&mut self, cx: &App) {
+        let colors = Colors::active(cx);
+        self.lines = lines_of(self.list.sections());
+        self.scrolled.set_lines(ScrolledList::new(
+            self.lines.iter().map(|line| line.scrolled(&colors)),
+            BODY_HEIGHT - 2. * ROWS_GAP,
+        ));
+    }
+
+    fn reveal_cursor(&self) {
+        if let Some(line) = self.lines.iter().position(CommentsLine::is_under_cursor) {
+            self.scrolled.reveal(line);
+        }
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -117,7 +232,8 @@ impl CommentsSheet {
                 "up" => self.list.cursor_up(),
                 _ => return,
             }
-            self.cursor_moved = true;
+            self.lines_changed(cx);
+            self.reveal_cursor();
             cx.stop_propagation();
             cx.notify();
             return;
@@ -134,14 +250,8 @@ impl CommentsSheet {
         match event.keystroke.key.as_str() {
             "escape" => self.close(window, cx),
             _ if opens_the_sheet => self.close(window, cx),
-            "down" | "j" => {
-                self.list.cursor_down();
-                self.cursor_moved = true;
-            }
-            "up" | "k" => {
-                self.list.cursor_up();
-                self.cursor_moved = true;
-            }
+            "down" | "j" => self.list.cursor_down(),
+            "up" | "k" => self.list.cursor_up(),
             "right" => self.list.unfold_under_cursor(),
             "left" => self.list.fold_under_cursor(),
             "enter" => {
@@ -153,6 +263,8 @@ impl CommentsSheet {
             }
             _ => {}
         }
+        self.lines_changed(cx);
+        self.reveal_cursor();
         cx.notify();
     }
 
@@ -176,7 +288,8 @@ impl CommentsSheet {
             on_edit.update(cx, |this, cx| {
                 this.list.set_query(&query);
                 this.query = query;
-                this.cursor_moved = true;
+                this.lines_changed(cx);
+                this.reveal_cursor();
                 cx.notify();
             });
         })
@@ -187,7 +300,8 @@ impl CommentsSheet {
             on_cancel.update(cx, |this, cx| {
                 this.query.clear();
                 this.list.set_query("");
-                this.cursor_moved = true;
+                this.lines_changed(cx);
+                this.reveal_cursor();
                 window.focus(&this.focus, cx);
                 cx.notify();
             });
@@ -201,67 +315,76 @@ impl CommentsSheet {
         )
     }
 
-    /// Puts the section's heading, its screen headings and its rows into `children` one after another,
-    /// so the body's scroll handle counts them; `cursor_child` learns which child the cursor row is.
-    fn section(
-        colors: &Colors,
-        section: &CommentsSection,
-        selected: Option<usize>,
-        next_position: &mut usize,
-        into: (&mut Vec<AnyElement>, &mut Option<usize>),
-        cx: &mut Context<Self>,
-    ) {
-        let (children, cursor_child) = into;
-        if section.is_resolved {
-            if section.is_header_under_cursor {
-                *cursor_child = Some(children.len());
-            }
-            children.push(Self::resolved_header(colors, section, cx).into_any_element());
-        } else {
-            children.push(
-                div()
-                    .flex_none()
-                    .mx(colors.sizes.space.s2)
-                    .px(colors.sizes.space.s2)
-                    .pt(colors.sizes.space.s3)
-                    .pb(colors.sizes.space.s1)
-                    .with_text_size(colors.sizes.text.body)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(colors.text)
-                    .child(section.title.clone())
-                    .into_any_element(),
-            );
-        }
-        if !section.is_shown {
-            return;
-        }
-        for group in &section.groups {
-            let first = *next_position;
-            *next_position += group.rows.len();
-            let last = *next_position;
-            children.push(
-                div()
-                    .flex_none()
-                    .mx(colors.sizes.space.s2)
-                    .px(colors.sizes.space.s2)
-                    .pt(colors.sizes.space.s3)
-                    .pb(colors.sizes.space.s1p5)
-                    .truncate()
-                    .with_text_size(colors.sizes.text.list_heading)
-                    .text_color(colors.muted_text)
-                    .child(group.heading.clone())
-                    .into_any_element(),
-            );
-            for (nth, row) in group.rows.iter().enumerate() {
-                let position = first + nth;
-                let above = (nth > 0).then(|| position - 1);
-                let below = (position + 1 < last).then_some(position + 1);
-                let (place, _) =
-                    touching_places(position, above, below, selected.unwrap_or(usize::MAX), None);
-                if selected == Some(position) {
-                    *cursor_child = Some(children.len());
-                }
-                children.push(Self::row(colors, row, place, cx).into_any_element());
+    /// What line `at` of the list draws.
+    fn line(&self, at: usize, cx: &mut Context<Self>) -> AnyElement {
+        let colors = Colors::active(cx);
+        let Some(line) = self.lines.get(at) else {
+            return div().into_any_element();
+        };
+        let height = line.scrolled(&colors).height();
+        match line {
+            CommentsLine::Title(title) => div()
+                .h(px(height))
+                .mx(colors.sizes.space.s2)
+                .px(colors.sizes.space.s2)
+                .pb(colors.sizes.space.s1)
+                .flex()
+                .items_end()
+                .with_text_size(colors.sizes.text.body)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(colors.text)
+                .child(title.clone())
+                .into_any_element(),
+            CommentsLine::ScreenHeading(heading) => div()
+                .h(px(height))
+                .mx(colors.sizes.space.s2)
+                .px(colors.sizes.space.s2)
+                .pb(colors.sizes.space.s1p5)
+                .flex()
+                .items_end()
+                .with_text_size(colors.sizes.text.list_heading)
+                .text_color(colors.muted_text)
+                .child(div().min_w_0().truncate().child(heading.clone()))
+                .into_any_element(),
+            CommentsLine::ResolvedHeader {
+                title,
+                is_shown,
+                is_under_cursor,
+            } => div()
+                .h(px(height))
+                .pt(px(SECTION_GAP))
+                .child(Self::resolved_header(
+                    &colors,
+                    title,
+                    *is_shown,
+                    *is_under_cursor,
+                    cx,
+                ))
+                .into_any_element(),
+            CommentsLine::Row {
+                row,
+                position,
+                above,
+                below,
+            } => {
+                let selected = self
+                    .lines
+                    .iter()
+                    .find(|line| line.is_under_cursor())
+                    .and_then(CommentsLine::position);
+                let hovered = self
+                    .scrolled
+                    .hovered_line()
+                    .and_then(|line| self.lines.get(line))
+                    .and_then(CommentsLine::position);
+                let place = touching_places(
+                    *position,
+                    *above,
+                    *below,
+                    selected.unwrap_or(usize::MAX),
+                    hovered,
+                );
+                Self::row(&colors, row, place, cx).into_any_element()
             }
         }
     }
@@ -269,26 +392,27 @@ impl CommentsSheet {
     /// The fold of the resolved threads: a stop of the cursor, with a chevron that shows whether they show.
     fn resolved_header(
         colors: &Colors,
-        section: &CommentsSection,
+        title: &SharedString,
+        is_shown: bool,
+        is_under_cursor: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let place = if section.is_header_under_cursor {
+        let place = if is_under_cursor {
             RowPlace::Current
         } else {
             RowPlace::Apart
         };
         picker_row_at(colors, "comments-resolved-header", place, None)
-            .flex_none()
-            .mt(colors.sizes.space.s2)
-            .py(colors.sizes.space.s2)
+            .h(colors.sizes.control.large)
             .gap(colors.sizes.space.s2)
             .aria_label("Show or hide resolved comments")
             .on_click(cx.listener(|this, _, _, cx| {
                 this.list.toggle_resolved_shown();
+                this.lines_changed(cx);
                 cx.notify();
             }))
             .child(sized_icon(
-                if section.is_shown {
+                if is_shown {
                     Icon::ChevronDown
                 } else {
                     Icon::ChevronRight
@@ -302,7 +426,7 @@ impl CommentsSheet {
                     .with_text_size(colors.sizes.text.body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.muted_text)
-                    .child(section.title.clone()),
+                    .child(title.clone()),
             )
     }
 
@@ -310,7 +434,7 @@ impl CommentsSheet {
     fn row(
         colors: &Colors,
         row: &CommentsListRow,
-        place: RowPlace,
+        place: (RowPlace, Option<RowPlace>),
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let id = row.id.clone();
@@ -332,11 +456,10 @@ impl CommentsSheet {
         picker_row_at(
             colors,
             SharedString::from(format!("comments-row-{}", row.id)),
-            place,
-            None,
+            place.0,
+            place.1,
         )
-        .flex_none()
-        .py(colors.sizes.space.s2)
+        .h(colors.sizes.control.large)
         .aria_label(row.first_line.clone())
         .on_click(cx.listener(move |this, _, window, cx| {
             this.open_thread(id.clone(), window, cx);
@@ -416,10 +539,6 @@ impl Render for CommentsSheet {
             return div().into_any_element();
         }
         let colors = Colors::active(cx);
-        let rows = self.list.rows();
-        let sections = self.list.sections();
-        let selected = rows.iter().position(|row| row.is_under_cursor);
-        let mut next_position = 0;
         let close_keys: Vec<KeyLabel> = std::iter::once(KeyLabel::Text("esc"))
             .chain(
                 keymap(cx)
@@ -457,47 +576,30 @@ impl Render for CommentsSheet {
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
             );
-        let mut children: Vec<AnyElement> = Vec::new();
-        let mut cursor_child = None;
-        for section in &sections {
-            Self::section(
-                &colors,
-                section,
-                selected,
-                &mut next_position,
-                (&mut children, &mut cursor_child),
-                cx,
-            );
-        }
-        if self.cursor_moved
-            && let Some(child) = cursor_child
-        {
-            self.scroll.scroll_to_item(child);
-            self.cursor_moved = false;
-        }
-        let body = div()
-            .id("comments-rows")
-            .max_h(px(440.))
-            .overflow_y_scroll()
-            .pb(colors.sizes.space.s2)
-            .when(!rows.is_empty(), Styled::pt_2)
-            .flex()
-            .flex_col()
-            .track_scroll(&self.scroll)
-            .when(children.is_empty(), |rows| {
-                rows.child(
-                    div()
-                        .px(colors.sizes.space.s4)
-                        .py(colors.sizes.space.s3)
-                        .text_color(colors.muted_text)
-                        .child(if self.list.thread_count() == 0 && self.query.is_empty() {
-                            "No comments yet. A comment you add, or one on the PR, shows here."
-                        } else {
-                            "No thread holds every word."
-                        }),
-                )
-            })
-            .children(children);
+        let body = if self.lines.is_empty() {
+            div()
+                .px(colors.sizes.space.s4)
+                .py(colors.sizes.space.s3)
+                .text_color(colors.muted_text)
+                .child(if self.list.thread_count() == 0 && self.query.is_empty() {
+                    "No comments yet. A comment you add, or one on the PR, shows here."
+                } else {
+                    "No thread holds every word."
+                })
+                .into_any_element()
+        } else {
+            div()
+                .py(px(ROWS_GAP))
+                .child(self.scrolled.element(
+                    "comments-rows",
+                    &colors,
+                    |this: &mut Self| &mut this.scrolled,
+                    |this, line, _, cx| this.line(line, cx),
+                    None,
+                    cx,
+                ))
+                .into_any_element()
+        };
         modal_layer_for(&colors, "comments-scrim", &self.presence)
             .on_mouse_down(
                 MouseButton::Left,

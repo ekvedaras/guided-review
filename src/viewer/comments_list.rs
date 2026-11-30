@@ -4,6 +4,7 @@
 use super::findings_list::shortened_place_within;
 use super::review_thread::{ReviewThread, ThreadComment, ThreadId};
 use super::screen::Screen;
+use super::scrolled_list::ListCursor;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommentsListRow {
@@ -303,19 +304,12 @@ impl CommentsList {
             .map(|listed| &listed.thread.id)
     }
 
-    /// Past the last stop the cursor comes round to the first.
     pub fn cursor_down(&mut self) {
-        self.cursor = (self.cursor + 1)
-            .checked_rem(self.stop_count())
-            .unwrap_or(0);
+        self.cursor = ListCursor::on(self.cursor, self.stop_count()).down().at();
     }
 
-    /// Before the first stop the cursor comes round to the last.
     pub fn cursor_up(&mut self) {
-        self.cursor = self
-            .cursor
-            .checked_sub(1)
-            .unwrap_or_else(|| self.stop_count().saturating_sub(1));
+        self.cursor = ListCursor::on(self.cursor, self.stop_count()).up().at();
     }
 }
 

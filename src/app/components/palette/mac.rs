@@ -323,7 +323,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         raised_hover: raised_at(0.18),
     };
     let inset = label_at(system.quaternary_label_alpha);
-    let hover = step(0.06);
+    let hover = step(0.075);
     let pressed = rgb(system.unemphasized_selection);
     let current = tinted(tint.base, 0.12);
     let laid = |top: Rgba| [page, surface, overlay, sidebar.start].map(|ground| over(top, ground));

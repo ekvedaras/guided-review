@@ -51,7 +51,6 @@ field-leak guided_review::viewer::page::Page::images_to_load
 field-leak guided_review::viewer::page::Page::rows
 field-leak guided_review::viewer::page::Page::screen
 field-leak guided_review::viewer::pr_reviewers::YourReview::avatar_url
-field-leak guided_review::viewer::pr_switcher::PrSwitcher::hovered
 field-leak guided_review::viewer::pr_switcher::PrSwitcher::selected
 field-leak guided_review::viewer::press_again::PressAgain::to_send
 field-leak guided_review::viewer::review::ReviewCore::ai_review_run
