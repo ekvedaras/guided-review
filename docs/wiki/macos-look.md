@@ -31,6 +31,16 @@
     - Grounds: the neutrals lean cool, as Xcode's dark editor (`#1f1f24`) does, instead of AppKit's pure greys. The page is one step darker and cards and raised surfaces one step lighter, so a surface stands apart by its ground and leans less on borders. Light gets the same in proportion: a cool, near-white page, cards a step apart. Contrast tests pass for every accent.
     - The frost goes: the window is opaque for every theme.
     - Sidebar: flush with the window edges (no inset, no rounding, as Mail's), its own ground a step apart from the page in the same cool tint, a thin separator on the page side. The current row casts a faint, soft glow in the accent colour onto the sidebar around it (a large-blur shadow at low alpha): the part of Mail's colour-from-nearby look that can be drawn. The glow stays faint and text over it passes contrast.
+4c. **Fills instead of borders, a larger toolbar** (2026-11-30, after the maintainer found 4b dated: small bordered buttons everywhere, too many borders and stacked grey boxes, the glow too strong, the header buttons too small, a hovered row barely visible). Mac theme only; `Own` and Omarchy keep their bordered style, which is part of Omarchy's look. The pictures are macOS 26 apps (Mail, System Settings).
+    - No borders on controls. Buttons, chips, key caps, segmented controls and fields are told apart by a fill: a secondary button a grey, rounder fill; a primary one the accent fill; a tinted action accent text on an accent-tinted fill (Mail's "Unsubscribe"); an icon-only button a circle or rounded square with a grey fill. Cards keep at most a hairline where two equal grounds meet; a ground step is preferred.
+    - Fewer boxes: where a card only frames content on the page, the frame goes and the content sits on the page; a ground step stays only for what floats or groups. "Less grey" means fewer stacked grey boxes, not colour on the grounds; the cool tint of 4b stays.
+    - The title bar's controls grow to macOS 26 toolbar size (about 32-36 px tall, rounder) with more room between them. Other small controls keep their size where it fits the place.
+    - Selection as Apple draws it: a content list (the review sidebar) takes a borderless rounded neutral fill a step lighter than the sidebar, its label bold (Mail); a settings list (the Settings window's page list, if it has one) takes the accent fill with white text (System Settings).
+    - Hover on rows and list items is clearly visible in every list: a rounded fill about half as strong as the selection.
+    - The current row's glow becomes at most a hint, or goes if it cannot be both visible and quiet.
+    - An on/off setting drawn as a check box or a two-state control becomes a switch: an accent capsule with a white knob when on, a grey capsule when off.
+    - The theme decides the shape through a narrow interface (a control style the components ask for), not a check for the Mac theme in each component; deslop stays clean without new allow-list lines.
+    - `Own` stays pixel-identical to `a6ac374c` apart from the version label and fetched GitHub data; the few pixels from y 880 of dark `01-top` seen in 4b are explained, and fixed if they are a look change.
 5. **Docs and evidence.** Glossary (`Theme`, `Sizes`), this page rewritten as decisions, change notes, PR with before and after pictures.
 
 ## Tests
