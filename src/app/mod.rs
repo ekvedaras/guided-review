@@ -1167,7 +1167,10 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
 }
 
 fn open_window(opened: OpenedReview, cx: &mut App) -> anyhow::Result<WindowHandle<OneStepLayout>> {
-    let options = window_options(window_title(&opened), cx);
+    let options = WindowOptions {
+        window_background: Theme::active(cx).window_background(),
+        ..window_options(window_title(&opened), cx)
+    };
     cx.open_window(options, |window, cx| {
         Theme::follow_window(window, cx);
         cx.new(|cx| new_layout(opened, None, window, cx))

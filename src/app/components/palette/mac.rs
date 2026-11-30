@@ -7,10 +7,15 @@
 
 use gpui::{Rgba, rgb};
 
-use super::mixing::{BODY_TEXT, contrast, gradient, mix, moved};
+use super::mixing::{BODY_TEXT, contrast, gradient, mix, moved, over};
 use super::{Appearance, CodeColors, Colors, Fonts, Gradient, MAC_FONTS, Radii, Sizes};
 
 const STRONG_FILL_AGAINST_PAGE: f32 = 3.;
+
+/// How much the sidebar's ground covers the desktop, which shows through it blurred. At 0.9 every text
+/// colour keeps body contrast over a white and over a black desktop as it is; at 0.7 the muted, accent
+/// and state colours fall short and would move darker (light) or lighter (dark) across the whole app.
+const SIDEBAR_COVER: f32 = 0.9;
 
 /// The named colours of one appearance, as `AppKit` gives them.
 struct System {
@@ -282,7 +287,10 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
             control: 0.35,
         },
     };
-    let sidebar = flat(rgb(system.under_page));
+    let sidebar = flat(rgb(system.under_page).opacity(SIDEBAR_COVER));
+    // The desktop shows through the sidebar, so text on it reads over the lightest and the darkest desktop.
+    let [sidebar_over_white, sidebar_over_black] =
+        [0xffffff, 0x000000].map(|desktop| over(sidebar.start, rgb(desktop)));
     let surface = label_at(0.035);
     let overlay = match appearance {
         Appearance::Light => page,
@@ -302,7 +310,8 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         hover,
         pressed,
         overlay,
-        sidebar.start,
+        sidebar_over_white,
+        sidebar_over_black,
         raised.start,
         inset,
     ];

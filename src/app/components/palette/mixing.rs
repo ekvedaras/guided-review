@@ -21,6 +21,11 @@ pub(super) fn mix(from: Rgba, to: Rgba, amount: f32) -> Rgba {
     }
 }
 
+/// A translucent colour as it looks over an opaque one.
+pub(super) fn over(top: Rgba, under: Rgba) -> Rgba {
+    mix(under, top, top.a)
+}
+
 /// The colour moved towards `end` as little as makes it `good`, or `end` when no step is.
 pub(super) fn moved(color: Rgba, end: Rgba, good: impl Fn(Rgba) -> bool) -> Rgba {
     const STEPS: u8 = 50;

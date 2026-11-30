@@ -17,8 +17,8 @@ use crate::platform::{FontRole, NativeLook, OmarchyPalette, Os, WindowRounding};
 use crate::update::running_build;
 
 use gpui::{
-    App, Background, BoxShadow, Global, Pixels, Rgba, Window, WindowAppearance, linear_color_stop,
-    linear_gradient, px, rgb,
+    App, Background, BoxShadow, Global, Pixels, Rgba, Window, WindowAppearance,
+    WindowBackgroundAppearance, linear_color_stop, linear_gradient, px, rgb,
 };
 
 use crate::viewer::{Capture, ReadProgress};
@@ -260,6 +260,15 @@ impl Theme {
         }
     }
 
+    /// What the main window shows where the app paints nothing: the Mac theme's sidebar is
+    /// translucent, and the desktop shows through it blurred, as through a Mac app's sidebar.
+    pub fn window_background(self) -> WindowBackgroundAppearance {
+        match self {
+            Self::Mac(..) => WindowBackgroundAppearance::Blurred,
+            Self::Own(_) | Self::Omarchy(_) => WindowBackgroundAppearance::Opaque,
+        }
+    }
+
     pub fn colors(self) -> Colors {
         match self {
             Self::Own(appearance) => Colors::of(appearance),
@@ -485,7 +494,8 @@ pub struct Colors {
     pub fonts: Fonts,
     /// The canvas and the ground of code.
     pub background: Rgba,
-    /// The coloured rail on the left, top to bottom; draw it with `sidebar_ground`.
+    /// The coloured rail on the left, top to bottom; draw it with `sidebar_ground`. The Mac theme's is
+    /// translucent, in a window whose `Theme::window_background` blurs the desktop behind it.
     pub sidebar: Gradient,
     /// Raised parts of the page: piece headers, bands, cards.
     pub surface: Rgba,

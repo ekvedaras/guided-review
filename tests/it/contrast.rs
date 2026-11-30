@@ -22,6 +22,35 @@ fn contrast(text: Rgba, ground: Rgba) -> f32 {
     a.max(b) / a.min(b)
 }
 
+const WHITE: Rgba = Rgba {
+    r: 1.,
+    g: 1.,
+    b: 1.,
+    a: 1.,
+};
+const BLACK: Rgba = Rgba {
+    r: 0.,
+    g: 0.,
+    b: 0.,
+    a: 1.,
+};
+
+/// A translucent sidebar over the desktop, which shows through it blurred: the lightest and the darkest
+/// desktop are the extremes its text must read on.
+const DESKTOPS: [(&str, Rgba); 2] = [("white", WHITE), ("black", BLACK)];
+
+fn over(top: Rgba, under: Rgba) -> Rgba {
+    let channel = |top_channel: f32, under_channel: f32| {
+        under_channel + (top_channel - under_channel) * top.a
+    };
+    Rgba {
+        r: channel(top.r, under.r),
+        g: channel(top.g, under.g),
+        b: channel(top.b, under.b),
+        a: 1.,
+    }
+}
+
 fn hex(color: Rgba) -> String {
     format!("#{:06x}", u32::from(color) >> 8)
 }
@@ -35,29 +64,44 @@ fn shortfalls(theme: Theme) -> Vec<String> {
             pairs.push((format!("{text_name} on {ground_name}"), text, *ground));
         }
     };
-    let page_grounds = [
+    let sidebar_named: Vec<(String, Rgba)> = [
+        ("top", colors.sidebar.start),
+        ("bottom", colors.sidebar.end),
+    ]
+    .into_iter()
+    .flat_map(|(end, ground)| {
+        DESKTOPS.map(|(desktop, under)| {
+            (
+                format!("sidebar {end} over a {desktop} desktop"),
+                over(ground, under),
+            )
+        })
+    })
+    .collect();
+    let sidebar: Vec<(&str, Rgba)> = sidebar_named
+        .iter()
+        .map(|(name, ground)| (name.as_str(), *ground))
+        .collect();
+    let with_sidebar = |grounds: &[(&'static str, Rgba)]| [grounds, &sidebar[..]].concat();
+    let page_grounds = with_sidebar(&[
         ("background", colors.background),
-        ("sidebar top", colors.sidebar.start),
-        ("sidebar bottom", colors.sidebar.end),
         ("surface", colors.surface),
         ("hover", colors.hover),
         ("current", colors.current),
         ("overlay", colors.overlay),
         ("page_wash top", colors.page_wash.start),
-    ];
+    ]);
     on("text", colors.text, &page_grounds);
     on("muted_text", colors.muted_text, &page_grounds);
     on(
         "accent",
         colors.accent,
-        &[
+        &with_sidebar(&[
             ("background", colors.background),
             ("surface", colors.surface),
             ("current", colors.current),
             ("page_wash top", colors.page_wash.start),
-            ("sidebar top", colors.sidebar.start),
-            ("sidebar bottom", colors.sidebar.end),
-        ],
+        ]),
     );
     for (name, tone, own_ground) in [
         ("success", colors.success, colors.success_background),
@@ -67,12 +111,10 @@ fn shortfalls(theme: Theme) -> Vec<String> {
         on(
             name,
             tone,
-            &[
+            &with_sidebar(&[
                 ("background", colors.background),
                 ("its own background", own_ground),
-                ("sidebar top", colors.sidebar.start),
-                ("sidebar bottom", colors.sidebar.end),
-            ],
+            ]),
         );
     }
     on(
@@ -161,12 +203,7 @@ fn shortfalls(theme: Theme) -> Vec<String> {
     on(
         "sidebar_text",
         colors.sidebar_text,
-        &[
-            ("sidebar top", colors.sidebar.start),
-            ("sidebar bottom", colors.sidebar.end),
-            ("hover", colors.hover),
-            ("pressed", colors.pressed),
-        ],
+        &with_sidebar(&[("hover", colors.hover), ("pressed", colors.pressed)]),
     );
     pairs
         .into_iter()
