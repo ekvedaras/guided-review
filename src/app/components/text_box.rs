@@ -968,14 +968,6 @@ struct TextBoxElement {
 /// Room kept right of the caret when a single line moves to show it.
 const CARET_ROOM: Pixels = px(2.);
 
-impl IntoElement for TextBoxElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 struct Painted {
     origin: Point<Pixels>,
     lines: Vec<(usize, WrappedLine)>,

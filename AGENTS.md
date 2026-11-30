@@ -4,7 +4,7 @@ Rust 2024 gpui app.
 
 ## The gate
 
-`scripts/check` is the gate before every commit: change notes (`scripts/changes-check` against the open PR's base, else `origin/main`; `CHANGES_BASE=<ref>` overrides, `changelog: none` in the PR body skips the missing-note rule), fmt, clippy, `scripts/deslop`, tests, stopping at the first failure, ending on `ALL GREEN`. CI runs the same script. It finds `cargo` itself, rustup's (`~/.cargo/bin`) before any other, since a distro's cargo may be older than the pin. `rust-toolchain.toml` pins Rust for both, so CI's clippy is never newer than yours; raise it in its own commit.
+`scripts/check` is the gate before every commit: change notes (`scripts/changes-check` against the open PR's base, else `origin/main`; `CHANGES_BASE=<ref>` overrides, `changelog: none` in the PR body skips the missing-note rule), fmt, clippy (which also fails when cargo warns that a dependency has code a future Rust will reject), `scripts/deslop`, tests, stopping at the first failure, ending on `ALL GREEN`. CI runs the same script. It finds `cargo` itself, rustup's (`~/.cargo/bin`) before any other, since a distro's cargo may be older than the pin. `rust-toolchain.toml` pins Rust for both, so CI's clippy is never newer than yours; raise it in its own commit.
 
 - Start it with `run_in_background` and read only until it ends. A commit stages what is on disk, so edit nothing while it runs, and stage first or check `git diff` against what you commit.
 - Agent sessions, worktrees included, share the main checkout's `target` folder (`CARGO_TARGET_DIR` in `.claude/settings.json`), since a `target/` per worktree (3-5 GB each) filled the disk on 2026-11-16. Two builds at once wait for each other's cargo lock.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The gate: fmt, clippy, deslop-please, named spacing, tests. Stops at the first failure.
+# The gate: fmt, clippy (failing on dependencies a future Rust rejects), deslop-please, named spacing, tests. Stops at the first failure.
 # Usage: scripts/check [test-filter]   (a filter runs only the matching tests)
 set -euo pipefail
 
@@ -47,12 +47,25 @@ else
     echo "== tests seen red (a warning only)"
     scripts/red-unrecorded "${changes_base:-origin/main}"
 fi
+# A dependency's code that a future Rust will reject only warns, so it would come back unnoticed.
+fails_on_future_rejects() {
+    local output
+    output=$(mktemp)
+    "$@" 2>&1 | tee "$output"
+    if grep -q 'will be rejected by a future version of Rust' "$output"; then
+        rm -f "$output"
+        echo "a dependency has code a future Rust rejects: move it to a version without (cargo report future-incompatibilities)" >&2
+        exit 1
+    fi
+    rm -f "$output"
+}
+
 echo "== fmt"
 cargo fmt --all -- --check
 echo "== clippy, default features (what cargo install builds)"
-cargo clippy --all-targets -- -D warnings
+fails_on_future_rejects cargo clippy --all-targets -- -D warnings
 echo "== clippy, all features"
-cargo clippy --all-targets --all-features -- -D warnings
+fails_on_future_rejects cargo clippy --all-targets --all-features -- -D warnings
 echo "== deslop-please"
 scripts/deslop
 echo "== spacing through the theme"

@@ -1,4 +1,4 @@
-use gpui::Keystroke;
+use gpui::{Keystroke, OperatingSystem};
 use guided_review::app::keymap::chord_on;
 use guided_review::config::Config;
 use guided_review::platform::{Os, TextEdit};
@@ -77,7 +77,9 @@ fn every_chord_the_app_can_read_is_one_gpui_can_bind() {
         "delete",
     ] {
         let keys = chord(text).keystroke();
-        Keystroke::parse(&keys).unwrap_or_else(|_| panic!("{keys} is not a key"));
+        for os in [OperatingSystem::Mac, OperatingSystem::Linux] {
+            Keystroke::parse_with_os(&keys, os).unwrap_or_else(|_| panic!("{keys} is not a key"));
+        }
     }
 }
 
@@ -338,7 +340,7 @@ fn a_chord_is_spelled_on_linux_with_named_modifiers_joined_by_a_plus() {
 
 #[test]
 fn a_pressed_key_is_primary_with_cmd_on_macos_and_ctrl_on_linux() {
-    let pressed = |os: Os, keys: &str| chord_on(os, &Keystroke::parse(keys).unwrap());
+    let pressed = |os: Os, keys: &'static str| chord_on(os, &Keystroke::parse(keys).unwrap());
 
     assert_eq!(pressed(Os::MacOs, "cmd-k"), Some(chord("primary-k")));
     assert_eq!(
