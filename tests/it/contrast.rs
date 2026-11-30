@@ -77,6 +77,7 @@ fn shortfalls(theme: Theme) -> Vec<String> {
     ]);
     on("text", colors.text, &page_grounds);
     on("muted_text", colors.muted_text, &page_grounds);
+    on("search_match", colors.search_match, &page_grounds);
     on(
         "accent",
         colors.accent,
@@ -603,4 +604,108 @@ fn a_hovered_row_stands_apart_from_the_panel_its_list_lies_on_in_every_theme() {
         .collect();
 
     assert_eq!(faint, Vec::<String>::new());
+}
+
+fn saturation(color: Rgba) -> f32 {
+    gpui::Hsla::from(color).s
+}
+
+#[test]
+fn a_coloured_word_in_the_mac_theme_keeps_the_saturation_of_its_system_colour() {
+    let dull: Vec<String> = mac_themes()
+        .into_iter()
+        .flat_map(|theme| {
+            let colors = theme.colors();
+            [
+                ("success", colors.success, 0.5),
+                ("warning", colors.warning, 0.9),
+                ("danger", colors.danger, 0.9),
+            ]
+            .into_iter()
+            .filter(move |(_, color, least)| saturation(*color) < *least)
+            .map(move |(name, color, _)| format!("{theme:?} {name} {}", hex(color)))
+        })
+        .collect();
+
+    assert_eq!(dull, Vec::<String>::new());
+}
+
+#[test]
+fn a_mark_that_holds_no_text_is_the_mac_system_colour_and_in_other_themes_the_text_colour() {
+    for appearance in [Appearance::Light, Appearance::Dark] {
+        let own = Theme::Own(appearance).colors();
+        for tone in [Tone::Success, Tone::Warning, Tone::Danger, Tone::Accent] {
+            assert_eq!(
+                own.mark(tone),
+                own.tone(tone).text,
+                "own {appearance:?} {tone:?}"
+            );
+        }
+        let mac = Theme::Mac(appearance, MacAccent::Blue).colors();
+        let brighter: Vec<Tone> = [Tone::Success, Tone::Warning, Tone::Danger]
+            .into_iter()
+            .filter(|tone| luminance(mac.mark(*tone)) < luminance(mac.tone(*tone).text))
+            .collect();
+        match appearance {
+            Appearance::Light => assert_eq!(
+                brighter,
+                Vec::<Tone>::new(),
+                "light marks are lighter than their words"
+            ),
+            Appearance::Dark => {}
+        }
+    }
+}
+
+/// How far the page behind a modal, dimmed by the scrim, stands from the modal's own ground: in the dark
+/// the panel is deeper than the page, so its hairline edge and shadow carry the separation.
+const PANEL_APART_FROM_PAGE: [(Appearance, f32); 2] =
+    [(Appearance::Light, 1.25), (Appearance::Dark, 1.04)];
+/// The least contrast the label colour keeps on a modal's ground, over the body floor.
+const PANEL_TEXT: f32 = 12.;
+/// Likewise on a selected row of the panel, which is a step lighter than the ground.
+const SELECTED_ROW_TEXT: f32 = 9.;
+
+#[test]
+fn the_mac_theme_s_modal_ground_gives_its_text_high_contrast_and_stands_apart_from_the_page_behind()
+{
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        let behind = over(colors.scrim, colors.background);
+        let apart = contrast(colors.overlay, behind);
+        let least = PANEL_APART_FROM_PAGE
+            .iter()
+            .find(|(appearance, _)| matches!(theme, Theme::Mac(own, _) if own == *appearance))
+            .map_or(1., |(_, least)| *least);
+        assert!(
+            apart >= least,
+            "{theme:?}: the panel {} on the dimmed page {} is {apart:.2}",
+            hex(colors.overlay),
+            hex(behind)
+        );
+        let text = contrast(colors.text, colors.overlay);
+        assert!(
+            text >= PANEL_TEXT,
+            "{theme:?}: text on the panel is {text:.2}"
+        );
+        let selected = over(colors.selected_row(ListKind::Content).fill, colors.overlay);
+        let selected_text = contrast(colors.text, selected);
+        assert!(
+            selected_text >= SELECTED_ROW_TEXT,
+            "{theme:?}: text on a selected row of the panel is {selected_text:.2}"
+        );
+    }
+}
+
+#[test]
+fn the_dark_mac_panel_is_darker_than_the_page_it_floats_over() {
+    for accent in ACCENTS {
+        let colors = Theme::Mac(Appearance::Dark, accent).colors();
+        assert!(
+            luminance(colors.overlay) < luminance(colors.background),
+            "{accent:?}: panel {} page {}",
+            hex(colors.overlay),
+            hex(colors.background)
+        );
+    }
 }

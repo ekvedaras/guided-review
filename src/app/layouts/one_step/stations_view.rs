@@ -86,7 +86,11 @@ fn problem_line(colors: &Colors, problem: &SidebarProblem, is_above_stepper: boo
                     .h(px(16.))
                     .flex()
                     .items_center()
-                    .child(sized_icon(Icon::CircleAlert, colors.danger, px(12.))),
+                    .child(sized_icon(
+                        Icon::CircleAlert,
+                        colors.mark(Tone::Danger),
+                        px(12.),
+                    )),
             )
         })
         .child(

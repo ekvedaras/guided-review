@@ -1,6 +1,6 @@
 //! Colour arithmetic the themes that derive their roles share: mixing, and moving a colour until it reads.
 
-use gpui::Rgba;
+use gpui::{Hsla, Rgba};
 
 use super::Gradient;
 
@@ -33,6 +33,27 @@ pub(super) fn moved(color: Rgba, end: Rgba, good: impl Fn(Rgba) -> bool) -> Rgba
         .map(|step| mix(color, end, f32::from(step) / f32::from(STEPS)))
         .find(|color| good(*color))
         .unwrap_or(end)
+}
+
+/// The colour with its lightness moved to `end_lightness` (0 black, 1 white) as little as makes it `good`, its
+/// hue and saturation kept, so a colour that must darken to read stays the colour and does not go grey.
+pub(super) fn deepened(color: Rgba, end_lightness: f32, good: impl Fn(Rgba) -> bool) -> Rgba {
+    const STEPS: u8 = 100;
+    let from: Hsla = color.into();
+    (0..=STEPS)
+        .map(|step| {
+            Rgba::from(Hsla {
+                l: from.l + (end_lightness - from.l) * f32::from(step) / f32::from(STEPS),
+                ..from
+            })
+        })
+        .find(|color| good(*color))
+        .unwrap_or_else(|| {
+            Rgba::from(Hsla {
+                l: end_lightness,
+                ..from
+            })
+        })
 }
 
 /// WCAG relative luminance.

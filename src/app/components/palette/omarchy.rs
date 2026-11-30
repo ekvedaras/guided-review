@@ -146,6 +146,8 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
         sidebar_text: reading(mix(ink, page, 0.08), &grounds),
         muted_text,
         text_selection: tinted(accent, 0.35),
+        search_match: accent,
+        vivid_marks: None,
         current,
         current_border: tinted(accent, 0.4),
         removed_line,

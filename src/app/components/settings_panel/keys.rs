@@ -13,7 +13,7 @@ use crate::viewer::{Chord, Command, KeyProblem, ShortcutGroup, in_group};
 use super::super::button::{ButtonKind, ButtonSize, button};
 use super::super::icon::{Icon, sized_icon};
 use super::super::key_cap::{CapGround, chord_caps};
-use super::super::palette::Colors;
+use super::super::palette::{Colors, Tone};
 use super::super::step_notes::list_heading;
 use super::{Editing, SettingsPanel};
 
@@ -121,7 +121,11 @@ impl SettingsPanel {
                         .gap(colors.sizes.space.s2)
                         .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.danger)
-                        .child(sized_icon(Icon::CircleAlert, colors.danger, px(13.)))
+                        .child(sized_icon(
+                            Icon::CircleAlert,
+                            colors.mark(Tone::Danger),
+                            px(13.),
+                        ))
                         .child(div().min_w_0().child(SharedString::from(problem.message())))
                         .children(remove.map(|name| {
                             button(

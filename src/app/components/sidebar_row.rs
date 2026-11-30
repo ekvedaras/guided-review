@@ -122,7 +122,7 @@ pub fn check_flag(colors: &Colors) -> impl IntoElement {
         .items_center()
         .justify_center()
         .tooltip(tooltip(|_| "Has something to check".into()))
-        .child(sized_icon(Icon::Flag, colors.warning, px(12.)))
+        .child(sized_icon(Icon::Flag, colors.mark(Tone::Warning), px(12.)))
 }
 
 /// A row's label: it takes the room left and keeps clear of the row's right edge.
@@ -177,7 +177,7 @@ fn mark_element(colors: &Colors, mark: RowMark, is_current: bool) -> AnyElement 
         .items_center()
         .justify_center()
         .child(pop_when_shown(
-            sized_icon(Icon::Check, colors.success, px(MARK_SIZE)),
+            sized_icon(Icon::Check, colors.mark(Tone::Success), px(MARK_SIZE)),
             "read-mark",
             shows_check,
         ));

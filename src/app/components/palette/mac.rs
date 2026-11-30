@@ -7,13 +7,16 @@
 
 use gpui::{Rgba, hsla, rgb};
 
-use super::mixing::{BODY_TEXT, contrast, gradient, mix, moved, over};
+use super::mixing::{BODY_TEXT, contrast, deepened, gradient, mix, moved, over};
 use super::{
     Appearance, CodeColors, Colors, ControlStyle, Fills, Fonts, Gradient, MAC_FONTS, PageEdge,
-    Radii, Sizes,
+    Radii, Sizes, VividMarks,
 };
 
 const STRONG_FILL_AGAINST_PAGE: f32 = 3.;
+
+/// How far the dark panel ground lies from the page towards black.
+const DARK_PANEL_DEPTH: f32 = 0.2;
 
 /// The named colours of one appearance, as `AppKit` gives them.
 struct System {
@@ -294,9 +297,11 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     };
     let sidebar = flat(rgb(system.under_page));
     let surface = rgb(system.surface);
+    // A modal, popover or sheet reads best on a ground darker than the page in the dark, so its text and the
+    // hover and selection fills laid on it stand out; in the light it is white over the dimmed page.
     let overlay = match appearance {
         Appearance::Light => surface,
-        Appearance::Dark => label_at(0.08),
+        Appearance::Dark => mix(page, rgb(0x000000), DARK_PANEL_DEPTH),
     };
     // Controls are told apart by a fill, as macOS 26 draws them. The steps are the label colour laid over
     // whatever is under them, so a hovered row shows as well on the sidebar as in a palette.
@@ -349,7 +354,11 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let [removed_line, removed_gutter, removed_word] =
         [0.1, 0.2, 0.28].map(|a| tinted(system.red, a));
     let [added_line, added_gutter, added_word] = [0.1, 0.2, 0.28].map(|a| tinted(system.green, a));
-    let state_grounds = |color| [tinted(color, 0.1), tinted(color, 0.35)];
+    // A state's ground is a clear tint of its colour, not a wash: the chip reads as the colour it names.
+    let state_grounds = |color| match appearance {
+        Appearance::Light => [tinted(color, 0.2), tinted(color, 0.5)],
+        Appearance::Dark => [tinted(color, 0.14), tinted(color, 0.4)],
+    };
     let [success_background, success_border] = state_grounds(system.green);
     let [warning_background, warning_border] = match appearance {
         Appearance::Light => state_grounds(system.orange),
@@ -369,10 +378,23 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let text_selection = moved(rgb(tint.selection), page, |selection| {
         contrast(text, selection) >= BODY_TEXT
     });
-    let accent_text = reading(rgb(tint.link), &on_page(&[current]));
-    let success = reading(rgb(system.green), &on_page(&[success_background]));
-    let warning = reading(rgb(system.orange), &on_page(&[warning_background]));
-    let danger = reading(rgb(system.red), &on_page(&[danger_background]));
+    // Coloured words reach the contrast floor by lowering (light) or raising (dark) lightness at the colour's
+    // own saturation, so green stays green and orange stays orange instead of going olive and brown.
+    let end_lightness = match appearance {
+        Appearance::Light => 0.,
+        Appearance::Dark => 1.,
+    };
+    let vivid = |color: u32, grounds: &[Rgba]| {
+        deepened(rgb(color), end_lightness, |color| {
+            grounds
+                .iter()
+                .all(|ground| contrast(color, *ground) >= BODY_TEXT)
+        })
+    };
+    let accent_text = vivid(tint.link, &on_page(&[current]));
+    let success = vivid(system.green, &on_page(&[success_background]));
+    let warning = vivid(system.orange, &on_page(&[warning_background]));
+    let danger = vivid(system.red, &on_page(&[danger_background]));
     let white = rgb(0xffffff);
     // A chip seen from afar: white reads on it, and it stands out from the page.
     let strong_fill = |color: u32| {
@@ -420,6 +442,13 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         sidebar_text: text,
         muted_text,
         text_selection,
+        search_match: accent_text,
+        vivid_marks: Some(VividMarks {
+            accent: rgb(tint.base),
+            success: rgb(system.green),
+            warning: rgb(system.orange),
+            danger: rgb(system.red),
+        }),
         current,
         current_border: tinted(tint.base, 0.3),
         removed_line,

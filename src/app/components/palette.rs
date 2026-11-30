@@ -536,6 +536,11 @@ pub struct Colors {
     pub muted_text: Rgba,
     /// Behind text the reader selected.
     pub text_selection: Rgba,
+    /// The letters of a result that the search matched; it reads on every ground a list's row takes.
+    pub search_match: Rgba,
+    /// The system colours of a state, for marks that hold no text (a status dot, an icon), where the
+    /// text colours of a state had to be darkened to read. None where the text colours are the marks.
+    vivid_marks: Option<VividMarks>,
     /// The selected row, the open screen in the sidebar, a toggle that is on.
     pub current: Rgba,
     /// The 1 px edge of a `current` ground.
@@ -587,6 +592,14 @@ pub struct Colors {
     pub checker_light: Rgba,
     pub checker_dark: Rgba,
     code: CodeColors,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct VividMarks {
+    accent: Rgba,
+    success: Rgba,
+    warning: Rgba,
+    danger: Rgba,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -686,6 +699,8 @@ impl Colors {
             current: rgb(0xe4e8fe),
             current_border: rgb(iris::S200),
             text_selection: rgb(iris::S200),
+            search_match: rgb(iris::S700),
+            vivid_marks: None,
             removed_line: rgb(0xfee9e6),
             added_line: rgb(0xe4f8e9),
             removed_gutter: rgb(0xffd2cd),
@@ -766,6 +781,8 @@ impl Colors {
             current: rgb(0x272a55),
             current_border: rgb(iris::S800),
             text_selection: rgb(iris::S800),
+            search_match: rgb(iris::S400),
+            vivid_marks: None,
             removed_line: rgb(0x2f181a),
             added_line: rgb(0x13291c),
             removed_gutter: rgb(0x4c1f22),
@@ -887,6 +904,19 @@ impl Colors {
             text,
             background,
             border,
+        }
+    }
+
+    /// The colour of a mark of a state that holds no text, such as a status dot or an icon: no text
+    /// contrast to keep, so the Mac theme gives the system colour as it is.
+    pub fn mark(&self, tone: Tone) -> Rgba {
+        let text = self.tone(tone).text;
+        match (self.vivid_marks, tone) {
+            (Some(marks), Tone::Accent) => marks.accent,
+            (Some(marks), Tone::Success) => marks.success,
+            (Some(marks), Tone::Warning) => marks.warning,
+            (Some(marks), Tone::Danger) => marks.danger,
+            (Some(_), Tone::Neutral) | (None, _) => text,
         }
     }
 

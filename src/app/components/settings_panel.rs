@@ -513,7 +513,11 @@ impl SettingsPanel {
                 .on_click(cx.listener(move |this, _, _, cx| this.show_page(page, cx)))
                 .child(div().flex_1().child(page.title()))
                 .when(has_problem, |row| {
-                    row.child(sized_icon(Icon::CircleAlert, colors.danger, px(14.)))
+                    row.child(sized_icon(
+                        Icon::CircleAlert,
+                        colors.mark(Tone::Danger),
+                        px(14.),
+                    ))
                 })
             }))
     }
@@ -664,7 +668,11 @@ impl SettingsPanel {
                     .gap(colors.sizes.space.s1p5)
                     .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.danger)
-                    .child(sized_icon(Icon::CircleAlert, colors.danger, px(13.)))
+                    .child(sized_icon(
+                        Icon::CircleAlert,
+                        colors.mark(Tone::Danger),
+                        px(13.),
+                    ))
                     .child(SelectableText::new(
                         format!("settings-problem-{message}"),
                         message.to_string(),
@@ -845,7 +853,11 @@ impl SettingsPanel {
                             .items_center()
                             .gap(colors.sizes.space.s2)
                             .text_color(colors.text)
-                            .child(sized_icon(Icon::CircleAlert, colors.warning, px(16.)))
+                            .child(sized_icon(
+                                Icon::CircleAlert,
+                                colors.mark(Tone::Warning),
+                                px(16.),
+                            ))
                             .child("Close Settings and lose your changes?"),
                     )
                     .child(
@@ -1066,7 +1078,11 @@ fn bar_state(colors: &Colors, tone: gpui::Rgba) -> gpui::Div {
         .min_w_0()
         .truncate()
         .text_color(tone)
-        .child(sized_icon(Icon::CircleAlert, colors.danger, px(16.)))
+        .child(sized_icon(
+            Icon::CircleAlert,
+            colors.mark(Tone::Danger),
+            px(16.),
+        ))
 }
 
 /// An inner part of a section opening (a custom box, the skill picker) rises into place.
@@ -1175,7 +1191,11 @@ impl Render for SettingsPanel {
                             .items_center()
                             .gap(colors.sizes.space.s2)
                             .text_color(colors.danger)
-                            .child(sized_icon(Icon::CircleAlert, colors.danger, px(16.)))
+                            .child(sized_icon(
+                                Icon::CircleAlert,
+                                colors.mark(Tone::Danger),
+                                px(16.),
+                            ))
                             .child(SelectableText::new(
                                 "settings-not-loaded",
                                 reason.to_string(),

@@ -438,7 +438,8 @@ impl OneStepLayout {
                 }))
                 .child(div().flex_none().w(px(14.)).flex().justify_center().child(
                     if file.is_read {
-                        sized_icon(Icon::Check, colors.success, px(14.)).into_any_element()
+                        sized_icon(Icon::Check, colors.mark(Tone::Success), px(14.))
+                            .into_any_element()
                     } else {
                         div()
                             .size(px(8.))
@@ -1398,7 +1399,7 @@ fn route_stop(stop: &RouteStopRow, cx: &mut Context<OneStepLayout>) -> impl Into
             if stop.is_read {
                 disc.bg(colors.success_background)
                     .border_color(colors.success_border)
-                    .child(sized_icon(Icon::Check, colors.success, px(13.)))
+                    .child(sized_icon(Icon::Check, colors.mark(Tone::Success), px(13.)))
             } else {
                 disc.bg(colors.background)
                     .border_color(colors.current_border)
@@ -1765,7 +1766,7 @@ pub(super) fn tick_button(
         })
         .on_click(cx.listener(move |this, _, _, cx| this.toggle_tick(&id, cx)))
         .child(grow_when_shown(
-            sized_icon(Icon::Check, colors.success, px(14.)),
+            sized_icon(Icon::Check, colors.mark(Tone::Success), px(14.)),
             "tick-check",
             is_ticked,
             px(14.),

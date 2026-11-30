@@ -385,7 +385,7 @@ impl AgentPicker {
                                     div()
                                         .size(px(6.))
                                         .rounded_full()
-                                        .bg(status_color(colors, choice.status)),
+                                        .bg(status_mark(colors, choice.status)),
                                 )
                                 .child(choice.status.to_string()),
                         )
@@ -435,6 +435,17 @@ fn status_color(colors: &Colors, status: AgentStatus) -> Rgba {
         AgentStatus::Idle => colors.success,
         AgentStatus::WaitingForYou => colors.warning,
         AgentStatus::Failed => colors.danger,
+        AgentStatus::Unreported => colors.muted_text,
+    }
+}
+
+/// The dot beside the status words holds no text, so it takes the state's mark colour.
+fn status_mark(colors: &Colors, status: AgentStatus) -> Rgba {
+    match status {
+        AgentStatus::Working => colors.mark(Tone::Accent),
+        AgentStatus::Idle => colors.mark(Tone::Success),
+        AgentStatus::WaitingForYou => colors.mark(Tone::Warning),
+        AgentStatus::Failed => colors.mark(Tone::Danger),
         AgentStatus::Unreported => colors.muted_text,
     }
 }
