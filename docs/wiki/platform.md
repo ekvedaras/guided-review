@@ -74,6 +74,15 @@ On Linux the raise is best effort (`RaiseFailed::LeavesHerdrBehind`). Only the d
 - **The Linux archive is built on `ubuntu-24.04`**, so it needs glibc 2.39 or newer. Its job runs `scripts/check` itself, as `verify` gates only the macOS run, and packs the binary, skills, LICENSE, README and the `icons/` of the macOS-built Desktop entry template. The checksum is `sha256sum`'s line, which reads like `shasum -a 256`'s. aarch64 Linux is not built.
 - **The updater's Linux path is tested with GitHub's answer for v0.9.0** with a Linux archive added (`tests/fixtures/github/latest_release_with_linux.json`): find the archive, download, install, desktop entry placed.
 
+## The gpui pin
+
+2026-11-30 (b20d1620). gpui and gpui_platform moved from zed `d38a754` to `7ac54b3`, zed's `main` that day. The old rev pulled `block 0.1.6` through `cocoa` and `metal`, and cargo warned on every build that a future Rust will reject it; zed removed all three in zed#65942.
+
+- **The gate fails on that warning** (`fails_on_future_rejects` in `scripts/check`, around both clippy runs). Cargo repeats the warning on cached builds too, so the gate sees it on every run, not only after a clean build. `cargo report future-incompatibilities` reads the last report on disk, which can be stale, so the gate reads the build's own output instead.
+- **Keys bind through `KeyBinding::load`**, as `KeyBinding::new` now takes only static text and no longer reads `secondary` (the Primary modifier, `keys::Modifier::gpui_name`). `load` reads it for the OS gpui runs on. A chord or key context that does not parse is a bug, so `app::key_binding` keeps gpui's old panic under an `#[expect]`.
+- **macOS 12 is the oldest the app runs on** (zed#65994), so the bundle's `LSMinimumSystemVersion` says 12.0.
+- **What looks different** (`scripts/snapshot` of ekvedaras/guided-review#12, pixel compare of `main` and the branch): text wraps after a hyphen inside a word (UAX #14, zed#64624), so a code chip `guided-review outline` in `41-rendered-markdown` now breaks across two lines. Glyphs sit up to half a pixel off where they were, shadow edges differ by less than 24 of 255 (zed#66812), and frosted grounds by at most 5 of 255. No scene shows a change of colour, size or place beyond that.
+
 ## Known open
 
 - `scripts/check` on Linux needs rustup: the pinned toolchain (`rust-toolchain.toml`) uses library features newer than Arch's `rust` package had on 2026-11-14.
