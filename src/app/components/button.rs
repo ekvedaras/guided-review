@@ -7,7 +7,7 @@ use gpui::{
 
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{CapGround, chord_caps};
-use super::palette::{Colors, inside_edge};
+use super::palette::{Colors, Sizes, inside_edge};
 use super::tooltip::tooltip;
 use crate::app::keymap::keymap;
 use crate::viewer::{Chord, Command};
@@ -62,11 +62,11 @@ pub enum ButtonSize {
 }
 
 impl ButtonSize {
-    pub fn height(self) -> Pixels {
+    pub fn height(self, sizes: &Sizes) -> Pixels {
         match self {
-            Self::Large => px(40.),
-            Self::Regular => px(32.),
-            Self::Small => px(26.),
+            Self::Large => sizes.control.large,
+            Self::Regular => sizes.control.regular,
+            Self::Small => sizes.control.small,
         }
     }
 
@@ -106,9 +106,9 @@ pub fn button(
     size: ButtonSize,
 ) -> Stateful<Div> {
     let height = if kind.is_joined() {
-        size.height() - px(2.)
+        size.height(&colors.sizes) - px(2.)
     } else {
-        size.height()
+        size.height(&colors.sizes)
     };
     let base = div()
         .id(id)
@@ -249,7 +249,7 @@ pub fn icon_button(
 ) -> Stateful<Div> {
     button(colors, id, kind, size)
         .aria_label(name)
-        .w(size.height())
+        .w(size.height(&colors.sizes))
         .px_0()
         .child(button_icon(colors, kind, size, icon))
         .tooltip(tooltip(move |_| name.into()))

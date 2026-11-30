@@ -626,7 +626,7 @@ impl RenderOnce for PieceMarker {
         let name = self.piece.shown_name().map(SharedString::from);
         box_row(&colors, self.edges)
             .group("piece-marker")
-            .h(px(24.))
+            .h(colors.sizes.control.compact)
             .flex()
             .items_center()
             .gap_2()
@@ -776,8 +776,8 @@ pub fn hunk_gap(
             icon,
             name,
         )
-        .h(px(22.))
-        .w(px(22.))
+        .h(colors.sizes.control.mini)
+        .w(colors.sizes.control.mini)
         .on_click(move |_, window, cx| on_ask(GapAsk::More(&more), window, cx))
     };
     let down = gap.after_above.as_ref().map(|more| {
@@ -821,7 +821,7 @@ pub fn hunk_gap(
     let has_asks = down.is_some() || up.is_some();
     let band = round_inside(colors, edges, div())
         .id(id)
-        .h(px(28.))
+        .h(colors.sizes.control.row)
         .px_2()
         .flex()
         .items_center()

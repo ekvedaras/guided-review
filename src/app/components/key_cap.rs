@@ -42,7 +42,7 @@ pub fn key_cap(colors: &Colors, key: KeyLabel) -> impl IntoElement {
 pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl IntoElement {
     let cap = div()
         .min_w(px(18.))
-        .h(px(18.))
+        .h(colors.sizes.control.key)
         .px_1()
         .flex()
         .flex_none()

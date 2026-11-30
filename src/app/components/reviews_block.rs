@@ -218,7 +218,7 @@ fn reviewer_row(colors: &Colors, place: usize, line: &ReviewerLine, cx: &mut App
         .flex()
         .items_center()
         .gap_2()
-        .min_h(px(24.))
+        .min_h(colors.sizes.control.compact)
         .child(avatar_circle(
             colors,
             &line.name,

@@ -323,7 +323,7 @@ fn reaction_pill(
         .flex_none()
         .items_center()
         .gap_1()
-        .h(px(24.))
+        .h(colors.sizes.control.compact)
         .min_w(px(28.))
         .px_1p5()
         .justify_center()
@@ -461,7 +461,7 @@ impl ThreadElement {
             Icon::SmilePlus,
             "Add a reaction",
         )
-        .h(px(24.))
+        .h(colors.sizes.control.compact)
         .w(px(28.))
         .on_click(toggle_picker);
         let picker = is_picking.then(|| {
@@ -495,7 +495,7 @@ impl ThreadElement {
                             0,
                             count.viewer_has_reacted,
                         )
-                        .h(px(28.))
+                        .h(colors.sizes.control.row)
                         .min_w(px(32.))
                         .on_click(react(count.reaction, count.viewer_has_reacted))
                     })),

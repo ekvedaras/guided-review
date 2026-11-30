@@ -77,12 +77,34 @@ pub struct Spacing {
     pub s10: Rems,
 }
 
+/// The heights of what the pointer works, so a row and a control beside it line up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ControlHeights {
+    /// A large button.
+    pub large: Pixels,
+    /// A regular button, a text field in a form, a palette's row.
+    pub regular: Pixels,
+    /// A small button.
+    pub small: Pixels,
+    /// A field that takes a sentence, in a thread's composer.
+    pub field: Pixels,
+    /// A title bar's row, a band over code, a reaction.
+    pub row: Pixels,
+    /// A header over a piece of code, a row of a block, the button that adds a reaction.
+    pub compact: Pixels,
+    /// A button that sits in a line of code and asks for more of it.
+    pub mini: Pixels,
+    /// A key cap.
+    pub key: Pixels,
+}
+
 /// What size things are, so a theme can size the app its own way. Like `Radii`, it travels with
 /// the colours: every component already reads them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sizes {
     pub text: TextSizes,
     pub space: Spacing,
+    pub control: ControlHeights,
 }
 
 impl Sizes {
@@ -109,6 +131,16 @@ impl Sizes {
             s6: Rems(1.5),
             s8: Rems(2.),
             s10: Rems(2.5),
+        },
+        control: ControlHeights {
+            large: px(40.),
+            regular: px(32.),
+            small: px(26.),
+            field: px(36.),
+            row: px(28.),
+            compact: px(24.),
+            mini: px(22.),
+            key: px(18.),
         },
     };
 }

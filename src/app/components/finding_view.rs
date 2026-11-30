@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use gpui::{
     AnyElement, App, Context, Div, FocusHandle, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, prelude::FluentBuilder as _, px,
+    Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::viewer::{KeyCap, Modifier};
@@ -268,7 +268,7 @@ impl FindingQuestions {
                 .child(
                     Field::new(&open.focus)
                         .px_3()
-                        .h(px(36.))
+                        .h(colors.sizes.control.field)
                         .flex()
                         .items_center()
                         .child(text_box),

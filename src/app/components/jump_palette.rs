@@ -298,7 +298,7 @@ impl JumpPalette {
             place.0,
             place.1,
         )
-        .h(px(32.))
+        .h(colors.sizes.control.regular)
         .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
             if *is_hovered {
                 this.hovered = Some(index);

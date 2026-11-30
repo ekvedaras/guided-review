@@ -78,7 +78,7 @@ fn shortcut_row<'a>(
     let chords = keymap.chords(command).to_vec();
     let last = chords.len().saturating_sub(1);
     div()
-        .min_h(px(28.))
+        .min_h(colors.sizes.control.row)
         .flex()
         .items_center()
         .gap_3()
