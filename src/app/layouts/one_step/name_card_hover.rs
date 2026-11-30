@@ -334,7 +334,7 @@ impl OneStepLayout {
                 beside,
                 div()
                     .id("name-card")
-                    .py_1()
+                    .py(colors.sizes.space.s1)
                     // Or the press of the copy key would close the card under the pointer.
                     .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
                     .on_hover(cx.listener(|this, is_hovered: &bool, _, cx| {

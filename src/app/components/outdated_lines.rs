@@ -8,7 +8,7 @@ pub fn before_block(colors: &Colors, label: &'static str, before: &[String]) -> 
     div()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(colors.sizes.space.s1)
         .child(
             div()
                 .with_text_size(colors.sizes.text.caption)
@@ -17,8 +17,8 @@ pub fn before_block(colors: &Colors, label: &'static str, before: &[String]) -> 
         )
         .child(
             div()
-                .py_1()
-                .px_2()
+                .py(colors.sizes.space.s1)
+                .px(colors.sizes.space.s2)
                 .rounded(px(colors.radii.control))
                 .bg(colors.removed_line)
                 .font_family(*CODE_FONT)

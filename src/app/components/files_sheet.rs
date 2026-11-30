@@ -228,8 +228,8 @@ impl FilesSheet {
             touching_places(position, above, below, selected.unwrap_or(usize::MAX), None);
         let base = picker_row_at(colors, ("files-row", position), place, None)
             .flex_none()
-            .py_1()
-            .gap_2()
+            .py(colors.sizes.space.s1)
+            .gap(colors.sizes.space.s2)
             .pl(px(8.
                 + INDENT * row.depth as f32
                 + match row.kind {
@@ -315,10 +315,10 @@ impl FilesSheet {
             .flex_none()
             .border_l_1()
             .border_color(colors.subtle_border)
-            .p_4()
+            .p(colors.sizes.space.s4)
             .flex()
             .flex_col()
-            .gap_2();
+            .gap(colors.sizes.space.s2);
         let Some(file) = picked else {
             return panel
                 .text_color(colors.muted_text)
@@ -335,7 +335,7 @@ impl FilesSheet {
             )
             .child(
                 div()
-                    .pt_2()
+                    .pt(colors.sizes.space.s2)
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(shown_in(file)),
             )
@@ -356,11 +356,11 @@ impl FilesSheet {
     ) -> impl IntoElement + use<> {
         div()
             .id(("files-place", nth))
-            .px_2()
-            .py_1p5()
+            .px(colors.sizes.space.s2)
+            .py(colors.sizes.space.s1p5)
             .flex()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .rounded(px(colors.radii.inner))
             .cursor_pointer()
             .hover(|row| row.bg(colors.hover))
@@ -401,7 +401,7 @@ fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElemen
         .w(px(COUNTS_WIDTH))
         .flex()
         .justify_end()
-        .gap_1()
+        .gap(colors.sizes.space.s1)
         .font_family(*CODE_FONT)
         .with_text_size(colors.sizes.text.caption)
         .child(div().text_color(colors.success).child(format!("+{added}")))
@@ -458,13 +458,13 @@ impl Render for FilesSheet {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .pl_5()
-                    .pr_4()
-                    .pt_4()
-                    .pb_3()
+                    .pl(colors.sizes.space.s5)
+                    .pr(colors.sizes.space.s4)
+                    .pt(colors.sizes.space.s4)
+                    .pb(colors.sizes.space.s3)
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(sized_icon(Icon::FolderOpen, colors.accent, px(18.)))
                     .child(
                         div()
@@ -478,13 +478,13 @@ impl Render for FilesSheet {
                 div()
                     .w(px(DETAIL_WIDTH))
                     .flex_none()
-                    .pr_5()
-                    .pt_4()
-                    .pb_3()
+                    .pr(colors.sizes.space.s5)
+                    .pt(colors.sizes.space.s4)
+                    .pb(colors.sizes.space.s3)
                     .flex()
                     .items_center()
                     .justify_end()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(line_counts(&colors, added, removed))
                     .child(
                         icon_button(
@@ -528,15 +528,15 @@ impl Render for FilesSheet {
                     .flex_1()
                     .min_w_0()
                     .overflow_y_scroll()
-                    .py_2()
+                    .py(colors.sizes.space.s2)
                     .flex()
                     .flex_col()
                     .track_scroll(&self.scroll)
                     .when(row_elements.is_empty(), |rows| {
                         rows.child(
                             div()
-                                .px_4()
-                                .py_3()
+                                .px(colors.sizes.space.s4)
+                                .py(colors.sizes.space.s3)
                                 .text_color(colors.muted_text)
                                 .child("No file path holds every word."),
                         )

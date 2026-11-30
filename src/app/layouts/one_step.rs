@@ -1190,7 +1190,7 @@ fn page_column_row(
 ) -> AnyElement {
     let column = div()
         .relative()
-        .px_6()
+        .px(colors.sizes.space.s6)
         .when(is_in_focused_change, |column| {
             column.child(
                 div()

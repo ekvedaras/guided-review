@@ -379,13 +379,13 @@ impl RenderOnce for FinishReviewDialog {
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .children(mark_done)
                 .child(
                     div()
                         .flex()
                         .flex_wrap()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .children(approve_again)
                         .child(open_button),
                 )
@@ -396,7 +396,7 @@ impl RenderOnce for FinishReviewDialog {
         let wrapper = div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .children(can_finish.then_some(actions))
             .children(quick_note);
         if !is_open || !can_finish {
@@ -478,13 +478,13 @@ impl RenderOnce for FinishReviewDialog {
         let form = div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(verdicts)
             .child(
                 Field::new(&focus_of_body)
                     .min_h(px(64.))
-                    .px_2()
-                    .py_1p5()
+                    .px(colors.sizes.space.s2)
+                    .py(colors.sizes.space.s1p5)
                     .with_text_size(colors.sizes.text.body)
                     .child(body),
             )
@@ -502,7 +502,7 @@ impl RenderOnce for FinishReviewDialog {
                 div()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .with_text_size(colors.sizes.text.body)
                     .text_color(colors.muted_text)
                     .child(busy_dot(&colors, "finish-review-sending-dot"))

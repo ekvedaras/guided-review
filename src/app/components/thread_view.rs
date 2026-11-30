@@ -238,7 +238,7 @@ impl ThreadElement {
             div()
                 .flex()
                 .flex_col()
-                .gap_1p5()
+                .gap(colors.sizes.space.s1p5)
                 .child(
                     div()
                         .with_text_size(colors.sizes.text.caption)
@@ -322,10 +322,10 @@ fn reaction_pill(
         .flex()
         .flex_none()
         .items_center()
-        .gap_1()
+        .gap(colors.sizes.space.s1)
         .h(colors.sizes.control.compact)
         .min_w(px(28.))
-        .px_1p5()
+        .px(colors.sizes.space.s1p5)
         .justify_center()
         .rounded(px(colors.radii.pill))
         .border_1()
@@ -470,9 +470,9 @@ impl ThreadElement {
                 div()
                     .id(SharedString::from(format!("react-picker-{}", comment.id)))
                     .mt(px(28.))
-                    .p_1()
+                    .p(colors.sizes.space.s1)
                     .flex()
-                    .gap_0p5()
+                    .gap(colors.sizes.space.s0p5)
                     .bg(colors.overlay)
                     .border_1()
                     .border_color(colors.border)
@@ -506,7 +506,7 @@ impl ThreadElement {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_0p5()
+            .gap(colors.sizes.space.s0p5)
             .children(counted)
             .child(div().relative().child(add).children(picker))
             .into_any_element()
@@ -676,22 +676,22 @@ impl ThreadElement {
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .children(buttons)
         });
         slide_in(
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(
                     div()
                         .relative()
                         .child(
                             Field::new(focus)
-                                .pl_2()
-                                .pr_8()
-                                .py_1p5()
+                                .pl(colors.sizes.space.s2)
+                                .pr(colors.sizes.space.s8)
+                                .py(colors.sizes.space.s1p5)
                                 .min_h(px(56.))
                                 .child(text),
                         )
@@ -762,7 +762,7 @@ impl ThreadElement {
             div()
                 .flex()
                 .items_center()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(
                     div()
                         .with_text_size(colors.sizes.text.body)
@@ -857,7 +857,7 @@ impl ThreadElement {
             div()
                 .flex()
                 .flex_wrap()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(
                     button(
                         &colors,
@@ -887,8 +887,14 @@ impl ThreadElement {
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
-                .child(Field::new(focus).px_2().py_1p5().min_h(px(56.)).child(body))
+                .gap(colors.sizes.space.s2)
+                .child(
+                    Field::new(focus)
+                        .px(colors.sizes.space.s2)
+                        .py(colors.sizes.space.s1p5)
+                        .min_h(px(56.))
+                        .child(body),
+                )
                 .children(is_saving.then(|| busy_line(&colors, "Saving…")))
                 .children(buttons),
             SharedString::from(format!("edit-box-{comment_id}")),
@@ -996,7 +1002,7 @@ fn busy_line(colors: &Colors, text: &'static str) -> gpui::Div {
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(busy_dot(colors, "thread-busy-dot"))
@@ -1050,7 +1056,7 @@ impl RenderOnce for ThreadElement {
             .min_w_0()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .cursor_pointer()
             .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
@@ -1096,7 +1102,7 @@ impl RenderOnce for ThreadElement {
             )
         };
         let comments = (!self.view.is_folded).then(|| {
-            div().flex().flex_col().gap_3().children(
+            div().flex().flex_col().gap(colors.sizes.space.s3).children(
                 self.view
                     .thread
                     .comments
@@ -1107,7 +1113,7 @@ impl RenderOnce for ThreadElement {
                         let header = div()
                             .flex()
                             .items_center()
-                            .gap_2()
+                            .gap(colors.sizes.space.s2)
                             .child(avatar(&colors, comment, cx))
                             .child(
                                 div()
@@ -1225,10 +1231,10 @@ impl RenderOnce for ThreadElement {
                         div()
                             .flex()
                             .flex_col()
-                            .gap_1()
+                            .gap(colors.sizes.space.s1)
                             .child(header)
-                            .children(hidden_notice.map(|notice| div().pl_4().child(notice)))
-                            .child(div().pl_4().child(content))
+                            .children(hidden_notice.map(|notice| div().pl(colors.sizes.space.s4).child(notice)))
+                            .child(div().pl(colors.sizes.space.s4).child(content))
                     }),
             )
         });
@@ -1291,7 +1297,7 @@ impl RenderOnce for ThreadElement {
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .children(reply.as_deref().map(|text| {
                     Self::reply_box(
                         ReplyBox {
@@ -1326,16 +1332,16 @@ impl RenderOnce for ThreadElement {
         card(&colors)
             .flex()
             .flex_col()
-            .gap_3()
-            .m_2()
-            .px_3()
-            .py_2()
+            .gap(colors.sizes.space.s3)
+            .m(colors.sizes.space.s2)
+            .px(colors.sizes.space.s3)
+            .py(colors.sizes.space.s2)
             .font_family(*super::palette::TEXT_FONT)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(toggle)
                     .children(resolve)
                     .children(conversation_link),
@@ -1370,7 +1376,7 @@ impl RenderOnce for ThreadElement {
                 div()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .with_text_size(colors.sizes.text.body)
                     .text_color(match self.view.hand_off_button {
                         Some(HandOffButton::TryAgain(_)) => colors.danger,

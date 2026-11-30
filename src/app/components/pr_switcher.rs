@@ -637,7 +637,7 @@ impl PrSwitcherView {
             hovered_touching,
         )
         .h(ROW_HEIGHT)
-        .px_3()
+        .px(colors.sizes.space.s3)
         .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
             let line = this
                 .lines
@@ -692,7 +692,7 @@ impl PrSwitcherView {
             .flex_none()
             .flex()
             .items_center()
-            .gap_1p5()
+            .gap(colors.sizes.space.s1p5)
             .when(shown.words.is_draft, |states| {
                 states.child(chip(colors, Tone::Neutral).child("draft"))
             })
@@ -748,11 +748,11 @@ impl PrSwitcherView {
             .child(
                 div()
                     .h(LINE_HEIGHT)
-                    .mx_2()
+                    .mx(colors.sizes.space.s2)
                     .px(px(13.))
                     .flex()
                     .items_end()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .pb(px(5.))
                     .when(!is_first, |heading| {
                         heading.border_t_1().border_color(colors.subtle_border)
@@ -895,8 +895,8 @@ impl Render for PrSwitcherView {
         let closes_on_scrim = self.place == SwitcherPlace::OverReview;
         let rows = if self.shown.is_empty() {
             div()
-                .px_4()
-                .py_3()
+                .px(colors.sizes.space.s4)
+                .py(colors.sizes.space.s3)
                 .text_color(colors.muted_text)
                 .child(empty_text)
                 .into_any_element()
@@ -950,11 +950,11 @@ impl Render for PrSwitcherView {
                     .h_auto()
                     .child(
                         div()
-                            .px_4()
-                            .py_3()
+                            .px(colors.sizes.space.s4)
+                            .py(colors.sizes.space.s3)
                             .flex()
                             .items_center()
-                            .gap_3()
+                            .gap(colors.sizes.space.s3)
                             .with_text_size(colors.sizes.text.heading)
                             .border_b_1()
                             .border_color(colors.subtle_border)
@@ -964,7 +964,7 @@ impl Render for PrSwitcherView {
                     .child(rows)
                     .children(message.map(|message| {
                         notice_band(&colors, Tone::Warning)
-                            .px_4()
+                            .px(colors.sizes.space.s4)
                             .border_t_1()
                             .with_text_size(colors.sizes.text.caption)
                             .child(message)

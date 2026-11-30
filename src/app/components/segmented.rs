@@ -177,9 +177,11 @@ impl RenderOnce for Segmented {
                     })
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .when(is_compact, |segment| {
-                        segment.px_2().with_text_size(colors.sizes.text.caption)
+                        segment
+                            .px(colors.sizes.space.s2)
+                            .with_text_size(colors.sizes.text.caption)
                     })
                     .when(!is_compact, Styled::px_3)
                     .rounded(px(colors.radii.inner))
@@ -233,6 +235,9 @@ impl RenderOnce for Segmented {
                     .children(thumb)
                     .children(segments),
             )
-            .children(self.keys.map(|keys| div().flex_none().pr_0p5().child(keys)))
+            .children(
+                self.keys
+                    .map(|keys| div().flex_none().pr(colors.sizes.space.s0p5).child(keys)),
+            )
     }
 }

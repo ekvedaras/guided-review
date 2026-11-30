@@ -52,12 +52,12 @@ pub fn talk<'a>(
             WhyAuthor::TourAgent => "Tour agent",
         };
         div()
-            .pl_3()
+            .pl(colors.sizes.space.s3)
             .border_l_2()
             .border_color(colors.border)
             .flex()
             .flex_col()
-            .gap_0p5()
+            .gap(colors.sizes.space.s0p5)
             .child(
                 div()
                     .with_text_size(colors.sizes.text.caption)
@@ -83,17 +83,17 @@ pub fn finding_card(
     actions: impl IntoElement,
 ) -> Div {
     card(colors)
-        .m_2()
-        .px_3()
-        .py_2()
+        .m(colors.sizes.space.s2)
+        .px(colors.sizes.space.s3)
+        .py(colors.sizes.space.s2)
         .flex()
         .flex_col()
-        .gap_1p5()
+        .gap(colors.sizes.space.s1p5)
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .children(finding_chips(colors, row.severity))
                 .children(
                     row.outdated
@@ -264,10 +264,10 @@ impl FindingQuestions {
             div()
                 .flex()
                 .flex_col()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(
                     Field::new(&open.focus)
-                        .px_3()
+                        .px(colors.sizes.space.s3)
                         .h(colors.sizes.control.field)
                         .flex()
                         .items_center()
@@ -277,7 +277,7 @@ impl FindingQuestions {
                     div()
                         .flex()
                         .items_center()
-                        .gap_3()
+                        .gap(colors.sizes.space.s3)
                         .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(key_hint(

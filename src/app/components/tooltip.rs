@@ -18,8 +18,8 @@ impl Render for Tooltip {
         fade_in(
             div()
                 .max_w(px(480.))
-                .px_2()
-                .py_1()
+                .px(colors.sizes.space.s2)
+                .py(colors.sizes.space.s1)
                 .rounded(px(colors.radii.control))
                 .border_1()
                 .border_color(colors.border)

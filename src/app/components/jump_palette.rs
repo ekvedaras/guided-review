@@ -332,9 +332,9 @@ impl JumpPalette {
 
 fn heading_row(colors: &Colors, group: PaletteGroupKind) -> impl IntoElement {
     div()
-        .px_4()
-        .pt_2()
-        .pb_1()
+        .px(colors.sizes.space.s4)
+        .pt(colors.sizes.space.s2)
+        .pb(colors.sizes.space.s1)
         .with_text_size(colors.sizes.text.caption)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(colors.muted_text)
@@ -355,7 +355,7 @@ fn piece_label(colors: &Colors, label: PieceLabel) -> impl IntoElement {
     div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .min_w_0()
         .whitespace_nowrap()
         .children(symbol_name.map(|name| {
@@ -440,11 +440,11 @@ impl Render for JumpPalette {
                     .w(px(720.))
                     .h_auto()
                     .child(search_row(&colors, self.query_box(cx), "", false, None))
-                    .child(div().py_2().flex().flex_col().children(rows).when(
+                    .child(div().py(colors.sizes.space.s2).flex().flex_col().children(rows).when(
                         self.entry_count == 0,
                         |list| {
                             list.child(
-                                div().px_4().py_3().text_color(colors.muted_text).child(
+                                div().px(colors.sizes.space.s4).py(colors.sizes.space.s3).text_color(colors.muted_text).child(
                                     "Nothing matches. Try part of a file, symbol or step name, or > for actions.",
                                 ),
                             )

@@ -58,7 +58,7 @@ pub fn hidden_text_notice(
             .id(id.into())
             .flex()
             .items_center()
-            .gap_1p5()
+            .gap(colors.sizes.space.s1p5)
             .with_text_size(colors.sizes.text.caption)
             .text_color(colors.warning)
             .child(sized_icon(Icon::CircleAlert, colors.warning, px(12.)))

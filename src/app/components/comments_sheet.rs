@@ -221,10 +221,10 @@ impl CommentsSheet {
             children.push(
                 div()
                     .flex_none()
-                    .mx_2()
-                    .px_2()
-                    .pt_3()
-                    .pb_1()
+                    .mx(colors.sizes.space.s2)
+                    .px(colors.sizes.space.s2)
+                    .pt(colors.sizes.space.s3)
+                    .pb(colors.sizes.space.s1)
                     .with_text_size(colors.sizes.text.body)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.text)
@@ -242,10 +242,10 @@ impl CommentsSheet {
             children.push(
                 div()
                     .flex_none()
-                    .mx_2()
-                    .px_2()
-                    .pt_3()
-                    .pb_1p5()
+                    .mx(colors.sizes.space.s2)
+                    .px(colors.sizes.space.s2)
+                    .pt(colors.sizes.space.s3)
+                    .pb(colors.sizes.space.s1p5)
                     .truncate()
                     .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.muted_text)
@@ -279,9 +279,9 @@ impl CommentsSheet {
         };
         picker_row_at(colors, "comments-resolved-header", place, None)
             .flex_none()
-            .mt_2()
-            .py_2()
-            .gap_2()
+            .mt(colors.sizes.space.s2)
+            .py(colors.sizes.space.s2)
+            .gap(colors.sizes.space.s2)
             .aria_label("Show or hide resolved comments")
             .on_click(cx.listener(|this, _, _, cx| {
                 this.list.toggle_resolved_shown();
@@ -336,7 +336,7 @@ impl CommentsSheet {
             None,
         )
         .flex_none()
-        .py_2()
+        .py(colors.sizes.space.s2)
         .aria_label(row.first_line.clone())
         .on_click(cx.listener(move |this, _, window, cx| {
             this.open_thread(id.clone(), window, cx);
@@ -430,12 +430,12 @@ impl Render for CommentsSheet {
             .collect();
         let title = format!("Comments ({})", self.list.thread_count());
         let header = div()
-            .px_5()
-            .pt_4()
-            .pb_3()
+            .px(colors.sizes.space.s5)
+            .pt(colors.sizes.space.s4)
+            .pb(colors.sizes.space.s3)
             .flex()
             .items_center()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .border_b_1()
             .border_color(colors.subtle_border)
             .child(sized_icon(Icon::MessageSquare, colors.accent, px(18.)))
@@ -479,19 +479,23 @@ impl Render for CommentsSheet {
             .id("comments-rows")
             .max_h(px(440.))
             .overflow_y_scroll()
-            .pb_2()
+            .pb(colors.sizes.space.s2)
             .when(!rows.is_empty(), Styled::pt_2)
             .flex()
             .flex_col()
             .track_scroll(&self.scroll)
             .when(children.is_empty(), |rows| {
-                rows.child(div().px_4().py_3().text_color(colors.muted_text).child(
-                    if self.list.thread_count() == 0 && self.query.is_empty() {
-                        "No comments yet. A comment you add, or one on the PR, shows here."
-                    } else {
-                        "No thread holds every word."
-                    },
-                ))
+                rows.child(
+                    div()
+                        .px(colors.sizes.space.s4)
+                        .py(colors.sizes.space.s3)
+                        .text_color(colors.muted_text)
+                        .child(if self.list.thread_count() == 0 && self.query.is_empty() {
+                            "No comments yet. A comment you add, or one on the PR, shows here."
+                        } else {
+                            "No thread holds every word."
+                        }),
+                )
             })
             .children(children);
         modal_layer_for(&colors, "comments-scrim", &self.presence)

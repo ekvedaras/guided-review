@@ -43,7 +43,7 @@ pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl Int
     let cap = div()
         .min_w(px(18.))
         .h(colors.sizes.control.key)
-        .px_1()
+        .px(colors.sizes.space.s1)
         .flex()
         .flex_none()
         .items_center()
@@ -74,11 +74,16 @@ pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl Int
 
 /// The caps of one chord, side by side.
 pub fn chord_caps(colors: &Colors, chord: Chord, ground: CapGround) -> Div {
-    div().flex().flex_none().items_center().gap_0p5().children(
-        chord
-            .caps()
-            .map(|cap| key_cap_on(colors, KeyLabel::of(cap), ground)),
-    )
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(colors.sizes.space.s0p5)
+        .children(
+            chord
+                .caps()
+                .map(|cap| key_cap_on(colors, KeyLabel::of(cap), ground)),
+        )
 }
 
 /// Keys, then what they do.
@@ -86,7 +91,7 @@ pub fn key_hint(colors: &Colors, keys: &[KeyLabel], what: &'static str) -> impl 
     div()
         .flex()
         .items_center()
-        .gap_1()
+        .gap(colors.sizes.space.s1)
         .children(keys.iter().map(|key| key_cap(colors, *key)))
-        .child(div().pl_1().child(what))
+        .child(div().pl(colors.sizes.space.s1).child(what))
 }

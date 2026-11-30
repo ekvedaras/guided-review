@@ -50,7 +50,7 @@ fn state_tone(state: IssueState) -> Tone {
 
 fn pill(colors: &Colors, text: &str) -> Div {
     div()
-        .px_2()
+        .px(colors.sizes.space.s2)
         .rounded(px(colors.radii.pill))
         .border_1()
         .border_color(colors.border)
@@ -70,10 +70,10 @@ pub fn issue_card(
 ) -> Div {
     let card = div()
         .w(px(ISSUE_CARD_WIDTH))
-        .p_3()
+        .p(colors.sizes.space.s3)
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .with_text_size(colors.sizes.text.body)
         .bg(colors.overlay)
         .border_1()
@@ -90,7 +90,7 @@ pub fn issue_card(
     };
     let tone = colors.tone(state_tone(details.state));
     let state = div()
-        .px_2()
+        .px(colors.sizes.space.s2)
         .rounded(px(colors.radii.pill))
         .border_1()
         .border_color(tone.border)
@@ -116,7 +116,7 @@ pub fn issue_card(
     card.child(
         div()
             .flex()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(
                 div()
                     .flex_none()
@@ -138,7 +138,7 @@ pub fn issue_card(
         div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(state)
             .children(author),
     )
@@ -147,7 +147,7 @@ pub fn issue_card(
             div()
                 .flex()
                 .flex_wrap()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .children(details.labels.iter().map(|label| pill(colors, label))),
         )
     })
@@ -155,14 +155,14 @@ pub fn issue_card(
     .children(body.map(|body| {
         div()
             .relative()
-            .pt_2()
+            .pt(colors.sizes.space.s2)
             .border_t_1()
             .border_color(colors.border)
             .child(
                 div()
                     .id("issue-card-body")
                     .max_h(px(ISSUE_BODY_HEIGHT))
-                    .pr_3()
+                    .pr(colors.sizes.space.s3)
                     .overflow_y_scroll()
                     .track_scroll(scroll)
                     .child(MarkdownView::new(format!("issue-card-{link}"), body)),

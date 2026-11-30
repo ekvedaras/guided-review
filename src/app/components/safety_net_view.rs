@@ -18,8 +18,8 @@ impl RenderOnce for SafetyNetIntro {
         div()
             .flex()
             .flex_col()
-            .gap_2()
-            .pb_5()
+            .gap(colors.sizes.space.s2)
+            .pb(colors.sizes.space.s5)
             .child(
                 div()
                     .with_text_size(colors.sizes.text.title)

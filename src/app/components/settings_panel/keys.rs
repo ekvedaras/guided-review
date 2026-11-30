@@ -77,7 +77,7 @@ impl SettingsPanel {
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(note_label(colors, group.title()).text_color(colors.muted_text))
                 .child(
                     div()
@@ -93,7 +93,7 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap(colors.sizes.space.s4)
             .children(self.key_problem_lines(&problems, colors, cx))
             .children(groups)
     }
@@ -108,7 +108,7 @@ impl SettingsPanel {
             div()
                 .flex()
                 .flex_col()
-                .gap_1p5()
+                .gap(colors.sizes.space.s1p5)
                 .children(problems.iter().enumerate().map(|(at, problem)| {
                     let remove = match problem {
                         KeyProblem::UnknownCommand(name) => Some(name.clone()),
@@ -117,7 +117,7 @@ impl SettingsPanel {
                     div()
                         .flex()
                         .items_center()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.danger)
                         .child(sized_icon(Icon::CircleAlert, colors.danger, px(13.)))
@@ -173,12 +173,12 @@ impl SettingsPanel {
             div()
                 .flex()
                 .items_center()
-                .gap_1p5()
+                .gap(colors.sizes.space.s1p5)
                 .children(chords.into_iter().enumerate().map(|(at, chord)| {
                     div()
                         .flex()
                         .items_center()
-                        .gap_1p5()
+                        .gap(colors.sizes.space.s1p5)
                         .when(at > 0, |joined| {
                             joined.child(
                                 div()
@@ -227,11 +227,11 @@ impl SettingsPanel {
             }))
         });
         div()
-            .px_3()
-            .py_2()
+            .px(colors.sizes.space.s3)
+            .py(colors.sizes.space.s2)
             .flex()
             .items_center()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .when(has_rule_above, |row| {
                 row.border_t_1().border_color(colors.subtle_border)
             })
@@ -243,7 +243,7 @@ impl SettingsPanel {
                     .flex()
                     .flex_none()
                     .justify_end()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .child(change)
                     .children(reset),
             )

@@ -67,7 +67,7 @@ impl RenderOnce for RefreshBanner {
                     .w_full()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .text_color(colors.muted_text)
                     .child(busy_dot(&colors, "refresh-activity"))
                     .child(
@@ -115,15 +115,15 @@ impl RenderOnce for RefreshBanner {
                 .child("The last refresh did not go through, the sidebar says why.")
         });
         let band = notice_band(&colors, Tone::Warning)
-            .py_2()
+            .py(colors.sizes.space.s2)
             .flex_col()
             .items_start()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .child(message)
                     .child(button),
             )

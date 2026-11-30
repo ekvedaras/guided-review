@@ -18,7 +18,7 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap(colors.sizes.space.s4)
             .child(Self::send_action_row(
                 editing,
                 SendRole::Primary,
@@ -87,6 +87,7 @@ impl SettingsPanel {
                 other.label()
             ));
         setting_row(
+            colors,
             name,
             note,
             Segmented::new(id, SegmentLayout::Column, segments)
@@ -117,6 +118,7 @@ impl SettingsPanel {
             .text_color(colors.muted_text)
             .child("Where a repo does not allow it, its first allowed method. [merge_methods] in config.toml sets one per repo.");
         setting_row(
+            colors,
             "Method",
             note,
             Segmented::new(

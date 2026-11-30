@@ -141,8 +141,8 @@ pub fn name_card(
 
 fn line(colors: &Colors, color: gpui::Rgba, text: SharedString) -> Div {
     div()
-        .px_4()
-        .py_3()
+        .px(colors.sizes.space.s4)
+        .py(colors.sizes.space.s3)
         .with_text_size(colors.sizes.text.body)
         .text_color(color)
         .child(text)
@@ -151,12 +151,12 @@ fn line(colors: &Colors, color: gpui::Rgba, text: SharedString) -> Div {
 fn header(colors: &Colors, found: &FoundNames) -> Div {
     div()
         .flex_none()
-        .px_4()
-        .py_2()
+        .px(colors.sizes.space.s4)
+        .py(colors.sizes.space.s2)
         .flex()
         .items_baseline()
         .justify_between()
-        .gap_4()
+        .gap(colors.sizes.space.s4)
         .border_b_1()
         .border_color(colors.subtle_border)
         .child(
@@ -188,12 +188,12 @@ fn question_band(colors: &Colors, question: &ServerQuestion, on_answer: &OnServe
     };
     div()
         .flex_none()
-        .px_4()
-        .py_2()
+        .px(colors.sizes.space.s4)
+        .py(colors.sizes.space.s2)
         .flex()
         .items_center()
         .justify_between()
-        .gap_4()
+        .gap(colors.sizes.space.s4)
         .border_b_1()
         .border_color(colors.subtle_border)
         .bg(colors.header_band())
@@ -207,7 +207,7 @@ fn question_band(colors: &Colors, question: &ServerQuestion, on_answer: &OnServe
             div()
                 .flex_none()
                 .flex()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(answer_button(
                     "name-card-servers-yes",
                     "Yes",
@@ -232,11 +232,11 @@ fn found_lists(
     let notes = (!found.note_lines.is_empty()).then(|| {
         div()
             .flex_none()
-            .px_4()
-            .py_2()
+            .px(colors.sizes.space.s4)
+            .py(colors.sizes.space.s2)
             .flex()
             .flex_col()
-            .gap_0p5()
+            .gap(colors.sizes.space.s0p5)
             .border_t_1()
             .border_color(colors.subtle_border)
             .bg(colors.header_band())
@@ -257,15 +257,15 @@ fn found_lists(
                 .id("name-card-lists")
                 .max_h(height)
                 .overflow_y_scroll()
-                .py_2()
+                .py(colors.sizes.space.s2)
                 .flex()
                 .flex_col()
                 .when(found.definitions.is_empty(), |lists| {
                     lists.child(
                         div()
                             .flex_none()
-                            .px_4()
-                            .py_1()
+                            .px(colors.sizes.space.s4)
+                            .py(colors.sizes.space.s1)
                             .with_text_size(colors.sizes.text.caption)
                             .text_color(colors.muted_text)
                             .child(if nothing_found {
@@ -287,8 +287,8 @@ fn found_lists(
                         div()
                             .flex_none()
                             .h(px(1.))
-                            .mx_4()
-                            .my_2()
+                            .mx(colors.sizes.space.s4)
+                            .my(colors.sizes.space.s2)
                             .bg(colors.subtle_border),
                     )
                 })
@@ -302,9 +302,9 @@ fn found_lists(
                 .children(found.more_usages.as_ref().map(|label| {
                     div()
                         .flex_none()
-                        .px_4()
-                        .pt_2()
-                        .pb_1()
+                        .px(colors.sizes.space.s4)
+                        .pt(colors.sizes.space.s2)
+                        .pb(colors.sizes.space.s1)
                         .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .child(SharedString::from(Arc::clone(label)))
@@ -323,10 +323,10 @@ fn definition_row(
     let on_row = Rc::clone(on_row);
     picker_row_at(colors, ("name-definition", index), RowPlace::Apart, None)
         .flex_none()
-        .py_1p5()
+        .py(colors.sizes.space.s1p5)
         .flex_col()
         .items_stretch()
-        .gap_0p5()
+        .gap(colors.sizes.space.s0p5)
         .aria_label(format!("Open definition in {}", row.place))
         .on_click(move |_, window, cx| on_open(&target, window, cx))
         .on_hover(move |hovered, window, cx| {
@@ -338,7 +338,7 @@ fn definition_row(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(
                     div()
                         .flex_1()
@@ -385,8 +385,8 @@ fn usage_file(
         .when(index > 0, Styled::mt_1)
         .child(
             picker_row_at(colors, ("name-usage-file", index), RowPlace::Apart, None)
-                .py_1()
-                .gap_2()
+                .py(colors.sizes.space.s1)
+                .gap(colors.sizes.space.s2)
                 .font_family(*CODE_FONT)
                 .with_text_size(colors.sizes.text.caption)
                 .aria_label(format!("Open {}", file.name))
@@ -439,8 +439,8 @@ fn usage_line(
         None,
     )
     .flex_none()
-    .py_0p5()
-    .gap_3()
+    .py(colors.sizes.space.s0p5)
+    .gap(colors.sizes.space.s3)
     .font_family(*CODE_FONT)
     .with_text_size(colors.sizes.text.caption)
     .aria_label(format!("Open line {}", row.number))
@@ -494,8 +494,8 @@ fn code_pane(
         .child(
             div()
                 .flex_none()
-                .px_4()
-                .py_2()
+                .px(colors.sizes.space.s4)
+                .py(colors.sizes.space.s2)
                 .border_b_1()
                 .border_color(colors.subtle_border)
                 .overflow_hidden()
@@ -578,8 +578,8 @@ fn pane_line(
     div()
         .flex_none()
         .flex()
-        .gap_3()
-        .px_4()
+        .gap(colors.sizes.space.s3)
+        .px(colors.sizes.space.s4)
         .when(marked, |row| row.bg(colors.current))
         .child(
             div()

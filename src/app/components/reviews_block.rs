@@ -79,18 +79,18 @@ impl RenderOnce for ReviewsBlock {
             div()
                 .flex()
                 .flex_col()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(
                     note_label(&colors, "Reviewers")
                         .text_color(colors.muted_text)
-                        .pb_0p5(),
+                        .pb(colors.sizes.space.s0p5),
                 )
                 .children(rows)
         });
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .children(yours)
             .children(others)
     }
@@ -112,7 +112,7 @@ fn your_review(
         div()
             .flex()
             .items_start()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .with_text_size(colors.sizes.text.caption)
             .line_height(SINCE_LINE_HEIGHT)
             .text_color(color)
@@ -144,7 +144,7 @@ fn your_review(
             .id("your-review-body-toggle")
             .flex()
             .items_center()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .with_text_size(colors.sizes.text.caption)
             .cursor_pointer()
             .text_color(colors.muted_text)
@@ -170,12 +170,12 @@ fn your_review(
         .id("your-review")
         .flex()
         .flex_col()
-        .gap_1p5()
+        .gap(colors.sizes.space.s1p5)
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(avatar_circle(
                     colors,
                     "You",
@@ -217,7 +217,7 @@ fn reviewer_row(colors: &Colors, place: usize, line: &ReviewerLine, cx: &mut App
         .tooltip(tooltip(move |_| hint.clone()))
         .flex()
         .items_center()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .min_h(colors.sizes.control.compact)
         .child(avatar_circle(
             colors,
@@ -240,7 +240,7 @@ fn reviewer_row(colors: &Colors, place: usize, line: &ReviewerLine, cx: &mut App
                 .flex_none()
                 .flex()
                 .items_center()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .with_text_size(colors.sizes.text.caption)
                 .text_color(status_color)
                 .child(sized_icon(icon_of(line.status), status_color, px(12.)))

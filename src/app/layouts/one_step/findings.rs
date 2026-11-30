@@ -53,7 +53,7 @@ impl OneStepLayout {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .when(finding.can_mark_fixed, |actions| {
                 actions.child(
                     small_button("mark-fixed", ButtonKind::Primary, Icon::Check, "Mark fixed")

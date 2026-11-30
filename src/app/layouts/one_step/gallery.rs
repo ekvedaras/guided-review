@@ -50,18 +50,18 @@ pub fn gallery(colors: &Colors) -> AnyElement {
         )
         .child(
             div()
-                .px_6()
-                .pt_6()
+                .px(colors.sizes.space.s6)
+                .pt(colors.sizes.space.s6)
                 .flex()
                 .items_start()
-                .gap_4()
+                .gap(colors.sizes.space.s4)
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap_4()
+                        .gap(colors.sizes.space.s4)
                         .child(thread(ThreadSample::Open))
                         .child(thread(ThreadSample::Folded))
                         .child(queued_comment()),
@@ -70,8 +70,8 @@ pub fn gallery(colors: &Colors) -> AnyElement {
                     card(colors)
                         .w(gpui::px(460.))
                         .flex_none()
-                        .px_5()
-                        .py_4()
+                        .px(colors.sizes.space.s5)
+                        .py(colors.sizes.space.s4)
                         .with_text_size(colors.sizes.text.body)
                         .child(MarkdownView::new(
                             "gallery-markdown",

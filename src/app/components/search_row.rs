@@ -20,11 +20,11 @@ pub fn search_row(
     key: Option<KeyLabel>,
 ) -> Div {
     div()
-        .px_4()
-        .py_3()
+        .px(colors.sizes.space.s4)
+        .py(colors.sizes.space.s3)
         .flex()
         .items_center()
-        .gap_3()
+        .gap(colors.sizes.space.s3)
         .with_text_size(colors.sizes.text.heading)
         .border_b_1()
         .border_color(colors.subtle_border)

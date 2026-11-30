@@ -81,7 +81,7 @@ fn shortcut_row<'a>(
         .min_h(colors.sizes.control.row)
         .flex()
         .items_center()
-        .gap_3()
+        .gap(colors.sizes.space.s3)
         .child(
             div()
                 .flex_1()
@@ -89,23 +89,28 @@ fn shortcut_row<'a>(
                 .text_color(colors.text)
                 .child(command.label()),
         )
-        .child(div().flex().flex_none().items_center().gap_1p5().children(
-            chords.into_iter().enumerate().map(move |(index, chord)| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .child(chord_caps(colors, chord, CapGround::Page))
-                    .when(index < last, |chord| {
-                        chord.child(
-                            div()
-                                .with_text_size(colors.sizes.text.caption)
-                                .text_color(colors.muted_text)
-                                .child("or"),
-                        )
-                    })
-            }),
-        ))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(colors.sizes.space.s1p5)
+                .children(chords.into_iter().enumerate().map(move |(index, chord)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(colors.sizes.space.s1p5)
+                        .child(chord_caps(colors, chord, CapGround::Page))
+                        .when(index < last, |chord| {
+                            chord.child(
+                                div()
+                                    .with_text_size(colors.sizes.text.caption)
+                                    .text_color(colors.muted_text)
+                                    .child("or"),
+                            )
+                        })
+                })),
+        )
 }
 
 fn group_block<'a>(
@@ -116,10 +121,10 @@ fn group_block<'a>(
     div()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(colors.sizes.space.s1)
         .child(
             note_label(colors, group.title())
-                .pb_1()
+                .pb(colors.sizes.space.s1)
                 .text_color(colors.muted_text),
         )
         .children(in_group(group).map(|command| shortcut_row(colors, keymap, command)))
@@ -133,19 +138,25 @@ impl Render for ShortcutsSheet {
         let colors = Colors::active(cx);
         let keymap = shared_keymap(cx);
         let column = |groups: &[ShortcutGroup]| {
-            div().flex_1().min_w_0().flex().flex_col().gap_5().children(
-                groups
-                    .iter()
-                    .map(|group| group_block(&colors, &keymap, *group)),
-            )
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(colors.sizes.space.s5)
+                .children(
+                    groups
+                        .iter()
+                        .map(|group| group_block(&colors, &keymap, *group)),
+                )
         };
         let header = div()
-            .px_5()
-            .pt_4()
-            .pb_3()
+            .px(colors.sizes.space.s5)
+            .pt(colors.sizes.space.s4)
+            .pb(colors.sizes.space.s3)
             .flex()
             .items_center()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .border_b_1()
             .border_color(colors.subtle_border)
             .child(sized_icon(Icon::Keyboard, colors.accent, px(18.)))
@@ -184,10 +195,10 @@ impl Render for ShortcutsSheet {
                     .child(header)
                     .child(
                         div()
-                            .px_5()
-                            .py_4()
+                            .px(colors.sizes.space.s5)
+                            .py(colors.sizes.space.s4)
                             .flex()
-                            .gap_8()
+                            .gap(colors.sizes.space.s8)
                             .child(column(&[ShortcutGroup::Navigate, ShortcutGroup::Read]))
                             .child(column(&[
                                 ShortcutGroup::Comment,

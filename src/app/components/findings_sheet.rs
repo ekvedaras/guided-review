@@ -223,7 +223,7 @@ impl FindingsSheet {
             place.0,
             place.1,
         )
-        .py_1p5()
+        .py(colors.sizes.space.s1p5)
         .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
             if *is_hovered {
                 this.hovered = Some(spot);
@@ -241,7 +241,7 @@ impl FindingsSheet {
         .child(
             div()
                 .id(SharedString::from(format!("findings-tick-{}", row.id)))
-                .py_1()
+                .py(colors.sizes.space.s1)
                 .role(gpui::Role::CheckBox)
                 .aria_label("Select finding")
                 .aria_toggled(if row.is_selected {
@@ -303,12 +303,12 @@ impl FindingsSheet {
             .when(row.is_open, |rows| {
                 rows.child(
                     div()
-                        .mx_2()
-                        .mb_2()
+                        .mx(colors.sizes.space.s2)
+                        .mb(colors.sizes.space.s2)
                         .ml(px(44.))
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .child(
                             MarkdownView::new(
                                 format!("findings-body-{}", row.id),
@@ -354,7 +354,7 @@ impl FindingsSheet {
             place.0,
             place.1,
         )
-        .py_1p5()
+        .py(colors.sizes.space.s1p5)
         .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
             if *is_hovered {
                 this.hovered = Some(spot);
@@ -374,7 +374,7 @@ impl FindingsSheet {
                     "findings-dismissed-tick-{}",
                     row.id
                 )))
-                .py_1()
+                .py(colors.sizes.space.s1)
                 .role(gpui::Role::CheckBox)
                 .aria_label("Select dismissed finding")
                 .aria_toggled(if row.is_selected {
@@ -444,8 +444,8 @@ impl FindingsSheet {
             RowPlace::Apart
         };
         let header = picker_row_at(colors, "findings-dismissed-header", place, None)
-            .py_2()
-            .gap_2()
+            .py(colors.sizes.space.s2)
+            .gap(colors.sizes.space.s2)
             .aria_label("Show or hide dismissed findings")
             .aria_expanded(is_shown)
             .on_click(cx.listener(|this, _, _, cx| {
@@ -491,10 +491,10 @@ impl FindingsSheet {
                 .flex_col()
                 .when(has_open_rows, |section| {
                     section
-                        .mt_2()
+                        .mt(colors.sizes.space.s2)
                         .border_t_1()
                         .border_color(colors.subtle_border)
-                        .pt_2()
+                        .pt(colors.sizes.space.s2)
                 })
                 .child(header)
                 .children(
@@ -588,8 +588,8 @@ fn code_block(colors: &Colors, lines: &[FindingLine]) -> Option<gpui::Div> {
     }
     Some(
         div()
-            .py_1()
-            .px_2()
+            .py(colors.sizes.space.s1)
+            .px(colors.sizes.space.s2)
             .rounded(px(colors.radii.control))
             .bg(colors.subtle_border)
             .font_family(*CODE_FONT)
@@ -598,7 +598,7 @@ fn code_block(colors: &Colors, lines: &[FindingLine]) -> Option<gpui::Div> {
             .children(lines.iter().map(|line| {
                 div()
                     .flex()
-                    .gap_3()
+                    .gap(colors.sizes.space.s3)
                     .whitespace_nowrap()
                     .child(
                         div()
@@ -630,12 +630,12 @@ impl Render for FindingsSheet {
             .collect();
         let all_selected = self.list.all_selected();
         let header = div()
-            .px_5()
-            .pt_4()
-            .pb_3()
+            .px(colors.sizes.space.s5)
+            .pt(colors.sizes.space.s4)
+            .pb(colors.sizes.space.s3)
             .flex()
             .items_center()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .border_b_1()
             .border_color(colors.subtle_border)
             .child(sized_icon(Icon::ListChecks, colors.accent, px(18.)))
@@ -651,7 +651,7 @@ impl Render for FindingsSheet {
                     .id("findings-select-all")
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .cursor_pointer()
                     .role(gpui::Role::CheckBox)
                     .aria_label("Select all")
@@ -735,7 +735,7 @@ impl Render for FindingsSheet {
             .id("findings-rows")
             .max_h(px(440.))
             .overflow_y_scroll()
-            .pb_2()
+            .pb(colors.sizes.space.s2)
             .when(!rows.is_empty(), Styled::pt_2)
             .flex()
             .flex_col()

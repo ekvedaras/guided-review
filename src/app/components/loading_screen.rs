@@ -72,7 +72,7 @@ impl Render for LoadingScreen {
         let (show_pr, retry_pr) = (shown.pr.clone(), shown.pr.clone());
         let actions = div()
             .flex()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .when(shown.failure.is_some(), |actions| {
                 actions.child(
                     icon_label_button(
@@ -112,7 +112,7 @@ impl Render for LoadingScreen {
         let status = div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .when(is_busy, |status| {
@@ -130,8 +130,8 @@ impl Render for LoadingScreen {
             .flex_col()
             .items_center()
             .pt(px(80.))
-            .px_6()
-            .gap_4()
+            .px(colors.sizes.space.s6)
+            .gap(colors.sizes.space.s4)
             .bg(colors.background)
             .font_family(*TEXT_FONT)
             .text_color(colors.text)
@@ -152,8 +152,8 @@ impl Render for LoadingScreen {
                 div()
                     .w_full()
                     .max_w(px(860.))
-                    .px_4()
-                    .py_2()
+                    .px(colors.sizes.space.s4)
+                    .py(colors.sizes.space.s2)
                     .rounded(px(colors.radii.card))
                     .border_1()
                     .border_color(colors.warning_border)
@@ -169,7 +169,7 @@ impl Render for LoadingScreen {
                     .max_w(px(860.))
                     .h(px(360.))
                     .overflow_y_scroll()
-                    .p_3()
+                    .p(colors.sizes.space.s3)
                     .rounded(px(colors.radii.card))
                     .bg(colors.surface)
                     .font_family(*CODE_FONT)

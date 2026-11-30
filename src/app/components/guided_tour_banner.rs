@@ -53,7 +53,7 @@ pub fn switch_button(
         Some(refusal) => div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(button.opacity(0.5).cursor_not_allowed())
             .child(
                 div()
@@ -68,7 +68,7 @@ impl RenderOnce for GuidedTourReadyBanner {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = Colors::active(cx);
         let band = notice_band(&colors, Tone::Success)
-            .py_2()
+            .py(colors.sizes.space.s2)
             .child(self.banner.text)
             .child(switch_button(
                 &colors,

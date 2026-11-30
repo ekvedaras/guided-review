@@ -522,7 +522,7 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
     let row = |line: SharedString, sign: &'static str, background: gpui::Rgba| {
         div()
             .flex()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .bg(background)
             .whitespace_nowrap()
             .min_h(px(14.))
@@ -541,8 +541,8 @@ fn suggestion_view(colors: &Colors, removed: &[Arc<str>], added: &[SharedString]
         .overflow_hidden()
         .child(
             div()
-                .px_2()
-                .py_1()
+                .px(colors.sizes.space.s2)
+                .py(colors.sizes.space.s1)
                 .rounded_t(px(inside_edge(colors.radii.control)))
                 .bg(colors.header_band())
                 .border_b_1()
@@ -574,10 +574,11 @@ fn blocks(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let colors = Colors::active(cx);
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .children(items.iter().enumerate().map(|(index, block)| {
             block_element(
                 block,
@@ -618,7 +619,7 @@ fn block_element(
         } => div()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap(colors.sizes.space.s1)
             .children(items.iter().enumerate().map(|(index, item)| {
                 let marker = match first_number {
                     Some(first) => div()
@@ -631,7 +632,7 @@ fn block_element(
                 };
                 div()
                     .flex()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .child(marker.flex_none().w(px(20.)))
                     .child(div().flex_1().min_w_0().child(blocks(
                         item,
@@ -656,7 +657,7 @@ fn block_element(
             }
         }
         PreparedBlock::Quote(inner) => div()
-            .pl_3()
+            .pl(colors.sizes.space.s3)
             .border_l_1()
             .border_color(colors.border)
             .text_color(colors.muted_text)
@@ -713,7 +714,7 @@ fn block_element(
             div()
                 .flex()
                 .flex_col()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(picture)
                 .children(
                     embeds
@@ -748,8 +749,8 @@ fn table_view(
                     let mut cell_view = div()
                         .flex_basis(px(column.natural_width()))
                         .min_w(px(column.least_width()))
-                        .px_3()
-                        .py_1()
+                        .px(colors.sizes.space.s3)
+                        .py(colors.sizes.space.s1)
                         .when(index > 0, |cell| {
                             cell.border_l_1().border_color(colors.subtle_border)
                         })
@@ -810,7 +811,7 @@ fn details(
     let header = div()
         .id(SharedString::from(format!("details-toggle-{key}")))
         .flex()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .cursor_pointer()
         .role(gpui::Role::Button)
         .aria_label("Show or hide details")
@@ -842,16 +843,16 @@ fn details(
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .child(header)
-        .when_open(open, blocks(body, key, &[], embeds, window, cx))
+        .when_open(&colors, open, blocks(body, key, &[], embeds, window, cx))
         .into_any_element()
 }
 
 trait WhenOpen: ParentElement + Sized {
-    fn when_open(self, open: bool, content: AnyElement) -> Self {
+    fn when_open(self, colors: &Colors, open: bool, content: AnyElement) -> Self {
         if open {
-            self.child(div().pl_4().child(content))
+            self.child(div().pl(colors.sizes.space.s4).child(content))
         } else {
             self
         }
@@ -865,7 +866,7 @@ fn code_block(colors: &Colors, key: &str, lines: &[CodeLine]) -> AnyElement {
     div()
         .id(SharedString::from(format!("code-block-{key}")))
         .flex()
-        .py_1p5()
+        .py(colors.sizes.space.s1p5)
         .rounded(px(colors.radii.control))
         .bg(colors.background)
         .border_1()
@@ -899,7 +900,7 @@ fn code_line(colors: &Colors, line: &CodeLine) -> Div {
         })
         .collect();
     let row = div()
-        .px_2()
+        .px(colors.sizes.space.s2)
         .whitespace_nowrap()
         .min_h(px(14.))
         .child(StyledText::new(line.text.clone()).with_highlights(highlights));

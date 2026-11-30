@@ -535,8 +535,8 @@ impl RenderOnce for PieceHeader {
             .h(PIECE_HEADER_HEIGHT)
             .flex()
             .items_center()
-            .px_3()
-            .gap_2()
+            .px(colors.sizes.space.s3)
+            .gap(colors.sizes.space.s2)
             .bg(colors.header_band())
             .border_1()
             .when(!self.is_pinned, |header| {
@@ -556,7 +556,7 @@ impl RenderOnce for PieceHeader {
                     .min_w_0()
                     .flex()
                     .items_center()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .font_family(*CODE_FONT)
@@ -629,8 +629,8 @@ impl RenderOnce for PieceMarker {
             .h(colors.sizes.control.compact)
             .flex()
             .items_center()
-            .gap_2()
-            .px_3()
+            .gap(colors.sizes.space.s2)
+            .px(colors.sizes.space.s3)
             .border_t_1()
             .with_text_size(colors.sizes.text.caption)
             .font_family(*CODE_FONT)
@@ -652,7 +652,7 @@ impl RenderOnce for PieceMarker {
                 div()
                     .flex()
                     .flex_none()
-                    .gap_2()
+                    .gap(colors.sizes.space.s2)
                     .opacity(0.)
                     .group_hover("piece-marker", |buttons| buttons.opacity(1.))
                     .children(self.buttons),
@@ -661,14 +661,14 @@ impl RenderOnce for PieceMarker {
 }
 
 /// The space under a piece box, before the next one.
-pub fn piece_end() -> gpui::AnyElement {
-    div().pb_4().into_any_element()
+pub fn piece_end(colors: &Colors) -> gpui::AnyElement {
+    div().pb(colors.sizes.space.s4).into_any_element()
 }
 
 pub fn no_change_since_read_row(colors: &Colors, edges: BoxEdges) -> impl IntoElement {
     box_row(colors, edges)
-        .px_2()
-        .py_1()
+        .px(colors.sizes.space.s2)
+        .py(colors.sizes.space.s1)
         .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("No change since you read it")
@@ -676,8 +676,8 @@ pub fn no_change_since_read_row(colors: &Colors, edges: BoxEdges) -> impl IntoEl
 
 pub fn only_whitespace_row(colors: &Colors, edges: BoxEdges) -> impl IntoElement {
     box_row(colors, edges)
-        .px_2()
-        .py_1()
+        .px(colors.sizes.space.s2)
+        .py(colors.sizes.space.s1)
         .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("Only whitespace changed.")
@@ -700,14 +700,14 @@ pub fn rendered_block_row(
     box_row(colors, edges).child(
         div()
             .flex()
-            .px_2()
-            .gap_3()
+            .px(colors.sizes.space.s2)
+            .gap(colors.sizes.space.s3)
             .child(div().flex_none().w(px(3.)).rounded(px(1.5)).bg(bar))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .py_1()
+                    .py(colors.sizes.space.s1)
                     .when(change == Some(BlockChange::Removed), |text| {
                         text.opacity(0.5)
                     })
@@ -718,8 +718,8 @@ pub fn rendered_block_row(
 
 pub fn rendered_file_waiting_row(colors: &Colors, edges: BoxEdges) -> impl IntoElement {
     box_row(colors, edges)
-        .px_2()
-        .py_1()
+        .px(colors.sizes.space.s2)
+        .py(colors.sizes.space.s1)
         .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child("Reading the file…")
@@ -737,8 +737,8 @@ pub fn binary_file_row(
     box_row(colors, edges).child(
         div()
             .id(id)
-            .px_2()
-            .py_1()
+            .px(colors.sizes.space.s2)
+            .py(colors.sizes.space.s1)
             .with_text_size(colors.sizes.text.body)
             .cursor_pointer()
             .text_color(colors.muted_text)
@@ -822,10 +822,10 @@ pub fn hunk_gap(
     let band = round_inside(colors, edges, div())
         .id(id)
         .h(colors.sizes.control.row)
-        .px_2()
+        .px(colors.sizes.space.s2)
         .flex()
         .items_center()
-        .gap_1()
+        .gap(colors.sizes.space.s1)
         .bg(colors.surface)
         .with_text_size(colors.sizes.text.caption)
         .text_color(colors.muted_text)
@@ -835,6 +835,6 @@ pub fn hunk_gap(
         .when(!has_asks, |band| {
             band.child(sized_icon(Icon::Ellipsis, colors.muted_text, px(12.)))
         })
-        .child(div().pl_1().child(label));
+        .child(div().pl(colors.sizes.space.s1).child(label));
     box_row(colors, edges).child(band)
 }

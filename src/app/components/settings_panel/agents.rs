@@ -127,7 +127,7 @@ impl SettingsPanel {
                         };
                         Some(
                             file_row(colors, entry.default_file.clone(), has_problem)
-                                .child(chip(colors, status.0).py_0p5().child(status.1))
+                                .child(chip(colors, status.0).py(colors.sizes.space.s0p5).child(status.1))
                                 .child(action.on_click(
                                     cx.listener(move |this, _, _, cx| {
                                         this.open_default_file(kind, cx);
@@ -139,7 +139,7 @@ impl SettingsPanel {
                     InstructionsChoice::OtherFile(path) => Some(
                         file_row(colors, path.display().to_string().into(), has_problem)
                             .when(has_problem, |row| {
-                                row.child(chip(colors, Tone::Danger).py_0p5().child("Missing"))
+                                row.child(chip(colors, Tone::Danger).py(colors.sizes.space.s0p5).child("Missing"))
                             })
                             .child(
                                 icon_label_button(
@@ -177,7 +177,7 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .child(control)
             .children(detail)
             .child(Self::problem_lines(
@@ -244,11 +244,11 @@ impl SettingsPanel {
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(div().with_text_size(colors.sizes.text.caption).text_color(colors.muted_text).child(
                     "Skills in ~/.claude/skills, or type any skill name, such as plugin:skill",
                 ))
-                .child(div().flex().flex_wrap().gap_2().children(skills))
+                .child(div().flex().flex_wrap().gap(colors.sizes.space.s2).children(skills))
                 .children(typed),
             match kind {
                 InstructionsKind::Summary => "summary-skill-rise",
@@ -263,10 +263,10 @@ fn file_row(colors: &Colors, path: SharedString, is_invalid: bool) -> gpui::Div 
     div()
         .flex()
         .items_center()
-        .gap_3()
-        .pl_3()
-        .pr_1p5()
-        .py_1p5()
+        .gap(colors.sizes.space.s3)
+        .pl(colors.sizes.space.s3)
+        .pr(colors.sizes.space.s1p5)
+        .py(colors.sizes.space.s1p5)
         .rounded(px(colors.radii.control))
         .border_1()
         .border_color(if is_invalid {

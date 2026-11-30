@@ -203,7 +203,7 @@ impl RenderOnce for DiagramView {
             None => "Drawing the diagram…".to_owned(),
         };
         frame
-            .p_3()
+            .p(colors.sizes.space.s3)
             .with_text_size(colors.sizes.text.body)
             .text_color(colors.muted_text)
             .child(note)
@@ -294,7 +294,7 @@ fn zoom_diagram(svg: Svg, window: &mut Window, cx: &mut App) {
 fn failed_strip_block(strip: &Strip, width: f32, note: &Arc<str>, colors: &Colors) -> AnyElement {
     let note = div()
         .size_full()
-        .p_3()
+        .p(colors.sizes.space.s3)
         .with_text_size(colors.sizes.text.body)
         .text_color(colors.muted_text)
         .child(SharedString::from(Arc::clone(note)));

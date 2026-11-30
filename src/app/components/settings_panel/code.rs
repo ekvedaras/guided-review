@@ -58,7 +58,7 @@ impl SettingsPanel {
         let tiles = div()
             .flex()
             .flex_wrap()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .child(preset(
                 "ide-jetbrains",
                 "JetBrains",
@@ -90,7 +90,7 @@ impl SettingsPanel {
                     div()
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .child(
                             self.text_box(
                                 "ide-template",
@@ -127,7 +127,7 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .child(tiles)
             .children(detail)
             .child(Self::problem_lines(editing, Slot::Ide, colors))
@@ -150,7 +150,7 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .children(rows.iter().enumerate().map(|(index, row)| {
                 let segments = [ServerAnswer::Yes, ServerAnswer::No]
                     .into_iter()
@@ -170,7 +170,7 @@ impl SettingsPanel {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap_x_6()
+                    .gap_x(colors.sizes.space.s6)
                     .child(
                         div()
                             .min_w_0()
@@ -220,8 +220,13 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(setting_row("Lines per step", note, div().children(input)))
+            .gap(colors.sizes.space.s3)
+            .child(setting_row(
+                colors,
+                "Lines per step",
+                note,
+                div().children(input),
+            ))
             .child(Self::problem_lines(editing, Slot::MoreLines, colors))
     }
 
@@ -242,11 +247,11 @@ impl SettingsPanel {
         };
         if editing.settings.clones().is_empty() {
             return div()
-                .py_4()
+                .py(colors.sizes.space.s4)
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap_3()
+                .gap(colors.sizes.space.s3)
                 .rounded(px(colors.radii.control))
                 .border_1()
                 .border_dashed()
@@ -266,7 +271,7 @@ impl SettingsPanel {
                         .flex()
                         .flex_col()
                         .items_center()
-                        .gap_1()
+                        .gap(colors.sizes.space.s1)
                         .child(div().font_weight(FontWeight::MEDIUM).child("No clones yet"))
                         .child(
                             div()
@@ -297,11 +302,11 @@ impl SettingsPanel {
                 };
                 Some(
                     div()
-                        .px_3()
-                        .py_2p5()
+                        .px(colors.sizes.space.s3)
+                        .py(colors.sizes.space.s2p5)
                         .flex()
                         .flex_col()
-                        .gap_1p5()
+                        .gap(colors.sizes.space.s1p5)
                         .when(row > 0, |line| {
                             line.border_t_1().border_color(colors.subtle_border)
                         })
@@ -309,7 +314,7 @@ impl SettingsPanel {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap_3()
+                                .gap(colors.sizes.space.s3)
                                 .child(
                                     self.text_box(
                                         SharedString::from(format!("clone-repo-{row}")),
@@ -331,7 +336,7 @@ impl SettingsPanel {
                                         .min_w_0()
                                         .flex()
                                         .items_center()
-                                        .gap_2()
+                                        .gap(colors.sizes.space.s2)
                                         .child(sized_icon(Icon::FolderOpen, folder_color, px(14.)))
                                         .child(
                                             div()
@@ -387,7 +392,7 @@ impl SettingsPanel {
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .child(
                 div()
                     .flex()
@@ -412,9 +417,9 @@ fn note_row(colors: &Colors, icon: Icon) -> gpui::Div {
     div()
         .flex()
         .items_center()
-        .gap_2()
-        .px_3()
-        .py_2()
+        .gap(colors.sizes.space.s2)
+        .px(colors.sizes.space.s3)
+        .py(colors.sizes.space.s2)
         .rounded(px(colors.radii.control))
         .bg(colors.inset)
         .with_text_size(colors.sizes.text.body)
@@ -473,8 +478,8 @@ fn ide_tile(
         .min_w(px(120.))
         .flex()
         .flex_col()
-        .gap_2p5()
-        .p_3()
+        .gap(colors.sizes.space.s2p5)
+        .p(colors.sizes.space.s3)
         .rounded(px(colors.radii.control))
         .border_1()
         .cursor_pointer()

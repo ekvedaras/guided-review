@@ -255,11 +255,11 @@ impl AgentPicker {
             }))
         });
         div()
-            .px_5()
-            .py_3()
+            .px(colors.sizes.space.s5)
+            .py(colors.sizes.space.s3)
             .flex()
             .items_center()
-            .gap_4()
+            .gap(colors.sizes.space.s4)
             .border_b_1()
             .border_color(colors.subtle_border)
             .child(
@@ -268,14 +268,14 @@ impl AgentPicker {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .child(
                         div()
                             .flex()
                             .flex_wrap()
                             .items_center()
-                            .gap_x_2()
-                            .gap_y_1()
+                            .gap_x(colors.sizes.space.s2)
+                            .gap_y(colors.sizes.space.s1)
                             .with_text_size(colors.sizes.text.body)
                             .child(
                                 div()
@@ -287,7 +287,7 @@ impl AgentPicker {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap_1p5()
+                                    .gap(colors.sizes.space.s1p5)
                                     .text_color(status_color(colors, choice.status))
                                     .child(
                                         div()
@@ -324,7 +324,14 @@ impl AgentPicker {
                             )),
                     ),
             )
-            .child(div().flex().flex_none().gap_2().child(show).children(pick))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .gap(colors.sizes.space.s2)
+                    .child(show)
+                    .children(pick),
+            )
     }
 }
 
@@ -351,12 +358,12 @@ impl Render for AgentPicker {
             AgentRole::Review => "Pick the review agent",
         };
         let header = div()
-            .px_5()
-            .pt_4()
-            .pb_3()
+            .px(colors.sizes.space.s5)
+            .pt(colors.sizes.space.s4)
+            .pb(colors.sizes.space.s3)
             .flex()
             .items_center()
-            .gap_3()
+            .gap(colors.sizes.space.s3)
             .border_b_1()
             .border_color(colors.subtle_border)
             .child(sized_icon(Icon::Terminal, colors.accent, px(18.)))
@@ -394,8 +401,8 @@ impl Render for AgentPicker {
             );
         let quiet = |text: String| {
             div()
-                .px_5()
-                .py_4()
+                .px(colors.sizes.space.s5)
+                .py(colors.sizes.space.s4)
                 .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
                 .child(SelectableText::new("agent-picker-note", text))

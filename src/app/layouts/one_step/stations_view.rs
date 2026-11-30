@@ -77,7 +77,7 @@ fn ground(colors: &Colors, health: StationHealth) -> Rgba {
 fn problem_line(colors: &Colors, problem: &SidebarProblem, is_above_stepper: bool) -> Div {
     div()
         .flex()
-        .gap_2()
+        .gap(colors.sizes.space.s2)
         .with_text_size(colors.sizes.text.caption)
         .when(is_above_stepper, |line| {
             line.child(
@@ -95,7 +95,7 @@ fn problem_line(colors: &Colors, problem: &SidebarProblem, is_above_stepper: boo
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap_0p5()
+                .gap(colors.sizes.space.s0p5)
                 .child(
                     div()
                         .text_color(if is_above_stepper {
@@ -174,17 +174,17 @@ impl OneStepLayout {
         div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .when(!mac_problems.is_empty(), |section| {
                 section.child(
                     div()
-                        .mb_1()
-                        .p_3()
+                        .mb(colors.sizes.space.s1)
+                        .p(colors.sizes.space.s3)
                         .rounded(px(colors.radii.card))
                         .bg(colors.danger_background)
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .children(
                             mac_problems
                                 .into_iter()
@@ -230,7 +230,7 @@ impl OneStepLayout {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .cursor_pointer()
                     .child(
                         div()
@@ -317,13 +317,13 @@ impl OneStepLayout {
             .collect();
         let head_buttons = Self::head_buttons(colors, sidebar, station.kind, cx);
         div()
-            .p_3()
+            .p(colors.sizes.space.s3)
             .rounded(px(colors.radii.card))
             .bg(colors.surface)
             .shadow(colors.card_shadow())
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .child(
                 div()
                     .min_h(px(TILE_SIZE))
@@ -367,7 +367,7 @@ impl OneStepLayout {
                             .flex()
                             .flex_wrap()
                             .justify_between()
-                            .gap_x_3()
+                            .gap_x(colors.sizes.space.s3)
                             .child(
                                 div()
                                     .flex_none()
@@ -399,7 +399,7 @@ impl OneStepLayout {
                         .pl(px(TILE_SIZE + TILE_GAP))
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        .gap(colors.sizes.space.s2)
                         .children(body),
                 )
             })
@@ -596,7 +596,7 @@ impl OneStepLayout {
                 kind.short_name()
             )))
             .py(px(6.))
-            .px_3()
+            .px(colors.sizes.space.s3)
             .rounded(px(colors.radii.inner))
             .flex()
             .items_start()
@@ -621,7 +621,7 @@ impl OneStepLayout {
                     .flex()
                     .flex_wrap()
                     .justify_between()
-                    .gap_x_3()
+                    .gap_x(colors.sizes.space.s3)
                     .child(
                         div()
                             .flex_none()
@@ -714,7 +714,7 @@ impl OneStepLayout {
             .id("ai-review")
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .with_text_size(colors.sizes.text.caption)
             // The card's head says the run's state; the line adds the findings by severity or why it failed.
             .when(
@@ -741,7 +741,7 @@ impl OneStepLayout {
                         div()
                             .flex()
                             .flex_wrap()
-                            .gap_2()
+                            .gap(colors.sizes.space.s2)
                             .children(action)
                             .children(show_agent)
                             .children(next)
@@ -821,7 +821,7 @@ impl OneStepLayout {
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .child(
                     div()
                         .with_text_size(colors.sizes.text.caption)
@@ -863,7 +863,7 @@ impl OneStepLayout {
                     .flex()
                     .flex_col()
                     .items_start()
-                    .gap_1()
+                    .gap(colors.sizes.space.s1)
                     .child(button.opacity(0.5).cursor_not_allowed())
                     .child(
                         div()
@@ -895,7 +895,7 @@ impl OneStepLayout {
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_2()
+                .gap(colors.sizes.space.s2)
                 .when(stage.can_try_again, |block| {
                     block.child(
                         div()
@@ -918,7 +918,7 @@ impl OneStepLayout {
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap_1()
+                .gap(colors.sizes.space.s1)
                 .child(
                     div()
                         .with_text_size(colors.sizes.text.caption)
@@ -936,7 +936,7 @@ impl OneStepLayout {
         div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(colors.sizes.space.s2)
             .children(banner)
             .children(stage)
             .children(write)
