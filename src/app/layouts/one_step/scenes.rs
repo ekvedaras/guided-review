@@ -125,10 +125,11 @@ enum Scene {
     FilesListSearch,
     AgentPicker,
     AgentThread,
+    JumpPaletteScrolled,
 }
 
 impl Scene {
-    const ALL: [Self; 78] = [
+    const ALL: [Self; 79] = [
         Self::Settings,
         Self::JumpPalette,
         Self::PrSwitcher,
@@ -207,6 +208,7 @@ impl Scene {
         Self::FilesListSearch,
         Self::AgentPicker,
         Self::AgentThread,
+        Self::JumpPaletteScrolled,
     ];
 
     fn file_name(self) -> &'static str {
@@ -289,6 +291,7 @@ impl Scene {
             Self::FilesListSearch => "98-files-list-search",
             Self::AgentPicker => "99-agent-picker",
             Self::AgentThread => "100-agent-thread",
+            Self::JumpPaletteScrolled => "102-jump-palette-scrolled",
         }
     }
 
@@ -957,10 +960,14 @@ impl OneStepLayout {
             Scene::Settings => self
                 .settings
                 .update(cx, |settings, cx| settings.open(window, cx)),
-            Scene::JumpPalette => {
+            Scene::JumpPalette | Scene::JumpPaletteScrolled => {
                 let groups = self.session.read(cx).review().palette("", running_build());
-                self.jump
-                    .update(cx, |palette, cx| palette.open(groups, window, cx));
+                self.jump.update(cx, |palette, cx| {
+                    palette.open(groups, window, cx);
+                    if scene == Scene::JumpPaletteScrolled {
+                        palette.stage_moves(20, 3);
+                    }
+                });
             }
             Scene::PrSwitcher => {
                 ReviewSession::stage_local_review_on_disk(cx);
@@ -1404,7 +1411,7 @@ impl OneStepLayout {
                     .palette(query, running_build());
                 self.jump.update(cx, |palette, cx| {
                     palette.open(Vec::new(), window, cx);
-                    palette.stage_query(query, groups);
+                    palette.stage_query(query, groups, cx);
                 });
             }
         }
@@ -1421,7 +1428,7 @@ impl OneStepLayout {
             | Scene::SettingsComments => self
                 .settings
                 .update(cx, |settings, cx| settings.close(window, cx)),
-            Scene::JumpPalette | Scene::JumpActions => self
+            Scene::JumpPalette | Scene::JumpActions | Scene::JumpPaletteScrolled => self
                 .jump
                 .update(cx, |palette, cx| palette.close(window, cx)),
             Scene::PrSwitcher | Scene::PrSwitcherEnd => self

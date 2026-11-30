@@ -96,6 +96,7 @@ mod saved_state;
 mod screen;
 mod screen_fold;
 mod screen_travel;
+mod scrolled_list;
 mod settings;
 mod settings_page;
 mod stations;
@@ -285,6 +286,7 @@ pub use saved_state::RepinRunning;
 pub use screen::{NextScreen, ReadSubject, Screen};
 pub use screen_fold::ScreenFold;
 pub use screen_travel::{Arrival, ScreenTravel, Travel};
+pub use scrolled_list::{ScrolledLine, ScrolledList};
 pub use settings::{
     CloneRow, CloneRowProblem, LanguageServersRow, SaveOutcome, SettingProblem, Settings,
 };

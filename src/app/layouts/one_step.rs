@@ -329,7 +329,7 @@ impl OneStepLayout {
                         .read(cx)
                         .review()
                         .palette(query, running_build());
-                    palette.update(cx, |palette, _| palette.set_groups(groups));
+                    palette.update(cx, |palette, cx| palette.set_groups(groups, cx));
                 }
                 JumpEvent::Act(action) => this.act((*action).into(), window, cx),
                 JumpEvent::Picked(target) => this.jump_to(target, cx),
