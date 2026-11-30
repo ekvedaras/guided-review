@@ -25,8 +25,11 @@ pub(super) enum ActionKey {
 pub(super) enum PartRole {
     /// Keeps its width.
     Fixed,
-    /// Gives up room down to this width.
-    Shrinks(Pixels),
+    /// The PR's name and title: cut once every action is an icon, so it counts at its full width, which is
+    /// its width now and what the cut took off, as the bar read it.
+    Title,
+    /// A branch chip: cut with the title, so it counts at this, its full width.
+    Cut(Pixels),
     /// Takes what is left.
     Spacer,
     Action(ActionKey, SharedString),
@@ -61,13 +64,15 @@ pub(super) struct TitleBarFit {
     /// What each action measured when it last showed its name, with that name: the width of its other form
     /// cannot be read from a frame that drew only the icon.
     labelled: HashMap<ActionKey, (SharedString, Pixels)>,
+    /// How much of the PR's title the bar cut off in the last frame.
+    title_overhang: Pixels,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct Measured {
     /// The window's width less the bar's: the sidebar, if one is beside it.
     beside: Pixels,
-    /// The bar's padding, its gaps, and every part that is not an action, the ones that shrink at their least.
+    /// The bar's padding, its gaps, and every part that is not an action, the title and the branches at their full width.
     kept: Pixels,
 }
 
@@ -84,6 +89,15 @@ pub(super) struct Drawn {
 }
 
 impl TitleBarFit {
+    /// Reads how much of the title, whose text is `full` wide, shows in `shown`. True when it differs from the
+    /// last reading, so the bar is drawn again with it.
+    pub(super) fn title_cut(&mut self, full: Pixels, shown: Pixels) -> bool {
+        let overhang = (full - shown).max(Pixels::ZERO);
+        let changed = (overhang - self.title_overhang).abs() > Pixels::from(0.5);
+        self.title_overhang = overhang;
+        changed
+    }
+
     /// The form of each action, most important first. Until a frame has been measured, and for an action not
     /// yet seen with its name, the name is taken to fit: the next frame corrects it.
     pub(super) fn forms(
@@ -122,7 +136,8 @@ impl TitleBarFit {
         for (role, bounds) in drawn.roles.iter().zip(children) {
             match role {
                 PartRole::Fixed => kept += bounds.size.width,
-                PartRole::Shrinks(least) => kept += *least,
+                PartRole::Title => kept += bounds.size.width + self.title_overhang,
+                PartRole::Cut(full) => kept += *full,
                 PartRole::Spacer => {}
                 PartRole::Action(key, name) => {
                     let shows_name = drawn

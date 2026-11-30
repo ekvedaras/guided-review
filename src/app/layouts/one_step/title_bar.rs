@@ -122,7 +122,33 @@ impl OneStepLayout {
             .aria_label("Open PR")
             .on_click(cx.listener(|this, _, window, cx| this.act(Intent::OpenPr, window, cx)))
         });
-        let mut switch_pr = div().id("title-bar-switch-pr");
+        let title_text = local_heading
+            .as_ref()
+            .map_or_else(|| title.replace('`', ""), ToString::to_string);
+        let title_width = text_width(
+            colors.fonts.text,
+            colors.sizes.text.body.to_pixels(window.rem_size()),
+            FontWeight::MEDIUM,
+            &title_text,
+            cx,
+        );
+        let bar = cx.entity_id();
+        let title_fit = Rc::clone(&self.title_bar_fit);
+        let mut switch_pr = div()
+            .on_children_prepainted(move |bounds, _, cx| {
+                // Before the chevron and the switch keys.
+                let shown = bounds
+                    .len()
+                    .checked_sub(3)
+                    .and_then(|title| bounds.get(title))
+                    .map(|title| title.size.width);
+                if let Some(shown) = shown
+                    && title_fit.borrow_mut().title_cut(title_width, shown)
+                {
+                    cx.notify(bar);
+                }
+            })
+            .id("title-bar-switch-pr");
         switch_pr.style().flex_shrink = Some(TITLE_SHRINKS_FIRST);
         let switch_pr = switch_pr
             .min_w(px(PR_TITLE_MIN_WIDTH))
@@ -203,11 +229,8 @@ impl OneStepLayout {
             -self.screen_list.scroll_px_offset_for_scrollbar().y,
             self.screen_list.max_offset_for_scrollbar().y,
         );
-        let mut parts = vec![Part::new(
-            PartRole::Shrinks(px(PR_TITLE_MIN_WIDTH)),
-            switch_pr,
-        )];
-        parts.extend(self.merge_route_parts(&colors, cx));
+        let mut parts = vec![Part::new(PartRole::Title, switch_pr)];
+        parts.extend(self.merge_route_parts(&colors, window.rem_size(), cx));
         parts.extend(status.as_ref().map(|status| {
             let chip = match status {
                 PrStatus::Open(open) => self.status_chip(&colors, open, cx).into_any_element(),
@@ -279,7 +302,7 @@ impl OneStepLayout {
 
     /// Beside the title: the PR author's picture, the branch it merges into, and the branch it comes
     /// from. Each is a child of the bar so that the head branch alone is cut, before the title.
-    fn merge_route_parts(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<Part> {
+    fn merge_route_parts(&self, colors: &Colors, rem: Pixels, cx: &mut Context<Self>) -> Vec<Part> {
         let review = self.session.read(cx).review();
         let (Some(route), Some(sentence)) = (review.merge_route(), review.merge_route_sentence())
         else {
@@ -302,7 +325,17 @@ impl OneStepLayout {
                 ))
                 .into_any_element()
         });
-        let base_least = base_branch_min_width(&route.base.to_string(), cx);
+        let base_name = route.base.to_string();
+        let base_full = base_chip_width(&base_name, cx);
+        let base_least = base_full.min(px(BASE_BRANCH_MIN_WIDTH));
+        let head_text = format!("← {}", route.head);
+        let head_full = text_width(
+            colors.fonts.code,
+            colors.sizes.text.caption.to_pixels(rem),
+            FontWeight::NORMAL,
+            &head_text,
+            cx,
+        );
         let mut base = explained("title-bar-base-branch");
         base.style().flex_shrink = Some(BASE_BRANCH_SHRINKS_BEFORE_TITLE);
         let mut base_chip = chip(colors, Tone::Neutral);
@@ -325,14 +358,14 @@ impl OneStepLayout {
             .font_family(colors.fonts.code)
             .with_text_size(colors.sizes.text.caption)
             .text_color(colors.muted_text)
-            .child(format!("← {}", route.head))
+            .child(head_text)
             .into_any_element();
         picture
             .map(|picture| Part::new(PartRole::Fixed, picture))
             .into_iter()
             .chain([
-                Part::new(PartRole::Shrinks(base_least), base),
-                Part::new(PartRole::Shrinks(Pixels::ZERO), head),
+                Part::new(PartRole::Cut(base_full), base),
+                Part::new(PartRole::Cut(head_full), head),
             ])
             .collect()
     }
@@ -757,19 +790,36 @@ const HEAD_BRANCH_SHRINKS_BEFORE_TITLE: f32 = TITLE_SHRINKS_FIRST * 100.;
 const BASE_BRANCH_SHRINKS_BEFORE_TITLE: f32 = TITLE_SHRINKS_FIRST * 10.;
 const BASE_BRANCH_MIN_WIDTH: f32 = 120.;
 
-/// The base branch keeps `BASE_BRANCH_MIN_WIDTH` when the title bar is short of room, but never
-/// more than its chip: a fixed minimum left a short name like `main` with a gap beside its chip.
-fn base_branch_min_width(name: &str, cx: &App) -> Pixels {
-    // The chip's `text_xs` code, its padding and its border, as `chip` draws them.
+/// The base branch's chip at its full width: its `text_xs` code, its padding and its border, as `chip` draws
+/// them. The title bar keeps `BASE_BRANCH_MIN_WIDTH` of it when short of room, but never more than the chip:
+/// a fixed minimum left a short name like `main` with a gap beside its chip.
+fn base_chip_width(name: &str, cx: &App) -> Pixels {
     const CHIP_TEXT_SIZE: f32 = 12.;
     const CHIP_EDGES: f32 = 14.;
-    let text = cx.text_system();
-    let font_id = text.resolve_font(&gpui::font(Colors::active(cx).fonts.code));
-    let name_width = name
-        .chars()
-        .filter_map(|ch| text.advance(font_id, px(CHIP_TEXT_SIZE), ch).ok())
-        .fold(px(CHIP_EDGES), |width, glyph| width + glyph.width);
-    name_width.min(px(BASE_BRANCH_MIN_WIDTH))
+    text_width(
+        Colors::active(cx).fonts.code,
+        px(CHIP_TEXT_SIZE),
+        FontWeight::NORMAL,
+        name,
+        cx,
+    ) + px(CHIP_EDGES)
+}
+
+/// How wide `text` sets on one line, from each letter's advance; kerning is left out.
+fn text_width(
+    font: &'static str,
+    size: Pixels,
+    weight: FontWeight,
+    text: &str,
+    cx: &App,
+) -> Pixels {
+    let system = cx.text_system();
+    let mut font = gpui::font(font);
+    font.weight = weight;
+    let font_id = system.resolve_font(&font);
+    text.chars()
+        .filter_map(|ch| system.advance(font_id, size, ch).ok())
+        .fold(Pixels::ZERO, |width, glyph| width + glyph.width)
 }
 const ROUTE_AVATAR_SIZE: f32 = 18.;
 /// The PR's name and title shrink this many times faster than the status chip, so they give up
