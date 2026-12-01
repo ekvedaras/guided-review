@@ -75,6 +75,39 @@ fn a_clone_that_lacks_the_tours_commits_opens_the_tour_as_it_was_last_shown() {
 }
 
 #[test]
+fn a_re_pin_to_the_head_the_clone_lacks_labels_nothing_on_the_tour_last_shown() {
+    let repo = shop_with_a_tour();
+    let mut first = open_review(&pr(), repo.path(), &repo.folders()).unwrap().review;
+    first.go_to(&"readme".into());
+    let piece = first.current_step().unwrap().pieces[0].id.to_string();
+    let shown_head = first.head().to_string();
+    drop(first);
+    move_the_tour_to_a_head_the_clone_lacks(&repo);
+    let state_path = repo
+        .home()
+        .join(".local/state/guided-review/state/acme/shop/7.json");
+    let mut state: serde_json::Value = std::fs::read_to_string(&state_path)
+        .map_or_else(|_| json!({}), |text| serde_json::from_str(&text).unwrap());
+    state["last_repin"] = json!({
+        "from_base": shown_head,
+        "from_head": shown_head,
+        "to_base": shown_head,
+        "to_head": "0123456789012345678901234567890123456789",
+        "pieces": {piece: "changed"},
+        "gone_by_step": {},
+    });
+    std::fs::create_dir_all(state_path.parent().unwrap()).unwrap();
+    std::fs::write(&state_path, state.to_string()).unwrap();
+
+    let mut review = open_review(&pr(), repo.path(), &repo.folders()).unwrap().review;
+
+    review.go_to(&"readme".into());
+    let page = review.current_step().unwrap();
+    assert_eq!(page.pieces[0].repin_status, None);
+    assert!(!page.text_may_be_old);
+}
+
+#[test]
 fn a_clone_that_has_the_tours_commits_opens_the_tour_as_it_is() {
     let repo = shop_with_a_tour();
 
