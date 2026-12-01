@@ -131,10 +131,13 @@ enum Scene {
     JumpPaletteScrolled,
     TitleBarWide,
     TitleBarTight,
+    SideBySide,
+    /// Side by side with long lines wrapped, so the two halves of a pair differ in height.
+    SideBySideWrapped,
 }
 
 impl Scene {
-    const ALL: [Self; 82] = [
+    const ALL: [Self; 84] = [
         Self::Settings,
         Self::JumpPalette,
         Self::PrSwitcher,
@@ -217,6 +220,8 @@ impl Scene {
         Self::JumpPaletteScrolled,
         Self::TitleBarWide,
         Self::TitleBarTight,
+        Self::SideBySide,
+        Self::SideBySideWrapped,
     ];
 
     fn file_name(self) -> &'static str {
@@ -303,6 +308,8 @@ impl Scene {
             Self::JumpPaletteScrolled => "102-jump-palette-scrolled",
             Self::TitleBarWide => "103-title-bar-wide",
             Self::TitleBarTight => "104-title-bar-tight",
+            Self::SideBySide => "105-side-by-side",
+            Self::SideBySideWrapped => "106-side-by-side-wrapped",
         }
     }
 
@@ -1095,6 +1102,16 @@ impl OneStepLayout {
                     .unwrap_or_else(|| self.screen_list.item_count() / 2);
                 self.scroll_to_row(row);
             }
+            Scene::SideBySide | Scene::SideBySideWrapped => {
+                self.go_to_first_open_code(cx);
+                self.change_review(cx, |review| {
+                    let options = review.display_options_mut();
+                    options.toggle_diff_layout();
+                    if scene == Scene::SideBySideWrapped {
+                        options.toggle_wrap_lines();
+                    }
+                });
+            }
             Scene::FocusedChange => {
                 let row = self.change_review(cx, |review| {
                     review.focus_next_change();
@@ -1528,6 +1545,15 @@ impl OneStepLayout {
                 self.scroll_to_row(0);
             }
             Scene::PieceLabelsShown | Scene::PieceLabelsHidden => self.go_to_first_open_code(cx),
+            Scene::SideBySide | Scene::SideBySideWrapped => {
+                self.change_review(cx, |review| {
+                    let options = review.display_options_mut();
+                    options.toggle_diff_layout();
+                    if scene == Scene::SideBySideWrapped {
+                        options.toggle_wrap_lines();
+                    }
+                });
+            }
             Scene::Toasts => {
                 if let Some(toaster) = cx.try_global::<Toaster>().cloned() {
                     toaster.0.update(cx, ToastShelf::clear);
