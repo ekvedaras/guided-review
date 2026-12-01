@@ -7,8 +7,8 @@ use std::time::Instant;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::app::keymap::{chord_of, keymap};
@@ -20,7 +20,6 @@ use crate::viewer::{
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
-use super::matched_text::matched_text;
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
@@ -32,6 +31,7 @@ use super::search_row::search_row;
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
 use super::text_input::Lines;
+use super::tree_row::{file_contents, folder_contents};
 
 /// What the reviewer asked of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,9 +57,6 @@ impl EventEmitter<FilesEvent> for FilesSheet {}
 
 /// Indent per level: a file's read mark then sits under its folder's icon, past the chevron and the gap.
 const INDENT: f32 = 20.;
-/// A folder's chevron and the gap after it: a file takes this room too, so its icon sits under
-/// the folder icons of its sibling folders, a step in from the folder it is in.
-const CHEVRON_ROOM: f32 = 20.;
 const DETAIL_WIDTH: f32 = 380.;
 const COUNTS_WIDTH: f32 = 96.;
 /// The rows' part of the sheet, as tall as the screens beside them.
@@ -274,12 +271,7 @@ impl FilesSheet {
             .flex_none()
             .h(colors.sizes.control.row)
             .gap(colors.sizes.space.s2)
-            .pl(px(8.
-                + INDENT * row.depth as f32
-                + match row.kind {
-                    FilesListRowKind::Folder { .. } => 0.,
-                    FilesListRowKind::File { .. } => CHEVRON_ROOM,
-                }))
+            .pl(px(8. + INDENT * row.depth as f32))
             .aria_label(match &row.kind {
                 FilesListRowKind::Folder { label, .. } | FilesListRowKind::File { label, .. } => {
                     label.clone()
@@ -293,6 +285,7 @@ impl FilesSheet {
             }));
         match &row.kind {
             FilesListRowKind::Folder {
+                path,
                 label,
                 is_folded,
                 added,
@@ -301,38 +294,20 @@ impl FilesSheet {
                 ..
             } => base
                 .text_color(colors.sidebar_text)
-                .child(sized_icon(
-                    if *is_folded {
-                        Icon::ChevronRight
-                    } else {
-                        Icon::ChevronDown
-                    },
-                    colors.muted_text,
-                    px(12.),
+                .child(folder_contents(
+                    colors,
+                    SharedString::from(format!("files-chevron-{path}")),
+                    label,
+                    matched,
+                    *is_folded,
                 ))
-                .child(sized_icon(
-                    if *is_folded {
-                        Icon::Folder
-                    } else {
-                        Icon::FolderOpen
-                    },
-                    colors.accent,
-                    px(14.),
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(matched_text(colors, label.clone(), matched)),
-                )
                 .child(line_counts(colors, *added, *removed)),
             FilesListRowKind::File {
                 label,
                 added,
                 removed,
                 is_read,
+                kind,
                 place_count,
                 matched,
                 ..
@@ -342,12 +317,7 @@ impl FilesSheet {
                 } else {
                     colors.text
                 })
-                .child(read_mark(colors, *is_read))
-                .child(div().flex_1().min_w_0().truncate().child(matched_text(
-                    colors,
-                    label.clone(),
-                    matched,
-                )))
+                .child(file_contents(colors, *kind, *is_read, label, matched))
                 .children((*place_count > 1).then(|| {
                     div()
                         .flex_none()

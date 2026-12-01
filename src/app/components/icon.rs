@@ -56,10 +56,16 @@ pub enum Icon {
     ChevronUp,
     Clock,
     GitMerge,
+    File,
+    FileCode,
+    FileSliders,
+    FileLock,
+    FileImage,
+    FileCheck,
 }
 
 impl Icon {
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 59] = [
         Self::Search,
         Self::ExternalLink,
         Self::PullRequest,
@@ -113,6 +119,12 @@ impl Icon {
         Self::ChevronUp,
         Self::Clock,
         Self::GitMerge,
+        Self::File,
+        Self::FileCode,
+        Self::FileSliders,
+        Self::FileLock,
+        Self::FileImage,
+        Self::FileCheck,
     ];
 
     pub fn path(self) -> &'static str {
@@ -170,6 +182,12 @@ impl Icon {
             Self::ChevronUp => "icons/chevron-up.svg",
             Self::Clock => "icons/clock.svg",
             Self::GitMerge => "icons/git-merge.svg",
+            Self::File => "icons/file.svg",
+            Self::FileCode => "icons/file-code.svg",
+            Self::FileSliders => "icons/file-sliders.svg",
+            Self::FileLock => "icons/file-lock.svg",
+            Self::FileImage => "icons/file-image.svg",
+            Self::FileCheck => "icons/file-check.svg",
         }
     }
 }

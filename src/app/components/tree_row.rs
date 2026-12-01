@@ -1,0 +1,122 @@
+//! What a file tree row shows, for the Files list sheet and the basic sidebar alike: the sheet's
+//! look, which the sidebar shares, so the two trees do not drift apart. The caller owns the row's
+//! box (its hover, click and counts).
+
+use gpui::{Div, ElementId, FontWeight, ParentElement, SharedString, Styled, div, px};
+
+use super::icon::{Icon, sized_icon};
+use super::matched_text::matched_text;
+use super::motion::turn_to;
+use super::palette::Colors;
+use crate::viewer::FileKind;
+
+/// A folder's chevron: a file takes this room as well, so its icon sits under the icons of the
+/// folders beside it.
+const CHEVRON_SIZE: f32 = 12.;
+const ICON_SIZE: f32 = 14.;
+const BADGE_SIZE: f32 = 9.;
+
+fn row_contents(colors: &Colors) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(colors.sizes.space.s2)
+}
+
+/// A folder row's chevron, folder icon and name; `matched` marks the chars a search matched.
+pub fn folder_contents(
+    colors: &Colors,
+    chevron_id: impl Into<ElementId>,
+    label: &str,
+    matched: &[usize],
+    is_folded: bool,
+) -> Div {
+    row_contents(colors)
+        .child(turn_to(
+            sized_icon(Icon::ChevronRight, colors.muted_text, px(CHEVRON_SIZE)),
+            chevron_id,
+            !is_folded,
+            1.,
+        ))
+        .child(sized_icon(
+            if is_folded {
+                Icon::Folder
+            } else {
+                Icon::FolderOpen
+            },
+            colors.accent,
+            px(ICON_SIZE),
+        ))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(matched_text(
+                    colors,
+                    SharedString::from(label.to_owned()),
+                    matched,
+                )),
+        )
+}
+
+/// A file row's icon for its kind, with the read badge, and its name.
+pub fn file_contents(
+    colors: &Colors,
+    kind: FileKind,
+    is_read: bool,
+    label: &str,
+    matched: &[usize],
+) -> Div {
+    row_contents(colors)
+        .child(div().flex_none().w(px(CHEVRON_SIZE)))
+        .child(file_icon(colors, kind, is_read))
+        .child(div().flex_1().min_w_0().truncate().child(matched_text(
+            colors,
+            SharedString::from(label.to_owned()),
+            matched,
+        )))
+}
+
+fn icon_of(kind: FileKind) -> Icon {
+    match kind {
+        FileKind::Code => Icon::FileCode,
+        FileKind::Markdown => Icon::FileText,
+        FileKind::Config => Icon::FileSliders,
+        FileKind::Lock => Icon::FileLock,
+        FileKind::Image => Icon::FileImage,
+        FileKind::Test => Icon::FileCheck,
+        FileKind::Other => Icon::File,
+    }
+}
+
+/// Read is a check in a green disc at the icon's corner; unread is an accent dot there, like the
+/// Dock's badge on an app that wants a look.
+fn file_icon(colors: &Colors, kind: FileKind, is_read: bool) -> Div {
+    let badge = div()
+        .absolute()
+        .right(px(-3.))
+        .bottom(px(-3.))
+        .size(px(BADGE_SIZE))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center();
+    div()
+        .relative()
+        .flex_none()
+        .size(px(ICON_SIZE))
+        .child(sized_icon(icon_of(kind), colors.muted_text, px(ICON_SIZE)))
+        .child(if is_read {
+            badge
+                .bg(colors.success_background)
+                .border_1()
+                .border_color(colors.success)
+                .child(sized_icon(Icon::Check, colors.success, px(6.)))
+        } else {
+            badge.bg(colors.accent)
+        })
+}

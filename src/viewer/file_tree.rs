@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
+use super::file_kind::FileKind;
 use crate::file_path::FilePath;
 use crate::repin::RepinStatus;
 
@@ -51,6 +52,7 @@ pub enum TreeRowKind {
         label: String,
         is_current: bool,
         is_read: bool,
+        kind: FileKind,
         /// What the last re-pin did to the file: `New` or `Changed`; nothing when it stayed as it was.
         repin: Option<RepinStatus>,
     },
@@ -179,6 +181,7 @@ impl Folder {
                     label: name.as_str().to_owned(),
                     is_current: look.current == Some(path),
                     is_read: (look.is_read)(path),
+                    kind: FileKind::of(path),
                     repin: (look.repin_of)(path),
                 },
             });

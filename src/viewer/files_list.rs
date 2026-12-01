@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use super::file_kind::FileKind;
 use super::file_tree::{FileTree, FolderPath, TreeRowKind};
 use super::fuzzy::SearchQuery;
 use super::jump::JumpTarget;
@@ -52,6 +53,7 @@ pub enum FilesListRowKind {
         added: usize,
         removed: usize,
         is_read: bool,
+        kind: FileKind,
         place_count: usize,
         /// The chars of `label` the search matched.
         matched: Vec<usize>,
@@ -333,6 +335,7 @@ impl FilesList {
                                 added: file.added,
                                 removed: file.removed,
                                 is_read: file.is_read,
+                                kind: FileKind::of(&path),
                                 place_count: file.places.len(),
                                 matched: self.matched_in_label(path.as_str(), &label),
                                 path,

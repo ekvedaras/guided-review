@@ -8,7 +8,7 @@ use guided_review::pull_request::Sha;
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::{BasicTour, GuidedTour, TourPin};
 use guided_review::viewer::{
-    Command, Effect, FilesList, FilesListRowKind, Intent, Overlay, PaletteAction, Review,
+    Command, Effect, FileKind, FilesList, FilesListRowKind, Intent, Overlay, PaletteAction, Review,
     ReviewStateFile, Screen, StepId, WindowMoment,
 };
 use serde_json::{Value, json};
@@ -377,6 +377,29 @@ fn t_and_the_palette_open_the_files_list() {
     assert_eq!(PaletteAction::FilesList.label(), "Files list");
     assert_eq!(PaletteAction::FilesList.command(), Some(Command::FilesList));
     assert_eq!(Command::FilesList.default_chords()[0].keystroke(), "t");
+}
+
+#[test]
+fn a_file_row_carries_its_kind_for_the_icon() {
+    let shop = Shop::new();
+    let kinds: Vec<(String, FileKind)> = shop
+        .guided()
+        .files_list()
+        .rows()
+        .iter()
+        .filter_map(|row| match &row.kind {
+            FilesListRowKind::File { label, kind, .. } => Some((label.clone(), *kind)),
+            FilesListRowKind::Folder { .. } => None,
+        })
+        .collect();
+
+    assert_eq!(
+        kinds,
+        vec![
+            ("Order.php".to_owned(), FileKind::Code),
+            ("config.yml".to_owned(), FileKind::Config),
+        ]
+    );
 }
 
 fn matched_letters(list: &FilesList) -> Vec<(String, Vec<usize>)> {

@@ -3,8 +3,8 @@ use guided_review::local_git::LocalGit;
 use guided_review::pull_request::Sha;
 use guided_review::tour::{BasicTour, TourPin};
 use guided_review::viewer::{
-    FolderPath, JumpPlace, NextScreen, OverviewStats, PageRow, ReadingPlace, Review, ReviewChange,
-    ReviewStateFile, Screen, TreeRow, TreeRowKind,
+    FileKind, FolderPath, JumpPlace, NextScreen, OverviewStats, PageRow, ReadingPlace, Review,
+    ReviewChange, ReviewStateFile, Screen, TreeRow, TreeRowKind,
 };
 use std::sync::Arc;
 
@@ -126,6 +126,32 @@ fn a_basic_review_has_no_safety_net() {
     assert!(review.safety_net_size().is_none());
     review.go_to_safety_net();
     assert_eq!(review.screen(), &Screen::Overview);
+}
+
+#[test]
+fn the_sidebar_s_file_rows_carry_their_kind_for_the_icon() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    let review = open_basic(&repo, &TREE_FILES);
+
+    let kinds: Vec<(String, FileKind)> = review
+        .basic_sidebar()
+        .iter()
+        .filter_map(|row| match &row.kind {
+            TreeRowKind::File { label, kind, .. } => Some((label.clone(), *kind)),
+            TreeRowKind::Folder { .. } => None,
+        })
+        .collect();
+
+    assert_eq!(
+        kinds,
+        vec![
+            ("intro.md".to_owned(), FileKind::Markdown),
+            ("a.rs".to_owned(), FileKind::Code),
+            ("b.rs".to_owned(), FileKind::Code),
+            ("main.rs".to_owned(), FileKind::Code),
+            ("README.md".to_owned(), FileKind::Markdown),
+        ]
+    );
 }
 
 #[test]
