@@ -15,8 +15,12 @@ use gpui::{AsyncWindowContext, Global, Modifiers, MouseMoveEvent, PlatformInput,
 
 use crate::agent_cli::AgentCli;
 use crate::app::components::palette::{Appearance, MacAccent};
+use crate::file_path::FilePath;
+use crate::line_number::LineNumber;
+use crate::navigation::{Definition, DefinitionKind, Lookup, Place, Reach, Usage};
 use crate::pull_request::PullRequestUrl;
 use crate::review_subject::ReviewSubject;
+use crate::viewer::HoveredName;
 use crate::viewer::{
     AgentLinkOff, AgentStatus, AppAgent, HostError, LiveTerminal, PrAuthor, RelevantPullRequest,
     RelevantPullRequests, RelevantPullRequestsPort, ReviewAgentStart, SendOutcome, TerminalId,
@@ -451,4 +455,180 @@ pub fn sample_pr(number: u32) -> Option<PullRequestUrl> {
     format!("https://github.com/ekvedaras/guided-review/pull/{number}")
         .parse()
         .ok()
+}
+
+// The Definition card the name card scenes show: a made-up lookup of the hovered name and the files
+// its code pane reads.
+
+/// The enum's own file, so the card's code pane has a body to show beside the lists.
+pub fn staged_files(lookup: &Lookup) -> Vec<(FilePath, String)> {
+    const ENUM: &str = r"<?php
+
+declare(strict_types=1);
+
+namespace App\Models\Enum\Subscriptions;
+
+use Acme\Support\Contracts\HasColor;
+use Acme\Support\Contracts\HasLabel;
+use JsonSerializable;
+
+/** Where a scheduled renewal is in its life. */
+#[Entity]
+#[Table('renewals')]
+enum SubscriptionRenewalStatus: string implements HasLabel, HasColor, JsonSerializable
+{
+    case PENDING = 'pending';
+    case WAITING_FOR_APPROVAL = 'waiting_for_approval';
+    case REJECTED = 'rejected';
+    case CANCELLED = 'cancelled';
+    case RENEWED = 'renewed';
+
+    public function getLabel(): string
+    {
+        // The label a customer reads in the renewal reminder email, the account page and the invoice footer.
+        return match ($this) {
+            self::PENDING => 'Planned',
+            self::WAITING_FOR_APPROVAL => 'Waiting for approval',
+            self::REJECTED => 'Rejected',
+            self::CANCELLED => 'Called off',
+            self::RENEWED => 'Renewed',
+        };
+    }
+
+    public function jsonSerialize(): string
+    {
+        return $this->value;
+    }
+}
+";
+    lookup
+        .definitions
+        .iter()
+        .map(|definition| definition.place.path.clone())
+        .filter(|path| {
+            std::path::Path::new(path.as_str())
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("php"))
+        })
+        .map(|path| {
+            (
+                path,
+                ENUM.replace("SubscriptionRenewalStatus", lookup.word.as_str()),
+            )
+        })
+        .chain(first_usage_file(lookup))
+        .collect()
+}
+
+/// The file the card lists first, holding its usages at their lines, so a usage's pane has code.
+fn first_usage_file(lookup: &Lookup) -> Option<(FilePath, String)> {
+    let path = first_usage_path(lookup)?;
+    let mut lines = vec!["<?php".to_owned()];
+    for usage in lookup
+        .usages
+        .iter()
+        .filter(|usage| usage.place.path == path)
+    {
+        let index = usize::try_from(usage.place.line.get()).ok()? - 1;
+        if lines.len() <= index {
+            lines.resize(index + 1, String::new());
+        }
+        if let Some(line) = lines.get_mut(index) {
+            *line = format!("        {}", usage.text);
+        }
+    }
+    Some((path, lines.join("\n") + "\n"))
+}
+
+/// The card lists usage files by path, as none of the staged ones is in the PR.
+fn first_usage_path(lookup: &Lookup) -> Option<FilePath> {
+    lookup
+        .usages
+        .iter()
+        .map(|usage| usage.place.path.clone())
+        .min()
+}
+
+/// A PHP enum used all over a big repo, with a same-named TypeScript enum.
+pub fn staged_lookup(hovered: &HoveredName) -> Lookup {
+    const FOLDERS: [&str; 6] = [
+        "app/Domain/Subscriptions/Actions",
+        "app/Http/Controllers/Api/V2/Subscriptions",
+        "app/Models/Subscriptions/Scopes",
+        "tests/Feature/Domain/Subscriptions",
+        "resources/js/features/subscriptions/components",
+        "database/migrations",
+    ];
+    const FILES: [&str; 7] = [
+        "UpdateSubscription.php",
+        "Subscription.php",
+        "ListSubscriptionRenewals.php",
+        "CancelSubscriptionTest.php",
+        "ScheduleItemRow.tsx",
+        "SubscriptionRenewalFactory.php",
+        "RescheduleRenewals.php",
+    ];
+    const LINES: [&str; 4] = [
+        "use App\\Models\\Enum\\Subscriptions\\{word};",
+        "->where('status', {word}::PENDING)",
+        "return collect([{word}::PENDING, {word}::WAITING_FOR_APPROVAL, {word}::CANCELLED])->contains($this->status);",
+        "$items = $subscription->renewals()->whereIn('status', [{word}::PENDING, {word}::REJECTED]);",
+    ];
+    let word = &hovered.word;
+    let line = |number: u32| LineNumber::try_from(number).unwrap_or(LineNumber::FIRST);
+    let place = |path: &str, number: u32| Place {
+        path: FilePath::new(path).unwrap_or_else(|_| hovered.at.path.clone()),
+        line: line(number),
+    };
+    let mut usages = Vec::new();
+    for file in 0..41_usize {
+        let folder = FOLDERS
+            .get(file % FOLDERS.len())
+            .copied()
+            .unwrap_or_default();
+        let name = FILES.get(file % FILES.len()).copied().unwrap_or_default();
+        let path = format!("{folder}/{}/{name}", file / FILES.len());
+        for (n, template) in LINES
+            .iter()
+            .cycle()
+            .take(if file < 14 { 16 } else { 15 })
+            .enumerate()
+        {
+            usages.push(Usage {
+                place: place(&path, u32::try_from(7 + n * 3).unwrap_or(7)),
+                text: template.replace("{word}", word.as_str()).into(),
+            });
+        }
+    }
+    Lookup {
+        word: word.clone(),
+        definitions: vec![
+            Definition {
+                name: word.clone(),
+                kind: DefinitionKind::Enum,
+                place: place("app/Models/Enum/Subscriptions/SubscriptionRenewalStatus.php", 14),
+                signature: format!(
+                    "enum {word}: string implements HasLabel, HasColor, JsonSerializable"
+                )
+                .into(),
+                signature_origin: Arc::from([]),
+                doc: Some(
+                    "Where a scheduled renewal is in its life, from the week it is planned to the day it is renewed or called off. Drives the badge in the schedule."
+                        .into(),
+                ),
+            },
+            Definition {
+                name: word.clone(),
+                kind: DefinitionKind::Enum,
+                place: place("resources/js/features/subscriptions/types/subscription-renewal-status.ts", 3),
+                signature: format!("export enum {word}").into(),
+                signature_origin: Arc::from([]),
+                doc: None,
+            },
+        ],
+        usages: Arc::from(usages),
+        reach: Reach::ChangedFiles,
+        cut_short: false,
+        on_disk_files: Arc::new([]),
+    }
 }

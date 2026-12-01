@@ -11,6 +11,7 @@ use super::image_preview::ImagePreview;
 use super::piece_diff::PieceDiff;
 use super::piece_labels::{FileLabels, PieceLabels};
 use super::rendered_view::{FileView, FileViews, RenderedBlock, Rendering};
+use crate::config::Config;
 use crate::diff_layout::DiffLayout;
 use crate::more_lines::MoreLines;
 use crate::pieces::ChangedFile;
@@ -130,9 +131,10 @@ impl DisplayOptions {
         self.diff_layout
     }
 
-    /// The layout the config opens reviews with.
-    pub fn use_diff_layout(&mut self, layout: DiffLayout) {
-        self.diff_layout = layout;
+    /// What the config says a review opens with.
+    pub fn use_config(&mut self, config: &Config) {
+        self.more_lines = config.more_lines();
+        self.diff_layout = config.diff_layout();
     }
 
     pub fn toggle_diff_layout(&mut self) {

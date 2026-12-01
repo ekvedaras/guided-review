@@ -75,12 +75,7 @@ impl ReviewBuilder {
         }
         review.working_copy_is(working_copy);
         review.read_findings(&self.folders);
-        review
-            .display_options_mut()
-            .use_more_lines(config.more_lines());
-        review
-            .display_options_mut()
-            .use_diff_layout(config.diff_layout());
+        review.display_options_mut().use_config(&config);
         review.read_merge_method_from(&config);
         if let Some(pr) = self.subject.pull_request() {
             review.local_reviews_of_repo_are(LocalReviewsOfRepo::on_disk(&self.folders, pr));
