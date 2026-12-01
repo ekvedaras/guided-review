@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::ops::RangeInclusive;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use sha2::{Digest, Sha256};
 
@@ -17,6 +19,8 @@ use crate::symbols::{Slot, Symbol, Symbols};
 
 pub use crate::piece_id::PieceId;
 pub use crate::piece_kind::PieceKind;
+
+const PARALLEL_CUTS: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PieceStatus {
@@ -151,42 +155,73 @@ pub fn cut(source: &dyn CodeSource, base: &Sha, head: &Sha) -> anyhow::Result<Ve
     let diffs = source.diff(base, head)?;
     source.read_ahead(&files_cut_reads(base, head, &diffs));
     let generated = generated_files(source, head);
-    let mut files = diffs
-        .iter()
-        .map(|diff| {
-            let path = diff.file_path().context("a changed file has no path")?;
-            let context = CutContext {
-                source,
-                base,
-                head,
-                diff,
-                path,
-            };
-            let PlacedChanges { pieces, not_shown } = match context.cut_by_file_rules(&generated) {
-                Some(pieces) => PlacedChanges {
-                    pieces,
-                    not_shown: Vec::new(),
-                },
-                None => context.cut_by_symbols()?,
-            };
-            Ok(ChangedFile {
-                path: path.clone(),
-                old_path: diff
-                    .old_path
-                    .clone()
-                    .filter(|old| old.as_str() != diff.path()),
-                binary: diff.binary,
-                status: diff.status(),
-                added: diff.added.len(),
-                removed: diff.removed.len(),
+    let mut files = cut_each(&diffs, |diff| {
+        let path = diff.file_path().context("a changed file has no path")?;
+        let context = CutContext {
+            source,
+            base,
+            head,
+            diff,
+            path,
+        };
+        let PlacedChanges { pieces, not_shown } = match context.cut_by_file_rules(&generated) {
+            Some(pieces) => PlacedChanges {
                 pieces,
-                hunks: diff.hunks.clone(),
-                not_shown,
-            })
+                not_shown: Vec::new(),
+            },
+            None => context.cut_by_symbols()?,
+        };
+        Ok(ChangedFile {
+            path: path.clone(),
+            old_path: diff
+                .old_path
+                .clone()
+                .filter(|old| old.as_str() != diff.path()),
+            binary: diff.binary,
+            status: diff.status(),
+            added: diff.added.len(),
+            removed: diff.removed.len(),
+            pieces,
+            hunks: diff.hunks.clone(),
+            not_shown,
         })
-        .collect::<anyhow::Result<Vec<ChangedFile>>>()?;
+    })
+    .into_iter()
+    .collect::<anyhow::Result<Vec<ChangedFile>>>()?;
     mark_moved_symbols(&mut files);
     Ok(files)
+}
+
+/// Files are cut on several threads: finding a big PR's symbols is most of what an open does before its
+/// first screen. The results keep the order of `diffs`.
+fn cut_each<T: Send>(diffs: &[FileDiff], cut: impl Fn(&FileDiff) -> T + Sync) -> Vec<T> {
+    let next = AtomicUsize::new(0);
+    let mut cut_files: Vec<(usize, T)> = thread::scope(|scope| {
+        let workers: Vec<_> = (0..PARALLEL_CUTS.min(diffs.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(diff) = diffs.get(index) else {
+                            break done;
+                        };
+                        done.push((index, cut(diff)));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    cut_files.sort_unstable_by_key(|(index, _)| *index);
+    cut_files.into_iter().map(|(_, file)| file).collect()
 }
 
 /// Generated files are read too, since `.gitattributes` is not known yet.

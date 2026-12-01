@@ -35,8 +35,8 @@ use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{
     Action, AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Context, Entity, KeyBinding,
-    KeyBindingContextPredicate, Window, WindowBounds, WindowHandle, WindowOptions, actions, px,
-    size,
+    KeyBindingContextPredicate, Task, Window, WindowBounds, WindowHandle, WindowOptions, actions,
+    px, size,
 };
 use gpui_platform::application;
 
@@ -438,6 +438,7 @@ async fn answer_requests(
                         }
                     }
                     OpenDecision::Build(ticket) => {
+                        let building = start_build(&pr, &open, &folders, cx);
                         show_building(&screen, cx);
                         // An open that waits is answered when the build ends; any other at once.
                         let waiting = if open.waits_for_build {
@@ -454,7 +455,7 @@ async fn answer_requests(
                         cx.spawn(async move |cx| {
                             let subject = open.subject.clone();
                             let answer =
-                                build_and_show(screen, ticket, pr, open, folders, cx).await;
+                                build_and_show(screen, ticket, pr, building, folders, cx).await;
                             if let Some(waiting) = waiting {
                                 waiting.send(answer.into_answer(subject)).ok();
                             }
@@ -614,9 +615,10 @@ fn reopen_shown(screen: &SharedScreen, folders: &AppFolders, cx: &mut AsyncApp) 
         return;
     };
     let open = open_request_of(folders, &pr);
+    let building = start_build(&pr, &open, folders, cx);
     let (screen, folders) = (Rc::clone(screen), folders.clone());
     cx.spawn(async move |cx| {
-        build_and_show(screen, ticket, pr, open, folders, cx).await;
+        build_and_show(screen, ticket, pr, building, folders, cx).await;
     })
     .detach();
 }
@@ -788,6 +790,30 @@ fn show_again(window: WindowHandle<OneStepLayout>, cx: &mut AsyncApp) {
     });
 }
 
+/// Starts the build of `pr`'s review off the UI thread at once, so it runs while the window that waits
+/// for it is opened or raised.
+fn start_build(
+    pr: &ReviewSubject,
+    open: &OpenRequest,
+    folders: &AppFolders,
+    cx: &AsyncApp,
+) -> Task<anyhow::Result<OpenedReview>> {
+    let (pr, folder, at_step, folders) = (
+        pr.clone(),
+        open.folder.clone(),
+        open.at_step.clone(),
+        folders.clone(),
+    );
+    cx.background_executor().spawn(async move {
+        open_review(&pr, &folder, &folders).map(|mut opened| {
+            if let Some(step) = &at_step {
+                opened.review.go_to(step);
+            }
+            opened
+        })
+    })
+}
+
 /// The review is built off the UI thread while the PR on screen stays. The reason a build fails is also
 /// shown in the window, over Settings or the PR on screen, whichever it holds, and in a switcher the app
 /// opens when it has no window.
@@ -795,23 +821,11 @@ async fn build_and_show(
     screen: SharedScreen,
     ticket: BuildTicket,
     pr: ReviewSubject,
-    open: OpenRequest,
-    folders: AppFolders,
+    building: Task<anyhow::Result<OpenedReview>>,
+    disk_folders: AppFolders,
     cx: &mut AsyncApp,
 ) -> BuildEnd {
-    let (build_pr, folder, at_step) = (pr.clone(), open.folder.clone(), open.at_step.clone());
-    let disk_folders = folders.clone();
-    let mut built = cx
-        .background_executor()
-        .spawn(async move {
-            open_review(&build_pr, &folder, &folders).map(|mut opened| {
-                if let Some(step) = &at_step {
-                    opened.review.go_to(step);
-                }
-                opened
-            })
-        })
-        .await;
+    let mut built = building.await;
     let active = screen.borrow().active.clone();
     if let Ok(opened) = &mut built {
         let on_disk = ToursOnDisk::of(&disk_folders, &pr);
