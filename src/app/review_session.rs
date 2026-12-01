@@ -288,6 +288,11 @@ impl ReviewSession {
         self.rebuild_rows(cx);
     }
 
+    /// What the code pane of the Files list reads files from.
+    pub fn code_source(&self) -> Arc<dyn CodeSource> {
+        Arc::clone(&self.source)
+    }
+
     pub fn review(&self) -> &Review {
         &self.review
     }

@@ -1149,9 +1149,10 @@ impl OneStepLayout {
                     review.go_forward();
                     review.go_forward();
                 });
-                let list = self.session.read(cx).review().files_list();
+                let session = self.session.read(cx);
+                let (list, source) = (session.review().files_list(), session.code_source());
                 self.files_list
-                    .update(cx, |sheet, cx| sheet.toggle(list, window, cx));
+                    .update(cx, |sheet, cx| sheet.toggle(list, source, window, cx));
                 if scene == Scene::FilesListSearch {
                     self.files_list
                         .update(cx, |sheet, cx| sheet.stage_query("viewer set", window, cx));

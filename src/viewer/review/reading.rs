@@ -598,6 +598,7 @@ impl ReviewCore {
                     }
                 })
                 .collect(),
+            self.head.clone(),
         )
     }
 

@@ -1055,9 +1055,10 @@ impl OneStepLayout {
                     .update(cx, |sheet, cx| sheet.toggle(list, window, cx));
             }
             Effect::Toggle(Overlay::Files) => {
-                let list = self.session.read(cx).review().files_list();
+                let session = self.session.read(cx);
+                let (list, source) = (session.review().files_list(), session.code_source());
                 self.files_list
-                    .update(cx, |sheet, cx| sheet.toggle(list, window, cx));
+                    .update(cx, |sheet, cx| sheet.toggle(list, source, window, cx));
             }
             Effect::OpenSettings => self
                 .settings

@@ -474,7 +474,7 @@ fn usage_line(
 /// (`content_size` in gpui's `div.rs`), and a block child is only as wide as the pane.
 ///
 /// It lies absolute in a box that is at least `least_height` and grows with the card: code shorter than the lists scrolls under the pointer anywhere in the pane.
-fn code_pane(
+pub fn code_pane(
     colors: &Colors,
     pane: &CodePane,
     least_height: Pixels,

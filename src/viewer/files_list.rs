@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use super::file_code::FileCodeRequest;
 use super::file_kind::FileKind;
 use super::file_tree::{FileTree, FolderPath, TreeRowKind};
 use super::fuzzy::SearchQuery;
@@ -10,6 +11,7 @@ use super::jump::JumpTarget;
 use super::screen::Screen;
 use super::scrolled_list::ListCursor;
 use crate::file_path::FilePath;
+use crate::pull_request::Sha;
 
 /// A screen that shows a file: a step, the safety net, or a basic tour's file screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +78,8 @@ enum RowKey {
 
 #[derive(Debug, Default, Clone)]
 pub struct FilesList {
+    /// The commit the code pane reads the files at.
+    head: Sha,
     tree: FileTree,
     /// In the tree's reading order.
     files: Vec<ListedFile>,
@@ -87,7 +91,7 @@ pub struct FilesList {
 
 impl FilesList {
     /// The cursor starts on the first file the screen on show shows, else on the first file.
-    pub(super) fn of(files: Vec<ListedFile>) -> Self {
+    pub(super) fn of(files: Vec<ListedFile>, head: Sha) -> Self {
         let tree = FileTree::of(files.iter().map(|file| &file.path));
         let order = tree.reading_order();
         let mut files = files;
@@ -98,12 +102,19 @@ impl FilesList {
             .or_else(|| files.first())
             .map(|file| RowKey::File(file.path.clone()));
         Self {
+            head,
             tree,
             files,
             folded: BTreeSet::new(),
             cursor,
             query: SearchQuery::default(),
         }
+    }
+
+    /// What the code pane reads for the file under the cursor; `None` on a folder.
+    pub fn code_request(&self) -> Option<FileCodeRequest> {
+        let file = self.picked()?;
+        Some(FileCodeRequest::new(self.head.clone(), file.path.clone()))
     }
 
     pub fn file_count(&self) -> usize {

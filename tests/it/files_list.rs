@@ -8,8 +8,8 @@ use guided_review::pull_request::Sha;
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::{BasicTour, GuidedTour, TourPin};
 use guided_review::viewer::{
-    Command, Effect, FileKind, FilesList, FilesListRowKind, Intent, Overlay, PaletteAction, Review,
-    ReviewStateFile, Screen, StepId, WindowMoment,
+    Command, Effect, FileCode, FileKind, FilesList, FilesListRowKind, Intent, Overlay,
+    PaletteAction, Review, ReviewStateFile, Screen, StepId, WindowMoment,
 };
 use serde_json::{Value, json};
 
@@ -436,4 +436,45 @@ fn a_search_marks_the_matched_letters_of_each_row_s_own_label() {
         0,
         "no search, no marks"
     );
+}
+
+fn code_of_picked(
+    list: &FilesList,
+    shop: &Shop,
+) -> std::sync::Arc<guided_review::viewer::CodePane> {
+    let FileCode::Lines(pane) = list.code_request().unwrap().compute(&shop.source()) else {
+        panic!("the file has code to show");
+    };
+    pane
+}
+
+#[test]
+fn the_code_pane_holds_the_picked_file_at_head_coloured_like_the_diff() {
+    let shop = Shop::new();
+    let list = shop.guided().files_list();
+
+    let pane = code_of_picked(&list, &shop);
+
+    assert_eq!(pane.place.as_ref(), "app/Order.php");
+    assert_eq!(pane.lines.len(), 14);
+    let total = &pane.lines[4];
+    assert_eq!(total.number.as_ref(), "5");
+    assert_eq!(total.text.as_ref(), "    public function total(): int");
+    assert!(total.runs.iter().any(|run| run.capture.is_some()));
+}
+
+#[test]
+fn a_file_with_no_grammar_shows_plain_lines_and_a_folder_has_no_code() {
+    let shop = Shop::new();
+    let mut list = shop.guided().files_list();
+    assert!(list.code_request().is_some());
+    list.cursor_down();
+
+    let pane = code_of_picked(&list, &shop);
+
+    assert_eq!(pane.lines.len(), 2);
+    assert_eq!(pane.lines[1].text.as_ref(), "b: two");
+    list.cursor_up();
+    list.cursor_up();
+    assert!(list.code_request().is_none());
 }

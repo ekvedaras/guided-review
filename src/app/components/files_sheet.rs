@@ -2,25 +2,29 @@
 //! right the screens that show the picked file. The window does the going, since only it scrolls.
 
 use crate::app::components::palette::WithTextSize;
+use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, Point, Render, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::app::keymap::{chord_of, keymap};
+use crate::code_source::CodeSource;
 use crate::viewer::{
-    Command, FilePlace, FilesList, FilesListRow, FilesListRowKind, JumpTarget, ListedFile,
-    Presence, ScrolledLine, ScrolledList,
+    Command, FileCode, FileCodeRequest, FilePlace, FilesList, FilesListRow, FilesListRowKind,
+    JumpTarget, ListedFile, Presence, ScrolledLine, ScrolledList,
 };
 
 use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
 use super::motion::OVERLAY;
+use super::name_card::code_pane;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
@@ -51,13 +55,20 @@ pub struct FilesSheet {
     /// The list's rows as drawn, taken again whenever it changes.
     rows: Vec<FilesListRow>,
     scrolled: ScrolledRows,
+    /// Where the code pane reads from; the one of the review that opened the list.
+    source: Option<Arc<dyn CodeSource>>,
+    /// The file the code pane shows, and its code.
+    code: Option<(FileCodeRequest, FileCode)>,
+    code_scroll: ScrollHandle,
 }
 
 impl EventEmitter<FilesEvent> for FilesSheet {}
 
 /// Indent per level: a file's read mark then sits under its folder's icon, past the chevron and the gap.
 const INDENT: f32 = 20.;
-const DETAIL_WIDTH: f32 = 380.;
+const DETAIL_WIDTH: f32 = 560.;
+/// The screens list scrolls past this, so the code under it keeps its room.
+const PLACES_HEIGHT: f32 = 150.;
 const COUNTS_WIDTH: f32 = 96.;
 /// The rows' part of the sheet, as tall as the screens beside them.
 const BODY_HEIGHT: f32 = 460.;
@@ -77,14 +88,25 @@ impl FilesSheet {
             search_focus: cx.focus_handle(),
             rows: Vec::new(),
             scrolled: ScrolledRows::default(),
+            source: None,
+            code: None,
+            code_scroll: ScrollHandle::new(),
         }
     }
 
-    pub fn toggle(&mut self, list: FilesList, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn toggle(
+        &mut self,
+        list: FilesList,
+        source: Arc<dyn CodeSource>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.presence.is_open() {
             self.close(window, cx);
         } else {
             self.list = list;
+            self.source = Some(source);
+            self.code = None;
             self.query.clear();
             self.rows_changed(cx);
             self.scrolled.scroll_to_top();
@@ -111,11 +133,17 @@ impl FilesSheet {
     }
 
     /// The files were read again while the list is open: it shows them, its folds and cursor kept.
-    pub fn refresh(&mut self, list: &FilesList, cx: &mut Context<Self>) {
+    pub fn refresh(
+        &mut self,
+        list: &FilesList,
+        source: Arc<dyn CodeSource>,
+        cx: &mut Context<Self>,
+    ) {
         if !self.presence.is_open() {
             return;
         }
         self.list = self.list.refreshed_to(list);
+        self.source = Some(source);
         self.rows_changed(cx);
         cx.notify();
     }
@@ -128,6 +156,22 @@ impl FilesSheet {
             self.rows.iter().map(|_| ScrolledLine::Row(row)),
             BODY_HEIGHT - 2. * ROWS_GAP,
         ));
+        self.code_changed();
+    }
+
+    /// The code pane follows the file under the cursor, read again only when it is another file or head.
+    fn code_changed(&mut self) {
+        let request = self.list.code_request();
+        if self.code.as_ref().map(|(shown, _)| shown) == request.as_ref() {
+            return;
+        }
+        self.code = request
+            .zip(self.source.as_deref())
+            .map(|(request, source)| {
+                let code = request.compute(source);
+                (request, code)
+            });
+        self.code_scroll.set_offset(Point::default());
     }
 
     fn cursor_row(&self) -> Option<usize> {
@@ -330,23 +374,36 @@ impl FilesSheet {
     }
 
     /// The picked file's path and the screens that show it, each a way to go there.
-    fn detail(colors: &Colors, picked: Option<&ListedFile>, cx: &mut Context<Self>) -> AnyElement {
+    fn detail(
+        colors: &Colors,
+        picked: Option<&ListedFile>,
+        code: Option<&FileCode>,
+        code_scroll: &ScrollHandle,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let panel = div()
             .w(px(DETAIL_WIDTH))
             .flex_none()
             .border_l_1()
             .border_color(colors.subtle_border)
-            .p(colors.sizes.space.s4)
             .flex()
-            .flex_col()
-            .gap(colors.sizes.space.s2);
+            .flex_col();
         let Some(file) = picked else {
             return panel
+                .p(colors.sizes.space.s4)
                 .text_color(colors.muted_text)
                 .child("A folder: Return or a click folds it.")
                 .into_any_element();
         };
-        panel
+        let places = div()
+            .id("files-places")
+            .flex_none()
+            .max_h(px(PLACES_HEIGHT))
+            .overflow_y_scroll()
+            .p(colors.sizes.space.s4)
+            .flex()
+            .flex_col()
+            .gap(colors.sizes.space.s2)
             .child(
                 div()
                     .font_family(colors.fonts.code)
@@ -365,8 +422,32 @@ impl FilesSheet {
                     .iter()
                     .enumerate()
                     .map(|(nth, place)| Self::place_row(colors, nth, place, cx)),
+            );
+        let code = match code {
+            Some(FileCode::Lines(pane)) => code_pane(
+                colors,
+                pane,
+                px(0.),
+                (code_scroll, Vec::new()),
+                &(Rc::new(|_: &mut Window, _: &mut App| {}) as _),
+                cx,
             )
-            .into_any_element()
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .border_l_0()
+            .border_t_1()
+            .into_any_element(),
+            Some(FileCode::Unavailable(says)) => div()
+                .p(colors.sizes.space.s4)
+                .border_t_1()
+                .border_color(colors.subtle_border)
+                .text_color(colors.muted_text)
+                .child(says.clone())
+                .into_any_element(),
+            None => div().into_any_element(),
+        };
+        panel.child(places).child(code).into_any_element()
     }
 
     fn place_row(
@@ -541,7 +622,13 @@ impl Render for FilesSheet {
             .flex()
             .h(px(BODY_HEIGHT))
             .child(div().flex_1().min_w_0().py(px(ROWS_GAP)).child(rows))
-            .child(Self::detail(&colors, picked.as_ref(), cx));
+            .child(Self::detail(
+                &colors,
+                picked.as_ref(),
+                self.code.as_ref().map(|(_, code)| code),
+                &self.code_scroll,
+                cx,
+            ));
         modal_layer_for(&colors, "files-scrim", &self.presence)
             .on_mouse_down(
                 MouseButton::Left,
@@ -555,7 +642,7 @@ impl Render for FilesSheet {
                     .on_key_down(cx.listener(Self::on_key_down))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .mt(px(80.))
-                    .w(px(1000.))
+                    .w(px(1180.))
                     .child(header)
                     .child(self.search_box(&colors, window, cx))
                     .child(body)
