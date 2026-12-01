@@ -2,6 +2,7 @@
 //! basic tour's file screen, whose boxes fold on their own with no step to fold.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use super::jump::PaletteAction;
 use super::page::{Page, PageRow};
@@ -72,13 +73,17 @@ impl Page {
 }
 
 impl Review {
-    /// `Shift+O`: opens or folds the file box of the focused change. Says whether it did: not with no
-    /// focused change.
+    /// `Shift+O`: opens or folds the file box of the focused change. The focus stays in the box, so
+    /// the next press acts on it again. Says whether it did: not with no focused change.
     pub fn toggle_focused_box_fold(&mut self) -> bool {
         let Some((screen, path)) = self.focused_box() else {
             return false;
         };
         self.toggle_box_fold(&screen, &path);
+        let page = Arc::clone(self.page());
+        if let Some(change) = page.changes().iter().find(|change| *change.path() == path) {
+            self.focus(change);
+        }
         true
     }
 

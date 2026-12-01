@@ -595,21 +595,23 @@ impl<'a> Builder<'a> {
     }
 
     /// A folded box keeps its header and the labels of its pieces, so the step still says what it covers.
+    /// It is one change, so the keys can reach it to open it again.
     fn folded_block_rows(
         &mut self,
         block: &FileBlock,
         fold: Option<BoxFold>,
         switch: Option<ViewSwitch>,
     ) {
+        let header_row = self.rows.len();
         if let [piece] = block.pieces.as_slice() {
             self.rows.push(PageRow::PieceHeader(Arc::new(PieceHeading {
                 fold,
-                view: switch,
+                view: switch.clone(),
                 ..heading_of(piece)
             })));
         } else {
             self.rows.push(PageRow::PieceHeader(Arc::new(PieceHeading {
-                view: switch,
+                view: switch.clone(),
                 ..whole_file_heading(block, fold)
             })));
             for piece in block.pieces_in_order() {
@@ -618,6 +620,17 @@ impl<'a> Builder<'a> {
                 self.rows.push(PageRow::PieceMarker(Arc::new(marker)));
             }
         }
+        self.changes.push(PageChange::new(
+            ChangeFile {
+                path: block.path.clone(),
+                view: switch,
+                labels: None,
+            },
+            Vec::new(),
+            &self.changes,
+            header_row..self.rows.len(),
+            (None, None),
+        ));
         self.rows.push(PageRow::PieceEnd);
     }
 

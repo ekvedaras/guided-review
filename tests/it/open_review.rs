@@ -77,7 +77,9 @@ fn a_clone_that_lacks_the_tours_commits_opens_the_tour_as_it_was_last_shown() {
 #[test]
 fn a_re_pin_to_the_head_the_clone_lacks_labels_nothing_on_the_tour_last_shown() {
     let repo = shop_with_a_tour();
-    let mut first = open_review(&pr(), repo.path(), &repo.folders()).unwrap().review;
+    let mut first = open_review(&pr(), repo.path(), &repo.folders())
+        .unwrap()
+        .review;
     first.go_to(&"readme".into());
     let piece = first.current_step().unwrap().pieces[0].id.to_string();
     let shown_head = first.head().to_string();
@@ -99,7 +101,9 @@ fn a_re_pin_to_the_head_the_clone_lacks_labels_nothing_on_the_tour_last_shown() 
     std::fs::create_dir_all(state_path.parent().unwrap()).unwrap();
     std::fs::write(&state_path, state.to_string()).unwrap();
 
-    let mut review = open_review(&pr(), repo.path(), &repo.folders()).unwrap().review;
+    let mut review = open_review(&pr(), repo.path(), &repo.folders())
+        .unwrap()
+        .review;
 
     review.go_to(&"readme".into());
     let page = review.current_step().unwrap();

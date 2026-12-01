@@ -189,8 +189,8 @@ impl DisplayOptions {
     }
 }
 
-/// What has the focus: a changed hunk, or a file box shown rendered, which has no hunks but must
-/// keep the focus so the key that rendered it can switch it back.
+/// What has the focus: a changed hunk, or a file box shown rendered or folded, which has no hunks
+/// but must keep the focus so the key that rendered or folded it can switch it back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Focus {
     /// The `part`-th of the page changes that hold `id`. Lines shown that join the parts again
@@ -199,5 +199,5 @@ pub enum Focus {
         id: ChangeId,
         part: usize,
     },
-    RenderedFile(FilePath),
+    WholeBox(FilePath),
 }

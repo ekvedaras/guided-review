@@ -84,10 +84,27 @@ fn shift_o_folds_the_focused_changes_box_alone_and_opens_it_again() {
     assert!(review.is_box_folded(&read(), &file_path("a.txt")));
     assert!(!review.is_box_folded(&read(), &file_path("b.txt")));
 
-    // A folded box holds no change, so the key opens the box at the top of the view.
-    assert!(review.page().focused_change().is_none());
     assert!(review.toggle_focused_box_fold());
     assert!(!review.is_box_folded(&read(), &file_path("a.txt")));
+}
+
+#[test]
+fn a_box_folded_from_the_keys_keeps_the_focus_when_the_window_reports_what_it_shows() {
+    let mut review = Pull::new().open();
+    focus_file(&mut review, "a.txt");
+    review.toggle_focused_box_fold();
+
+    let every_row = 0..review.page().len();
+    review.follow_scroll(every_row);
+
+    let focused = review
+        .page()
+        .focused_change()
+        .map(|change| change.path().clone());
+    assert_eq!(focused, Some(file_path("a.txt")));
+    assert!(review.toggle_focused_box_fold());
+    assert!(!review.is_box_folded(&read(), &file_path("a.txt")));
+    assert!(!review.is_box_folded(&read(), &file_path("b.txt")));
 }
 
 #[test]
