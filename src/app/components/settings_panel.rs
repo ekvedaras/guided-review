@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, PathPromptOptions, Render, ScrollHandle, SharedString,
+    Context, EventEmitter, FocusHandle, FontWeight, Global, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, PathPromptOptions, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Window, div, px, relative,
 };
 
@@ -18,7 +18,7 @@ use crate::ide::{IdeChoice, IdeTemplate};
 use crate::instructions::{InstructionsChoice, InstructionsKind, SkillName};
 use crate::viewer::{
     CloneRowProblem, MoreLines, Motion, Presence, SaveOutcome, SavedChanges, SettingProblem,
-    Settings, SettingsPage,
+    Settings, SettingsPage, SettingsPlace,
 };
 #[cfg(feature = "snapshots")]
 use crate::viewer::{Command, SendAction};
@@ -297,6 +297,11 @@ pub struct SettingsPanel {
     running_binary: SharedString,
 }
 
+/// Where Settings were last closed, for every window and review of this app session.
+struct LeftAt(SettingsPlace);
+
+impl Global for LeftAt {}
+
 impl SettingsPanel {
     pub const KEY_CONTEXT: &str = "SettingsPanel";
 
@@ -353,13 +358,18 @@ impl SettingsPanel {
             Ok(editing) => Loaded::Ready(Box::new(editing)),
             Err(error) => Loaded::Failed(format!("{error:#}").into()),
         });
-        self.page = match &self.loaded {
+        let left = cx
+            .try_global::<LeftAt>()
+            .map_or_else(SettingsPlace::default, |left| left.0);
+        let place = match &self.loaded {
             Some(Loaded::Ready(editing)) => {
-                SettingsPage::Agents.after_refusal(&editing.settings.problems_on_open())
+                left.reopened_with(&editing.settings.problems_on_open())
             }
-            _ => SettingsPage::Agents,
+            _ => left,
         };
-        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        self.page = place.page();
+        self.scroll
+            .set_offset(gpui::point(px(0.), px(place.scrolled())));
         self.presence.open(Instant::now());
         self.recording = None;
         self.clone_focus.clear();
@@ -394,6 +404,8 @@ impl SettingsPanel {
         if !self.presence.is_open() {
             return;
         }
+        let scrolled = f32::from(self.scroll.offset().y);
+        cx.set_global(LeftAt(SettingsPlace::left_at(self.page, scrolled)));
         self.recording = None;
         match self.placement {
             Placement::SheetOverReview => close_presence(self, cx, |this| &mut this.presence),

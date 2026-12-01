@@ -306,7 +306,7 @@ pub use scrolled_list::{HoveredLine, ListCursor, ScrolledLine, ScrolledList};
 pub use settings::{
     CloneRow, CloneRowProblem, LanguageServersRow, SaveOutcome, SettingProblem, Settings,
 };
-pub use settings_page::SettingsPage;
+pub use settings_page::{SettingsPage, SettingsPlace};
 pub use stations::{Station, StationHealth, StationKind, Stations, waited};
 pub use step_page::{FilePage, SafetyNetPage, SinceRead, StepPage};
 pub use switch_to_guided::TourSwitcher;
