@@ -4,6 +4,7 @@ use anyhow::Context;
 use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
 use crate::app_folders::AppFolders;
+use crate::code_theme::CodeTheme;
 use crate::codebase::Codebase;
 use crate::home::expand_home;
 use crate::ide::{IdeChoice, IdeTemplate};
@@ -42,6 +43,8 @@ struct Values {
     /// A value that names no method reads as the default, as the app reads it.
     merge_method: MergeMethod,
     language_servers: Vec<LanguageServersRow>,
+    /// A value that names no theme reads as the default, as the app reads it.
+    code_theme: CodeTheme,
 }
 
 impl Values {
@@ -73,6 +76,10 @@ impl Values {
                 .and_then(MergeMethod::of_config_text)
                 .unwrap_or_default(),
             language_servers: language_servers_in(document),
+            code_theme: text(CODE_THEME)
+                .as_deref()
+                .and_then(CodeTheme::of_config_text)
+                .unwrap_or_default(),
         }
     }
 
@@ -206,6 +213,7 @@ const CLONES: &str = "clones";
 const KEYS: &str = "keys";
 const MORE_LINES: &str = "more_lines";
 const MERGE_METHOD: &str = "merge_method";
+const CODE_THEME: &str = "code_theme";
 const LANGUAGE_SERVERS: &str = "language_servers";
 const PRIMARY_COMMENT_ACTION: &str = "primary_comment_action";
 const SECONDARY_COMMENT_ACTION: &str = "secondary_comment_action";
@@ -530,6 +538,14 @@ impl Settings {
         self.edited.merge_method
     }
 
+    pub fn code_theme(&self) -> CodeTheme {
+        self.edited.code_theme
+    }
+
+    pub fn set_code_theme(&mut self, theme: CodeTheme) {
+        self.edited.code_theme = theme;
+    }
+
     pub fn set_merge_method(&mut self, method: MergeMethod) {
         self.edited.merge_method = method;
     }
@@ -638,6 +654,14 @@ impl Settings {
                 root,
                 MERGE_METHOD,
                 (method != MergeMethod::default()).then(|| method.config_text()),
+            );
+        }
+        if saved.code_theme != edited.code_theme {
+            let theme = edited.code_theme;
+            set_text(
+                root,
+                CODE_THEME,
+                (theme != CodeTheme::default()).then(|| theme.config_text()),
             );
         }
         if saved.language_servers != edited.language_servers {

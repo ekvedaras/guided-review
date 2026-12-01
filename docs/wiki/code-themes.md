@@ -1,0 +1,9 @@
+# Code themes
+
+2026-12-01 (ask 10 of the batch, branch fix/changed-steps-open). The reviewer picks a code theme in Settings (Code page, "Code colours"; `code_theme` in `config.toml`: `github`, `one`, `solarized`, `gruvbox`, `catppuccin`, `tokyo_night`; nothing or a typo is the default). Light or dark follows the window, as every theme does. Saving applies it to every open window at once (`Theme::use_code_theme`); no review is opened again.
+
+- **Spans keep captures, not colours** ([blade-highlighting.md](blade-highlighting.md)), so a switch needs no new highlighting: `Colors::code(capture)` reads the theme's colour for the capture's role.
+- **Data in `src/code_theme.rs`** (`CodeTheme`, `CodeScheme`): per theme and look, 13 code colours (`keyword` to `punctuation`, the same roles as `palette::CodeColors`) and two hues, `added` and `removed`. Default has no scheme: it keeps the app's own code colours and diff grounds, which is today's look.
+- **Grounds stay the app's.** `Colors::with_code_theme` tints the active theme's page with the scheme's added and removed hues (line, gutter and word grounds, as the Mac look does) and moves each code colour toward the text colour until it reaches 4.5:1 on the page, the card and both changed-line grounds. So a published palette is nudged where it would not read (comments and the light themes' greens mostly), and the dark Mac neutrals of 2026-12-01 ([dark-neutrals.md](dark-neutrals.md)) are kept: a theme's own editor background is not used. `tests/it/contrast.rs` checks every theme on Own and Mac, light and dark.
+- **Applies to Own, Mac and Omarchy alike**; the Omarchy theme's code colours are replaced too when a theme other than the default is picked.
+- Colours were typed from memory of each palette's published values (not checked against the upstream files) and never seen on screen.

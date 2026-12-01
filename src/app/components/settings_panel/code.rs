@@ -13,6 +13,7 @@ use super::super::motion::pop_when_shown;
 use super::super::palette::{Colors, OnOffLook};
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{ClonePart, Editing, SettingsPanel, Slot, rising, setting_row};
+use crate::code_theme::CodeTheme;
 use crate::ide::{IdeChoice, IdeTemplate};
 use crate::navigation::ServerAnswer;
 
@@ -214,6 +215,33 @@ impl SettingsPanel {
             segments,
         )
         .picked(Some(usize::from(!answer.is_yes())))
+    }
+
+    pub(super) fn code_theme(
+        editing: &Editing,
+        colors: &Colors,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let chosen = editing.settings.code_theme();
+        let segments = CodeTheme::ALL
+            .into_iter()
+            .map(|theme| {
+                Segment::new(
+                    theme.config_text(),
+                    theme.label(),
+                    cx.listener(move |this, _, _, cx| {
+                        this.edit(cx, |editing| editing.settings.set_code_theme(theme));
+                    }),
+                )
+            })
+            .collect();
+        setting_row(
+            colors,
+            "Theme",
+            div(),
+            Segmented::new("code-theme", SegmentLayout::Column, segments)
+                .picked(CodeTheme::ALL.iter().position(|theme| *theme == chosen)),
+        )
     }
 
     pub(super) fn more_lines(

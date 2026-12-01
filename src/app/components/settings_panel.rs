@@ -438,6 +438,10 @@ impl SettingsPanel {
             }
             Ok(SaveOutcome::Written) => {
                 crate::app::apply_keymap(editing.settings.keymap(), cx);
+                crate::app::components::palette::Theme::use_code_theme(
+                    editing.settings.code_theme(),
+                    cx,
+                );
                 crate::app::language_servers::answers_saved(
                     editing.settings.language_servers(),
                     cx,
@@ -765,6 +769,13 @@ impl SettingsPanel {
                     "Open code in",
                     "The editor a code link opens. With none, code opens on its code host.",
                     self.ide(editing, colors, cx),
+                )
+                .into_any_element(),
+                Self::section(
+                    colors,
+                    "Code colours",
+                    "The colours of code and of added and removed lines. Light or dark follows the window.",
+                    Self::code_theme(editing, colors, cx),
                 )
                 .into_any_element(),
                 Self::section(

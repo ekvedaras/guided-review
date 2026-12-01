@@ -23,6 +23,7 @@ use gpui::{
     linear_gradient, px, rgb,
 };
 
+use crate::code_theme::CodeTheme;
 use crate::viewer::{Capture, ReadProgress};
 
 /// The families a theme sets its text and its code in. gpui has no usable default font outside Zed,
@@ -186,6 +187,9 @@ pub enum Theme {
 /// The theme on screen.
 impl Global for Theme {}
 
+/// The code theme on screen.
+impl Global for CodeTheme {}
+
 impl Theme {
     /// Sets the theme before the app has a window, and gives the appearance it has.
     pub fn start(omarchy: Option<OmarchyPalette>, cx: &mut App) -> Appearance {
@@ -283,6 +287,21 @@ impl Theme {
         }
     }
 
+    /// The colours with the reviewer's code theme in place of the code and diff colours of the theme.
+    pub fn colors_coded(self, code: CodeTheme) -> Colors {
+        self.colors().with_code_theme(code, self.appearance())
+    }
+
+    /// Picks the code theme the colours are drawn with, in every open window at once.
+    pub fn use_code_theme(code: CodeTheme, cx: &mut App) {
+        if cx.try_global::<CodeTheme>() == Some(&code) {
+            return;
+        }
+        cx.set_global(code);
+        Self::active(cx).activate(cx);
+        cx.refresh_windows();
+    }
+
     /// Turns the Dock icon to match when light or dark changed.
     fn show(theme: Self, cx: &mut App) {
         let shown = Self::active(cx);
@@ -299,7 +318,8 @@ impl Theme {
     /// Keeps the radii of the theme before, which may follow the desktop's window corners; the first
     /// theme brings its own. A theme never changes kind while the app runs, so the radii stay its own.
     fn activate(self, cx: &mut App) {
-        let colors = self.colors();
+        let code = cx.try_global::<CodeTheme>().copied().unwrap_or_default();
+        let colors = self.colors_coded(code);
         let radii = cx
             .try_global::<Colors>()
             .map_or(colors.radii, |shown| shown.radii);
@@ -852,6 +872,53 @@ impl Colors {
         if Self::active(cx).radii != radii {
             cx.global_mut::<Self>().radii = radii;
             cx.refresh_windows();
+        }
+    }
+
+    /// The code and the added and removed lines in the colours of `theme`. Its code colours move toward the
+    /// text colour as far as they must to read on the page, the card and the changed lines, and its green and
+    /// red tint the page as the Mac's do, so the grounds stay the theme's own and only the hues are the code theme's.
+    fn with_code_theme(self, theme: CodeTheme, appearance: Appearance) -> Self {
+        let Some(scheme) = theme.scheme(appearance.look()) else {
+            return self;
+        };
+        let tinted = |color: u32, amount| mixing::mix(self.background, rgb(color), amount);
+        let [line, gutter, word] = match appearance {
+            Appearance::Light => [0.08, 0.16, 0.24],
+            Appearance::Dark => [0.08, 0.17, 0.25],
+        };
+        let (added_line, removed_line) = (tinted(scheme.added, line), tinted(scheme.removed, line));
+        let grounds = [self.background, self.surface, added_line, removed_line];
+        let reading = |color: u32| {
+            mixing::moved(rgb(color), self.text, |color| {
+                grounds
+                    .iter()
+                    .all(|ground| mixing::contrast(color, *ground) >= mixing::BODY_TEXT)
+            })
+        };
+        Self {
+            added_line,
+            removed_line,
+            added_gutter: tinted(scheme.added, gutter),
+            removed_gutter: tinted(scheme.removed, gutter),
+            added_word: tinted(scheme.added, word),
+            removed_word: tinted(scheme.removed, word),
+            code: CodeColors {
+                keyword: reading(scheme.keyword),
+                string: reading(scheme.string),
+                comment: reading(scheme.comment),
+                function: reading(scheme.function),
+                type_name: reading(scheme.type_name),
+                number: reading(scheme.number),
+                constant: reading(scheme.constant),
+                tag: reading(scheme.tag),
+                attribute: reading(scheme.attribute),
+                property: reading(scheme.property),
+                variable: reading(scheme.variable),
+                parameter: reading(scheme.parameter),
+                punctuation: reading(scheme.punctuation),
+            },
+            ..self
         }
     }
 

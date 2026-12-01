@@ -172,6 +172,7 @@ pub fn serve(listener: AppListener, folders: AppFolders) {
         } else {
             platform::Focus::LeftAlone
         };
+        cx.set_global(crate::config::Config::load_from(&folders).unwrap_or_default().code_theme());
         let appearance = omarchy_theme::start_following(folders.home(), cx);
         platform::start(focus, AppIcon::of(running_build(), appearance.look()), Quit, cx);
         cx.on_action(|_: &Quit, cx| cx.quit());

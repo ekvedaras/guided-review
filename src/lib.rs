@@ -8,6 +8,7 @@ pub mod build;
 pub mod cached_code_source;
 pub mod claude_cli;
 pub mod code_source;
+pub mod code_theme;
 pub mod codebase;
 pub mod config;
 pub mod coverage;

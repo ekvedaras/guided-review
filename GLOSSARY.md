@@ -174,6 +174,8 @@
 
 **Theme**: Where the app's colours, sizes and corners come from (`palette::Theme`): the Mac look on macOS, in light or dark; its own look, light or dark, on Linux and wherever the Mac look does not apply; or the Omarchy theme on an Omarchy desktop. The Mac look and the own look follow the desktop's light or dark; an Omarchy theme is light or dark by its own background. The own look keeps the look the app had before the Mac look. Avoid: appearance for the Omarchy theme, skin.
 
+**Code theme**: The family of colours the reviewer picks in Settings (`code_theme` in `config.toml`) for code and for the added and removed lines of a diff: Default, GitHub, One, Solarized, Gruvbox, Catppuccin or Tokyo Night, each in a light and a dark look that follows the window. It replaces only the code and diff colours of the Theme; every other ground stays. Avoid: syntax theme, colour scheme.
+
 **Sizes**: The named text sizes, control heights and spacing steps a theme carries beside its colours (`Colors::sizes`). Components ask for a size by its role (`colors.sizes.text.caption`), never a number, and clippy refuses a text size set directly outside the palette module. Avoid: dimensions, metrics.
 
 **Accent**: The colour of the primary button, the selection, links and the marks of a search match. In the Mac look it is the one System Settings holds under Appearance (blue when it is multicolour or unknown), read when the app opens and each time its window becomes active; other themes keep their own. Avoid: highlight colour, tint.

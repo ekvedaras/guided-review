@@ -44,6 +44,7 @@ mod check_findings;
 mod clone_offer;
 mod code_links;
 mod code_source;
+mod code_themes;
 mod comment_actions;
 mod comments_list;
 mod contrast;

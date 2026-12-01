@@ -2,6 +2,7 @@ use gpui::Rgba;
 use guided_review::app::components::palette::{
     Appearance, Colors, ListKind, MacAccent, Theme, Tone,
 };
+use guided_review::code_theme::CodeTheme;
 use guided_review::platform::{OmarchyPalette, ThemeColor};
 use guided_review::viewer::Capture;
 
@@ -42,7 +43,11 @@ fn hex(color: Rgba) -> String {
 
 /// Every pair that falls short, named, so one run lists all of them.
 fn shortfalls(theme: Theme) -> Vec<String> {
-    let colors = theme.colors();
+    shortfalls_coded(theme, CodeTheme::Default)
+}
+
+fn shortfalls_coded(theme: Theme, code: CodeTheme) -> Vec<String> {
+    let colors = theme.colors_coded(code);
     let mut pairs: Vec<(String, Rgba, Rgba)> = Vec::new();
     let mut on = |text_name: &str, text: Rgba, grounds: &[(&str, Rgba)]| {
         for (ground_name, ground) in grounds {
@@ -245,6 +250,39 @@ fn the_ground_of_inline_code_stands_out_from_the_page_and_from_a_card_in_both_ap
             );
         }
     }
+}
+
+#[test]
+fn every_code_theme_reads_at_body_contrast_on_the_grounds_of_each_look() {
+    let looks = [
+        Theme::Own(Appearance::Light),
+        Theme::Own(Appearance::Dark),
+        Theme::Mac(Appearance::Light, MacAccent::from_preference(None)),
+        Theme::Mac(Appearance::Dark, MacAccent::from_preference(None)),
+    ];
+    for code in CodeTheme::ALL {
+        for theme in looks {
+            assert_eq!(
+                shortfalls_coded(theme, code),
+                Vec::<String>::new(),
+                "{code:?} on {theme:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_code_theme_changes_the_code_and_the_diff_grounds_and_the_default_changes_nothing() {
+    let theme = Theme::Own(Appearance::Dark);
+    let plain = theme.colors();
+    let coded = theme.colors_coded(CodeTheme::Gruvbox);
+    assert_ne!(plain.code(Capture::Keyword), coded.code(Capture::Keyword));
+    assert_ne!(plain.added_line, coded.added_line);
+    assert_ne!(plain.removed_gutter, coded.removed_gutter);
+    assert_eq!(plain.background, coded.background);
+    let same = theme.colors_coded(CodeTheme::Default);
+    assert_eq!(plain.code(Capture::Keyword), same.code(Capture::Keyword));
+    assert_eq!(plain.added_line, same.added_line);
 }
 
 #[test]
