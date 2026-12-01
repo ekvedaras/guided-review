@@ -780,6 +780,13 @@ impl SettingsPanel {
                 .into_any_element(),
                 Self::section(
                     colors,
+                    "Diffs",
+                    "How reviews open their changes. V switches the open review for the session.",
+                    Self::diff_layout(editing, colors, cx),
+                )
+                .into_any_element(),
+                Self::section(
+                    colors,
                     "More lines",
                     "How many lines the arrows on a gap and the [ and ] keys show at a time.",
                     self.more_lines(editing, colors, cx),

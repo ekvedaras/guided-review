@@ -6,6 +6,7 @@ use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value};
 use crate::app_folders::AppFolders;
 use crate::code_theme::CodeTheme;
 use crate::codebase::Codebase;
+use crate::diff_layout::DiffLayout;
 use crate::home::expand_home;
 use crate::ide::{IdeChoice, IdeTemplate};
 use crate::instructions::{InstructionsChoice, InstructionsKind, SkillName};
@@ -45,6 +46,8 @@ struct Values {
     language_servers: Vec<LanguageServersRow>,
     /// A value that names no theme reads as the default, as the app reads it.
     code_theme: CodeTheme,
+    /// A value that names no layout reads as the default, as the app reads it.
+    diff_layout: DiffLayout,
 }
 
 impl Values {
@@ -79,6 +82,10 @@ impl Values {
             code_theme: text(CODE_THEME)
                 .as_deref()
                 .and_then(CodeTheme::of_config_text)
+                .unwrap_or_default(),
+            diff_layout: text(DIFF_LAYOUT)
+                .as_deref()
+                .and_then(DiffLayout::of_config_text)
                 .unwrap_or_default(),
         }
     }
@@ -214,6 +221,7 @@ const KEYS: &str = "keys";
 const MORE_LINES: &str = "more_lines";
 const MERGE_METHOD: &str = "merge_method";
 const CODE_THEME: &str = "code_theme";
+const DIFF_LAYOUT: &str = "diff_layout";
 const LANGUAGE_SERVERS: &str = "language_servers";
 const PRIMARY_COMMENT_ACTION: &str = "primary_comment_action";
 const SECONDARY_COMMENT_ACTION: &str = "secondary_comment_action";
@@ -546,6 +554,14 @@ impl Settings {
         self.edited.code_theme = theme;
     }
 
+    pub fn diff_layout(&self) -> DiffLayout {
+        self.edited.diff_layout
+    }
+
+    pub fn set_diff_layout(&mut self, layout: DiffLayout) {
+        self.edited.diff_layout = layout;
+    }
+
     pub fn set_merge_method(&mut self, method: MergeMethod) {
         self.edited.merge_method = method;
     }
@@ -662,6 +678,14 @@ impl Settings {
                 root,
                 CODE_THEME,
                 (theme != CodeTheme::default()).then(|| theme.config_text()),
+            );
+        }
+        if saved.diff_layout != edited.diff_layout {
+            let layout = edited.diff_layout;
+            set_text(
+                root,
+                DIFF_LAYOUT,
+                (layout != DiffLayout::default()).then(|| layout.config_text()),
             );
         }
         if saved.language_servers != edited.language_servers {

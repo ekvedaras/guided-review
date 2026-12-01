@@ -122,6 +122,7 @@ mod work_agenda;
 mod written_on;
 
 pub use crate::code_theme::{CodeScheme, CodeTheme};
+pub use crate::diff_layout::DiffLayout;
 pub use crate::keys::{Chord, Key, KeyCap, Modifier, Modifiers};
 pub use crate::keys::{Command, KeyScope, ShortcutGroup, in_group};
 pub use crate::keys::{KeyChanges, KeyProblem, Keymap, PlannedSend, ResolvedKeymap, WrittenKeys};
@@ -163,7 +164,6 @@ pub use diff_display::{
     hidden_lines_after, hidden_lines_before,
 };
 pub use diff_fence::{FenceLine, fence_lines};
-pub use diff_layout::DiffLayout;
 pub use diff_line::{DiffLine, LineKind, RowView};
 pub use disk_news::{DiskNews, DiskOffer};
 pub use display_options::DisplayOptions;

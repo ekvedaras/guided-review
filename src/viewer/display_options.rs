@@ -6,12 +6,12 @@ use crate::pull_request::Sha;
 use super::code_link::CodeLinks;
 use super::diff_display::ChangeId;
 use super::diff_display::{DiffDisplay, FilesAtHead, HiddenLines, MoreContext};
-use super::diff_layout::DiffLayout;
 use super::highlight::Highlights;
 use super::image_preview::ImagePreview;
 use super::piece_diff::PieceDiff;
 use super::piece_labels::{FileLabels, PieceLabels};
 use super::rendered_view::{FileView, FileViews, RenderedBlock, Rendering};
+use crate::diff_layout::DiffLayout;
 use crate::more_lines::MoreLines;
 use crate::pieces::ChangedFile;
 use std::sync::Arc;
@@ -128,6 +128,11 @@ impl DisplayOptions {
 
     pub fn diff_layout(&self) -> DiffLayout {
         self.diff_layout
+    }
+
+    /// The layout the config opens reviews with.
+    pub fn use_diff_layout(&mut self, layout: DiffLayout) {
+        self.diff_layout = layout;
     }
 
     pub fn toggle_diff_layout(&mut self) {

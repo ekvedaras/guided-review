@@ -7,6 +7,7 @@ use serde::Deserialize;
 use crate::app_folders::AppFolders;
 use crate::code_theme::CodeTheme;
 use crate::codebase::Codebase;
+use crate::diff_layout::DiffLayout;
 use crate::home::expand_home;
 use crate::ide::IdeTemplate;
 use crate::instructions::{Agent, Instructions, InstructionsChoice, InstructionsKind};
@@ -56,6 +57,9 @@ pub struct Config {
     /// `"github"`, `"one"`, `"solarized"`, `"gruvbox"`, `"catppuccin"` or `"tokyo_night"`: the colours of code and diffs.
     #[serde(default)]
     code_theme: Option<String>,
+    /// `"unified"` or `"side_by_side"`: how diffs open; `V` flips it for the session.
+    #[serde(default)]
+    diff_layout: Option<String>,
 }
 
 impl Config {
@@ -137,6 +141,15 @@ impl Config {
         self.code_theme
             .as_deref()
             .and_then(CodeTheme::of_config_text)
+            .unwrap_or_default()
+    }
+
+    /// The layout the config names, else unified. A value that names no layout is passed over, so a
+    /// typo cannot stop the app opening.
+    pub fn diff_layout(&self) -> DiffLayout {
+        self.diff_layout
+            .as_deref()
+            .and_then(DiffLayout::of_config_text)
             .unwrap_or_default()
     }
 

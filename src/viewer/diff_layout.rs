@@ -1,23 +1,7 @@
-//! How a file box lays out its hunks: one column of lines, or base on the left and head on the right.
+//! The rows of a file box in each `DiffLayout`.
 
 use super::diff_line::{DiffLine, LineKind};
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum DiffLayout {
-    #[default]
-    Unified,
-    SideBySide,
-}
-
-impl DiffLayout {
-    #[must_use]
-    pub fn toggled(self) -> Self {
-        match self {
-            Self::Unified => Self::SideBySide,
-            Self::SideBySide => Self::Unified,
-        }
-    }
-}
+use crate::diff_layout::DiffLayout;
 
 /// What one row of a file box shows.
 pub(super) enum RowUnit<'a> {

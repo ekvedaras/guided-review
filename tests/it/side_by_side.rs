@@ -1,13 +1,17 @@
 //! The side-by-side diff: base on the left, head on the right, removed lines paired with the added
 //! lines that replace them.
 
-use crate::support::{FixtureRepo, file_path, line};
+use crate::support::{FixtureRepo, file_path, folders_in, line};
 use guided_review::build::Build;
+use guided_review::config::Config;
 use guided_review::local_git::LocalGit;
+use guided_review::open_review::open_review;
+use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::GuidedTour;
+use guided_review::tour::Tour;
 use guided_review::viewer::{
     DiffLayout, Effect, Intent, LineKind, LineLocation, Page, PageRow, PaletteAction, Review,
-    ReviewStateFile, ShownLine, Side, WindowMoment,
+    ReviewStateFile, Settings, ShownLine, Side, WindowMoment,
 };
 use serde_json::json;
 use std::fmt::Write;
@@ -153,6 +157,67 @@ fn a_drag_on_either_half_of_a_pair_copies_that_halfs_line() {
     assert_eq!(side(page.line_on(row, Some(Side::Base))), "-5");
     assert_eq!(side(page.line_on(row, Some(Side::Head))), "+5");
     assert_eq!(side(page.line_on(row, None)), "+5");
+}
+
+#[test]
+fn the_config_names_the_layout_reviews_open_with_and_a_typo_is_unified() {
+    assert_eq!(
+        Config::from_text("diff_layout = \"side_by_side\"")
+            .unwrap()
+            .diff_layout(),
+        DiffLayout::SideBySide
+    );
+    assert_eq!(
+        Config::from_text("diff_layout = \"diagonal\"")
+            .unwrap()
+            .diff_layout(),
+        DiffLayout::Unified
+    );
+
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("notes.txt", "one\n");
+    let base = repo.commit("base");
+    repo.write("notes.txt", "two\n");
+    let head = repo.commit("head");
+    let subject: ReviewSubject = PR.parse().unwrap();
+    let tour = json!({
+        "pr": PR, "base": base, "head": head, "title": "Notes", "summary": [],
+        "steps": [{"id": "notes", "title": "Notes", "why": "w", "pieces": [{"file": "notes.txt"}]}],
+    });
+    let path = Tour::path_for(&repo.folders(), &subject);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, tour.to_string()).unwrap();
+    let config = repo.home().join(".config/guided-review/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(config, "diff_layout = \"side_by_side\"\n").unwrap();
+
+    let opened = open_review(&subject, repo.path(), &repo.folders()).unwrap();
+
+    assert_eq!(
+        opened.review.display_options().diff_layout(),
+        DiffLayout::SideBySide
+    );
+}
+
+#[test]
+fn settings_save_the_layout_and_drop_the_key_for_unified() {
+    let home = tempfile::TempDir::new().unwrap();
+    let path = home.path().join(".config/guided-review/config.toml");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "more_lines = 30\n").unwrap();
+    let mut settings = Settings::load(&folders_in(home.path())).unwrap();
+    assert_eq!(settings.diff_layout(), DiffLayout::Unified);
+
+    settings.set_diff_layout(DiffLayout::SideBySide);
+    settings.save().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "more_lines = 30\ndiff_layout = \"side_by_side\"\n"
+    );
+
+    settings.set_diff_layout(DiffLayout::Unified);
+    settings.save().unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "more_lines = 30\n");
 }
 
 #[test]

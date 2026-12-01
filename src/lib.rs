@@ -12,6 +12,7 @@ pub mod code_theme;
 pub mod codebase;
 pub mod config;
 pub mod coverage;
+pub mod diff_layout;
 pub mod eval;
 pub mod file_path;
 pub mod file_rules;

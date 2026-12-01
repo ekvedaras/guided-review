@@ -14,6 +14,7 @@ use super::super::palette::{Colors, OnOffLook};
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{ClonePart, Editing, SettingsPanel, Slot, rising, setting_row};
 use crate::code_theme::CodeTheme;
+use crate::diff_layout::DiffLayout;
 use crate::ide::{IdeChoice, IdeTemplate};
 use crate::navigation::ServerAnswer;
 
@@ -241,6 +242,39 @@ impl SettingsPanel {
             div(),
             Segmented::new("code-theme", SegmentLayout::Column, segments)
                 .picked(CodeTheme::ALL.iter().position(|theme| *theme == chosen)),
+        )
+    }
+
+    pub(super) fn diff_layout(
+        editing: &Editing,
+        colors: &Colors,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let chosen = editing.settings.diff_layout();
+        let segments = DiffLayout::ALL
+            .into_iter()
+            .map(|layout| {
+                Segment::new(
+                    layout.config_text(),
+                    layout.label(),
+                    cx.listener(move |this, _, _, cx| {
+                        this.edit(cx, |editing| editing.settings.set_diff_layout(layout));
+                    }),
+                )
+            })
+            .collect();
+        setting_row(
+            colors,
+            "Layout",
+            div(),
+            Segmented::new(
+                "diff-layout",
+                SegmentLayout::Row {
+                    segment_width: px(110.),
+                },
+                segments,
+            )
+            .picked(DiffLayout::ALL.iter().position(|layout| *layout == chosen)),
         )
     }
 
