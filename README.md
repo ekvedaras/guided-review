@@ -46,8 +46,20 @@ The app updates itself: when a newer release is out, an Update button shows in t
   <img alt="A step with two AI findings under the lines they are about" src="docs/assets/ai-review.jpg">
 </picture>
 
+- **Files list.** `T` lists every changed file with a preview of its code and the steps that show it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/files-list-dark.jpg">
+  <img alt="The Files list: the changed files as a tree, and the code and steps of the picked file" src="docs/assets/files-list.jpg">
+</picture>
+
 - **Comments.** Write comments on any line. Add them to your review, send one now, or hand it to the agent. GitHub threads show in the diff too.
 - **Diffs your way.** Switch between unified and side by side with `V`. Pick code colours in Settings.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/side-by-side-dark.jpg">
+  <img alt="A step's diff side by side, base on the left and head on the right" src="docs/assets/side-by-side.jpg">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/code-themes-dark.jpg">
