@@ -536,6 +536,26 @@ fn after_a_re_pin_github_viewed_state_is_the_new_baseline_and_still_ticked_files
 }
 
 #[test]
+fn a_step_read_between_two_re_pins_labels_only_what_changed_since_the_read() {
+    let shop = Shop::with_tour_at_first_head();
+    let second_head = shop.commit_second_head();
+    shop.repin_onto(&second_head);
+    shop.tick(&["total", "keep"]);
+    shop.repo.write("app/Order.php", &order_php(3, 1, 10));
+    let third_head = shop.repo.commit("third head");
+    shop.repin_onto(&third_head);
+    let mut review = shop.open();
+
+    review.go_to(&"total".into());
+    assert_eq!(review.current_step().unwrap().pieces[0].repin_status, None);
+    review.go_to(&"keep".into());
+    assert_eq!(
+        review.current_step().unwrap().pieces[0].repin_status,
+        Some(RepinStatus::Changed)
+    );
+}
+
+#[test]
 fn two_re_pins_without_a_refresh_read_as_one_from_the_first_head() {
     let shop = Shop::with_tour_at_first_head();
     let second_head = shop.commit_second_head();

@@ -802,7 +802,7 @@ impl OneStepLayout {
         })
     }
 
-    /// A skim step folds its boxes; the scene shows the rendered file, so its box is opened.
+    /// A read step folds its boxes; the scene shows the rendered file, so its box is opened.
     fn open_box(&mut self, path: &FilePath, cx: &mut Context<Self>) {
         let fold = self.row_of_box(path, cx).and_then(|row| {
             match self.session.read(cx).rows().row(row)? {
@@ -861,7 +861,7 @@ impl OneStepLayout {
         }
     }
 
-    /// A read or skim step folds its boxes, and a folded box has no labels to toggle.
+    /// A read step folds its boxes, and a folded box has no labels to toggle.
     fn open_every_box(&mut self, cx: &mut Context<Self>) {
         let folded: Vec<_> = {
             let rows = self.session.read(cx).rows();

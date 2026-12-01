@@ -343,12 +343,11 @@ impl ReviewCore {
         })
     }
 
-    /// Skim, ticked and gone steps fold; the reviewer can flip that for the session without losing the tick.
+    /// Ticked and gone steps fold; the reviewer can flip that for the session without losing the tick.
+    /// A skim step starts open: short as it is, a reviewer who must open it to see it skips it.
     pub fn is_folded(&self, id: &StepId) -> bool {
-        let folds_by_default = self.is_ticked(id)
-            || self
-                .step(id)
-                .is_some_and(|step| step.skim || self.is_gone(step));
+        let folds_by_default =
+            self.is_ticked(id) || self.step(id).is_some_and(|step| self.is_gone(step));
         folds_by_default != self.fold_flipped.contains(id)
     }
 

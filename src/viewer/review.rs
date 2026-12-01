@@ -64,7 +64,7 @@ use super::move_offer::MoveFrom;
 use super::name_desk::NameDesk;
 use super::outdated_lines::FollowedLines;
 use super::overview::{OverviewFile, OverviewPage, OverviewStats};
-use super::piece_diff::PieceDiff;
+use super::piece_diff::{PieceDiff, pieces_changed_since};
 use super::ports::HostError;
 use super::pr_controls::PrControls;
 use super::pr_notes::PrNotes;
@@ -1097,6 +1097,7 @@ impl ReviewCore {
                 self.mark_repin_status(&mut page.pieces);
             }
         }
+        self.unlabel_what_was_read(&mut page.pieces, read_head_of_file(&self.state, path));
         Some(page)
     }
 
@@ -1237,6 +1238,7 @@ impl ReviewCore {
                 self.mark_repin_status(&mut page.pieces);
             }
         }
+        self.unlabel_what_was_read(&mut page.pieces, read_head_of(&self.state, id));
         Some(page)
     }
 
@@ -1285,6 +1287,37 @@ impl ReviewCore {
         if let Some(record) = self.repin_record() {
             for piece in pieces {
                 piece.repin_status = record.status_of(&piece.id);
+            }
+        }
+    }
+
+    /// A re-pin record counts from the first head of the re-pins it joins, which may be older than
+    /// the read, so a piece read since it changed would still say changed.
+    fn unlabel_what_was_read(&self, pieces: &mut [PieceDiff], read_head: Option<&Sha>) {
+        let Some(read_head) = read_head else {
+            return;
+        };
+        let since_files = if *read_head == self.head {
+            &[][..]
+        } else if let Some(files) = self.changes_since.get(read_head) {
+            files.as_slice()
+        } else {
+            return;
+        };
+        for diff in pieces {
+            let piece = self
+                .files
+                .iter()
+                .flat_map(|file| &file.pieces)
+                .find(|piece| piece.id == diff.id);
+            let changed_since_read = piece.is_none_or(|piece| {
+                since_files
+                    .iter()
+                    .find(|file| file.path == *piece.id.path())
+                    .is_some_and(|file| !pieces_changed_since(piece, file).is_empty())
+            });
+            if !changed_since_read {
+                diff.repin_status = None;
             }
         }
     }
