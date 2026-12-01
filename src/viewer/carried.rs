@@ -9,6 +9,7 @@ use crate::pieces::{self, ChangedFile, PieceId};
 use crate::pull_request::Sha;
 use crate::tour::{GuidedTour, StepId};
 
+use super::finding_decisions::FindingDecisions;
 use super::local_threads::MovedComment;
 use super::piece_diff::{pieces_changed_since, pieces_of};
 
@@ -148,6 +149,7 @@ pub(super) struct MovedReview {
     pub(super) file_read_before: BTreeMap<FilePath, Sha>,
     pub(super) steps: CarriedReads,
     pub(super) comments: Vec<MovedComment>,
+    pub(super) finding_decisions: FindingDecisions,
 }
 
 impl MovedReview {

@@ -30,7 +30,7 @@
 
 **Change set's agent**: The herdr agent that takes a local review's tasks: the terminal that ran `guided-review open` when it runs Claude, else the only Claude terminal working in the folder, else the one the reviewer picks among several, else one the app starts there. Claimed by the herdr label `gr.local=<subject key>`. Unlike a tour agent it is not told to commit and push. Avoid: local agent.
 
-**Move to PR**: Carrying a local review over to the PR opened from its branch: read ticks carry by the re-pin rule, open tasks become draft comments in the PR's review, resolved ones are dropped, and the local review goes. Only on the reviewer's say. Avoid: migrate, convert.
+**Move to PR**: Carrying a local review over to the PR opened from its branch: read ticks carry by the re-pin rule, open tasks become draft comments in the PR's review, resolved ones are dropped, its findings and what the reviewer decided of them join the PR's, and the local review goes. Only on the reviewer's say. Avoid: migrate, convert.
 
 **Open PR**: A local review's action, until its branch has an open PR: it types `pr it` into the change set's agent, so the agent's own skills open the PR. Move to PR is offered once GitHub has it. Avoid: create PR.
 
