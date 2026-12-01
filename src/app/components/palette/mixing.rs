@@ -1,8 +1,9 @@
 //! Colour arithmetic the themes that derive their roles share: mixing, and moving a colour until it reads.
 
-use gpui::{Hsla, Rgba};
+use gpui::Rgba;
 
 use super::Gradient;
+use crate::oklch::Oklch;
 
 /// The contrast every text colour keeps against the grounds it is drawn on (WCAG AA body text).
 pub(super) const BODY_TEXT: f32 = 4.5;
@@ -36,24 +37,26 @@ pub(super) fn moved(color: Rgba, end: Rgba, good: impl Fn(Rgba) -> bool) -> Rgba
 }
 
 /// The colour with its lightness moved to `end_lightness` (0 black, 1 white) as little as makes it `good`, its
-/// hue and saturation kept, so a colour that must darken to read stays the colour and does not go grey.
-pub(super) fn deepened(color: Rgba, end_lightness: f32, good: impl Fn(Rgba) -> bool) -> Rgba {
+/// hue and chroma kept (as far as sRGB holds them at that lightness), so a colour that must darken to read
+/// stays the colour and does not go grey.
+pub(super) fn deepened(color: Oklch, end_lightness: f32, good: impl Fn(Rgba) -> bool) -> Rgba {
     const STEPS: u8 = 100;
-    let from: Hsla = color.into();
+    let at = |step: u8| Oklch {
+        l: color.l + (end_lightness - color.l) * f32::from(step) / f32::from(STEPS),
+        ..color
+    };
     (0..=STEPS)
-        .map(|step| {
-            Rgba::from(Hsla {
-                l: from.l + (end_lightness - from.l) * f32::from(step) / f32::from(STEPS),
-                ..from
-            })
-        })
+        .map(|step| at(step).rgba())
         .find(|color| good(*color))
-        .unwrap_or_else(|| {
-            Rgba::from(Hsla {
-                l: end_lightness,
-                ..from
-            })
-        })
+        .unwrap_or_else(|| at(STEPS).rgba())
+}
+
+/// A tint of `color` over `ground`: the lightness the two mixed give, but the colour's own hue and a chroma
+/// that grows with `amount` and `richness`. Mixing in sRGB leaves a tint of red over blue-slate magenta and
+/// of green teal, and greyer than the colour it names; this one stays red or green.
+pub(super) fn rich_tint(ground: Rgba, color: Oklch, amount: f32, richness: f32) -> Rgba {
+    let mixed = Oklch::of_rgba(mix(ground, color.rgba(), amount));
+    Oklch::new(mixed.l, color.c * amount * richness, color.h).rgba()
 }
 
 /// WCAG relative luminance.

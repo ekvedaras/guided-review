@@ -2,6 +2,7 @@ use gpui::{FontWeight, px};
 use guided_review::app::components::palette::{
     Appearance, ButtonSize, ControlStyle, ListKind, MacAccent, OnOffLook, Theme, ToolbarLook,
 };
+use guided_review::oklch::Oklch;
 use guided_review::platform::{OmarchyPalette, Os, ThemeColor};
 
 const DESKTOP: OmarchyPalette = OmarchyPalette {
@@ -562,4 +563,25 @@ fn relative_luminance_contrast(a: gpui::Rgba, b: gpui::Rgba) -> f32 {
         luminance(a).min(luminance(b)),
     );
     (high + 0.05) / (low + 0.05)
+}
+
+/// A tint of green over the slate page leaned teal and one of red magenta, and both were greys that hinted at
+/// a colour. The grounds of added and removed lines keep their colour's own hue and a clear chroma.
+#[test]
+fn the_mac_theme_s_added_and_removed_grounds_are_green_and_red_and_not_greys_that_lean() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        for (name, ground, hues) in [
+            ("added gutter", colors.added_gutter, 135.0..160.0),
+            ("removed gutter", colors.removed_gutter, 15.0..40.0),
+        ] {
+            let ground = Oklch::of_rgba(ground);
+            assert!(
+                hues.contains(&ground.h) && ground.c >= 0.05,
+                "{theme:?} {name}: hue {}, chroma {}",
+                ground.h,
+                ground.c
+            );
+        }
+    }
 }

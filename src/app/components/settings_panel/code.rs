@@ -226,18 +226,32 @@ impl SettingsPanel {
     ) -> impl IntoElement {
         let chosen = editing.settings.code_theme();
         let window_theme = Theme::active(cx);
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(colors.sizes.space.s3)
-            .children(CodeTheme::ALL.into_iter().map(|theme| {
-                let drawn = window_theme.colors_coded(theme);
-                theme_card(colors, &drawn, theme, theme == chosen).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.edit(cx, |editing| editing.settings.set_code_theme(theme));
-                    },
-                ))
-            }))
+        // Rows of equal columns: a last row with fewer cards leaves its columns empty, so every card is as
+        // wide as the others and the rows fill the column.
+        let mut rows = div().flex().flex_col().gap(colors.sizes.space.s3);
+        let mut cards = CodeTheme::ALL.into_iter().map(|theme| {
+            let drawn = window_theme.colors_coded(theme);
+            theme_card(colors, &drawn, theme, theme == chosen).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.edit(cx, |editing| editing.settings.set_code_theme(theme));
+                },
+            ))
+        });
+        loop {
+            let row: Vec<_> = cards.by_ref().take(THEME_COLUMNS).collect();
+            if row.is_empty() {
+                break;
+            }
+            let empty = THEME_COLUMNS - row.len();
+            rows = rows.child(
+                div()
+                    .flex()
+                    .gap(colors.sizes.space.s3)
+                    .children(row)
+                    .children((0..empty).map(|_| div().flex_1().min_w_0())),
+            );
+        }
+        rows
     }
 
     pub(super) fn diff_layout(
@@ -593,6 +607,8 @@ fn ide_tile(
         ))
 }
 
+const THEME_COLUMNS: usize = 3;
+
 /// One code theme: its name over a few lines of code drawn in it, on its own ground, for the
 /// window's light or dark. `drawn` is the window's colours with that theme in place.
 fn theme_card(
@@ -644,8 +660,8 @@ fn theme_card(
             gpui::Toggled::False
         })
         .relative()
-        .flex_none()
-        .w(gpui::relative(0.31))
+        .flex_1()
+        .min_w_0()
         .flex()
         .flex_col()
         .gap(colors.sizes.space.s2p5)

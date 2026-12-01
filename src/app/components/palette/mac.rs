@@ -9,13 +9,27 @@ use gpui::{Rgba, hsla};
 
 use crate::oklch::{Oklch, lch, rgb};
 
-use super::mixing::{BODY_TEXT, contrast, deepened, gradient, mix, moved, over};
+use super::mixing::{BODY_TEXT, contrast, deepened, gradient, mix, moved, over, rich_tint};
 use super::{
     Appearance, CodeColors, Colors, ControlStyle, Fills, Fonts, Gradient, MAC_FONTS, PageEdge,
     Radii, Sizes, VividMarks,
 };
 
 const STRONG_FILL_AGAINST_PAGE: f32 = 3.;
+
+/// How many times the chroma of its tint amount the added and removed grounds get, so they read as green and
+/// red and not as a grey that leans; the grounds' lightness is the mix's, so text contrast holds. The dark's
+/// amounts are smaller (green glares on slate), so its factor is larger.
+const fn diff_richness(appearance: Appearance) -> f32 {
+    match appearance {
+        Appearance::Light => 1.7,
+        Appearance::Dark => 1.9,
+    }
+}
+/// The same for the ground and the edge of a state's chip or band. The edge stays nearer a plain mix, since
+/// its light tints lie close to the edge of sRGB.
+const STATE_GROUND_RICHNESS: f32 = 1.4;
+const STATE_BORDER_RICHNESS: f32 = 1.15;
 
 /// How far the dark panel ground lies from the page towards black.
 const DARK_PANEL_DEPTH: f32 = 0.2;
@@ -72,12 +86,12 @@ const AQUA: System = System {
     xcode: Xcode {
         keyword: lch(0.4944, 0.1958, 331.08),
         string: lch(0.5247, 0.2018, 28.56),
-        comment: lch(0.523_505, 0.0274, 244.49),
+        comment: lch(0.523_505, 0.045, 244.49),
         function: lch(0.4634, 0.1758, 301.32),
-        type_name: lch(0.4109, 0.0938, 243.03),
+        type_name: lch(0.4109, 0.12, 243.03),
         number: lch(0.3933, 0.2627, 267.91),
-        attribute: lch(0.5071, 0.1031, 83.81),
-        property: lch(0.4985, 0.062, 205.73),
+        attribute: lch(0.5071, 0.125, 83.81),
+        property: lch(0.4985, 0.1, 205.73),
     },
 };
 
@@ -97,12 +111,12 @@ const DARK_AQUA: System = System {
     xcode: Xcode {
         keyword: lch(0.7069, 0.2007, 356.67),
         string: lch(0.7035, 0.1811, 27.72),
-        comment: lch(0.6336, 0.0236, 246.02),
+        comment: lch(0.6336, 0.04, 246.02),
         function: lch(0.6328, 0.1875, 302.44),
         type_name: lch(0.8278, 0.1212, 222.16),
-        number: lch(0.8007, 0.1089, 98.39),
-        attribute: lch(0.6645, 0.0959, 59.68),
-        property: lch(0.7226, 0.0843, 176.67),
+        number: lch(0.8007, 0.14, 98.39),
+        attribute: lch(0.6645, 0.13, 59.68),
+        property: lch(0.7226, 0.11, 176.67),
     },
 };
 
@@ -328,7 +342,6 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let far_end = label;
     // A colour Apple gives as the label colour at an alpha, laid over the page.
     let label_at = |alpha| mix(page, label, alpha);
-    let tinted = |color: Oklch, amount| mix(page, rgb(color), amount);
     let reading = |color: Rgba, grounds: &[Rgba]| {
         moved(color, far_end, |color| {
             grounds
@@ -393,7 +406,15 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let inset = label_at(system.quaternary_label_alpha);
     let hover = step(0.075);
     let pressed = rgb(system.unemphasized_selection);
-    let current = tinted(tint.base, 0.12);
+    let current = rich_tint(
+        page,
+        tint.base,
+        0.12,
+        match appearance {
+            Appearance::Light => 2.,
+            Appearance::Dark => 2.5,
+        },
+    );
     let laid = |top: Rgba| [page, surface, overlay, sidebar.start].map(|ground| over(top, ground));
     let grounds = [
         &[
@@ -420,12 +441,21 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         Appearance::Light => ([0.1, 0.2, 0.28], [0.1, 0.2, 0.28]),
         Appearance::Dark => ([0.085, 0.17, 0.25], [0.065, 0.14, 0.22]),
     };
-    let [removed_line, removed_gutter, removed_word] = removed_tints.map(|a| tinted(system.red, a));
-    let [added_line, added_gutter, added_word] = added_tints.map(|a| tinted(system.green, a));
+    let diff_tint =
+        |color: Oklch, amount| rich_tint(page, color, amount, diff_richness(appearance));
+    let [removed_line, removed_gutter, removed_word] =
+        removed_tints.map(|a| diff_tint(system.red, a));
+    let [added_line, added_gutter, added_word] = added_tints.map(|a| diff_tint(system.green, a));
     // A state's ground is a clear tint of its colour, not a wash: the chip reads as the colour it names.
-    let state_grounds = |color| match appearance {
-        Appearance::Light => [tinted(color, 0.2), tinted(color, 0.5)],
-        Appearance::Dark => [tinted(color, 0.14), tinted(color, 0.4)],
+    let state_grounds = |color| {
+        let (ground_amount, border_amount) = match appearance {
+            Appearance::Light => (0.2, 0.5),
+            Appearance::Dark => (0.14, 0.4),
+        };
+        [
+            rich_tint(page, color, ground_amount, STATE_GROUND_RICHNESS),
+            rich_tint(page, color, border_amount, STATE_BORDER_RICHNESS),
+        ]
     };
     let [success_background, success_border] = state_grounds(system.green);
     let [warning_background, warning_border] = match appearance {
@@ -453,7 +483,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         Appearance::Dark => 1.,
     };
     let vivid = |color: Oklch, grounds: &[Rgba]| {
-        deepened(rgb(color), end_lightness, |color| {
+        deepened(color, end_lightness, |color| {
             grounds
                 .iter()
                 .all(|ground| contrast(color, *ground) >= BODY_TEXT)
@@ -520,7 +550,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
             danger: rgb(system.red),
         }),
         current,
-        current_border: tinted(tint.base, 0.3),
+        current_border: rich_tint(page, tint.base, 0.3, 1.3),
         removed_line,
         added_line,
         removed_gutter,

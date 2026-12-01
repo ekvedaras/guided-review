@@ -25,7 +25,16 @@ impl Oklch {
     /// The colour of an 8-bit sRGB hex (0xRRGGBB), as the coordinates its OKLCH is written with.
     pub fn of_hex(hex: u32) -> Self {
         let [_, red, green, blue] = hex.to_be_bytes();
-        let linear = [red, green, blue].map(|channel| to_linear(f32::from(channel) / 255.));
+        Self::of_channels([red, green, blue].map(|channel| f32::from(channel) / 255.))
+    }
+
+    /// The colour of an sRGB colour, alpha left out.
+    pub fn of_rgba(color: Rgba) -> Self {
+        Self::of_channels([color.r, color.g, color.b])
+    }
+
+    fn of_channels(channels: [f32; 3]) -> Self {
+        let linear = channels.map(to_linear);
         let [lightness, green_red, blue_yellow] = oklab_of_linear(linear);
         let chroma = green_red.hypot(blue_yellow);
         let hue = if chroma < 1e-4 {
