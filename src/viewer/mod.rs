@@ -14,6 +14,7 @@ mod capability;
 mod carried;
 mod clone_offer;
 mod code_link;
+mod code_sample;
 mod comment_desk;
 mod comment_send;
 mod comments;
@@ -150,6 +151,7 @@ pub use clone_offer::{CloneJob, CloneOffer, CloneOfferState};
 pub use code_link::{
     CodeLink, CodeOnWeb, CodeOpener, Destination, IdeCaveat, NotInIde, Opened, WorkingCopy,
 };
+pub use code_sample::{SampleKind, SampleLine, code_sample};
 pub use comment_desk::{BoxState, CommentBox, CommentGesture, TextBox, land_elsewhere};
 pub use comment_send::{CommentOutcome, CommentRequest};
 pub use comments::Audience;

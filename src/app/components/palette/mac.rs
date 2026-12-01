@@ -487,6 +487,8 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         sizes: Sizes::MAC,
         fonts: *MAC_FONTS,
         background: page,
+        code_ground: page,
+        code_line_number: muted_text,
         sidebar,
         page_edge: PageEdge::Flush,
         control_style: ControlStyle::Filled(fills),

@@ -118,22 +118,29 @@ fn shortfalls_coded(theme: Theme, code: CodeTheme) -> Vec<String> {
             ("accent_fill_pressed", colors.accent_fill_pressed),
         ],
     );
+    // A theme's colours are measured on its own editor background; the default's on the page and cards too.
+    let page_and_card = [
+        ("background", colors.background),
+        ("surface", colors.surface),
+    ];
+    let code_grounds = [
+        ("code ground", colors.code_ground),
+        ("added_line", colors.added_line),
+        ("removed_line", colors.removed_line),
+    ];
     for capture in Capture::ALL {
-        on(
-            &format!("code {capture:?}"),
-            colors.code(capture),
-            &[
-                ("background", colors.background),
-                ("surface", colors.surface),
-                ("added_line", colors.added_line),
-                ("removed_line", colors.removed_line),
-            ],
-        );
+        let grounds = if code == CodeTheme::Default {
+            [&page_and_card[..], &code_grounds[..]].concat()
+        } else {
+            code_grounds.to_vec()
+        };
+        on(&format!("code {capture:?}"), colors.code(capture), &grounds);
     }
     on(
-        "muted_text",
-        colors.muted_text,
+        "code_line_number",
+        colors.code_line_number,
         &[
+            ("code ground", colors.code_ground),
             ("added_gutter", colors.added_gutter),
             ("removed_gutter", colors.removed_gutter),
         ],

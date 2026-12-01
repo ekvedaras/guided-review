@@ -1139,8 +1139,8 @@ impl OneStepLayout {
             }
             Scene::SettingsCodeLook => self.settings.update(cx, |settings, cx| {
                 settings.open(window, cx);
-                settings.stage_code_look(cx);
                 settings.stage_page(crate::viewer::SettingsPage::Code, cx);
+                settings.stage_code_look(cx);
             }),
             Scene::BoxRead => {
                 self.go_to_last_screen(cx);

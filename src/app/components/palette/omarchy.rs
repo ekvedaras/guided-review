@@ -125,6 +125,8 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
 
     Colors {
         background: page,
+        code_ground: page,
+        code_line_number: muted_text,
         sidebar,
         surface,
         surface_sheen,

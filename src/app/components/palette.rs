@@ -537,6 +537,10 @@ pub struct Colors {
     pub fonts: Fonts,
     /// The canvas and the ground of code.
     pub background: Rgba,
+    /// What the code boxes are drawn on: the diff and code of a file box, the code pane of the Files list and of the Definition card. The page's own ground unless a code theme brings its editor background.
+    pub code_ground: Rgba,
+    /// The line numbers in the gutters of code boxes: `muted_text`, moved to read on the theme's own gutter grounds.
+    pub code_line_number: Rgba,
     /// The coloured rail on the left, top to bottom; draw it with `sidebar_ground`.
     pub sidebar: Gradient,
     /// Whether the page lies on the sidebar, lifted and rounded, or flat against it as in Mail.
@@ -716,6 +720,8 @@ impl Colors {
             sizes: Sizes::OWN,
             fonts: *OS_FONTS,
             background: rgb(WHITE),
+            code_ground: rgb(WHITE),
+            code_line_number: muted_text,
             sidebar: Gradient::of(lch(0.9714, 0.0094, 279.69), lch(0.9457, 0.0189, 279.53)),
             surface: rgb(lch(0.9798, 0.0067, 277.16)),
             surface_sheen: rgb(lch(0.9624, 0.0094, 279.69)),
@@ -801,6 +807,8 @@ impl Colors {
             sizes: Sizes::OWN,
             fonts: *OS_FONTS,
             background: rgb(lch(0.2048, 0.0061, 271.11)),
+            code_ground: rgb(lch(0.2048, 0.0061, 271.11)),
+            code_line_number: muted_text,
             sidebar: Gradient::of(lch(0.2019, 0.0121, 277.81), lch(0.164, 0.0065, 271.)),
             surface: rgb(lch(0.2399, 0.0078, 274.62)),
             surface_sheen: rgb(lch(0.2266, 0.006, 271.15)),
@@ -902,13 +910,14 @@ impl Colors {
         let Some(scheme) = theme.scheme(appearance.look()) else {
             return self;
         };
-        let tinted = |color: Oklch, amount| mixing::mix(self.background, rgb(color), amount);
+        let ground = rgb(scheme.ground);
+        let tinted = |color: Oklch, amount| mixing::mix(ground, rgb(color), amount);
         let [line, gutter, word] = match appearance {
             Appearance::Light => [0.08, 0.16, 0.24],
             Appearance::Dark => [0.08, 0.17, 0.25],
         };
         let (added_line, removed_line) = (tinted(scheme.added, line), tinted(scheme.removed, line));
-        let grounds = [self.background, self.surface, added_line, removed_line];
+        let grounds = [ground, added_line, removed_line];
         let reading = |color: Oklch| {
             mixing::moved(rgb(color), self.text, |color| {
                 grounds
@@ -916,7 +925,18 @@ impl Colors {
                     .all(|ground| mixing::contrast(color, *ground) >= mixing::BODY_TEXT)
             })
         };
+        let gutters = [
+            ground,
+            tinted(scheme.added, gutter),
+            tinted(scheme.removed, gutter),
+        ];
         Self {
+            code_ground: ground,
+            code_line_number: mixing::moved(self.muted_text, self.text, |color| {
+                gutters
+                    .iter()
+                    .all(|ground| mixing::contrast(color, *ground) >= mixing::BODY_TEXT)
+            }),
             added_line,
             removed_line,
             added_gutter: tinted(scheme.added, gutter),

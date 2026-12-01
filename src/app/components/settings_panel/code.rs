@@ -10,13 +10,14 @@ use gpui::{
 use super::super::button::{ButtonKind, ButtonSize, icon_button, icon_label_button, switch};
 use super::super::icon::{Icon, sized_icon};
 use super::super::motion::pop_when_shown;
-use super::super::palette::{Colors, OnOffLook};
+use super::super::palette::{Colors, OnOffLook, Theme};
 use super::super::segmented::{Segment, SegmentLayout, Segmented};
 use super::{ClonePart, Editing, SettingsPanel, Slot, rising, setting_row};
 use crate::code_theme::CodeTheme;
 use crate::diff_layout::DiffLayout;
 use crate::ide::{IdeChoice, IdeTemplate};
 use crate::navigation::ServerAnswer;
+use crate::viewer::{SampleKind, code_sample};
 
 impl SettingsPanel {
     pub(super) fn ide(
@@ -224,31 +225,19 @@ impl SettingsPanel {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let chosen = editing.settings.code_theme();
-        let segments = CodeTheme::ALL
-            .into_iter()
-            .map(|theme| {
-                Segment::new(
-                    theme.config_text(),
-                    theme.label(),
-                    cx.listener(move |this, _, _, cx| {
+        let window_theme = Theme::active(cx);
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(colors.sizes.space.s3)
+            .children(CodeTheme::ALL.into_iter().map(|theme| {
+                let drawn = window_theme.colors_coded(theme);
+                theme_card(colors, &drawn, theme, theme == chosen).on_click(cx.listener(
+                    move |this, _, _, cx| {
                         this.edit(cx, |editing| editing.settings.set_code_theme(theme));
-                    }),
-                )
-            })
-            .collect();
-        setting_row(
-            colors,
-            "Theme",
-            div(),
-            Segmented::new(
-                "code-theme",
-                SegmentLayout::Row {
-                    segment_width: px(92.),
-                },
-                segments,
-            )
-            .picked(CodeTheme::ALL.iter().position(|theme| *theme == chosen)),
-        )
+                    },
+                ))
+            }))
     }
 
     pub(super) fn diff_layout(
@@ -594,6 +583,95 @@ fn ide_tile(
                 .text_color(ink)
                 .child(name),
         )
+        .child(pop_when_shown(
+            sized_icon(Icon::CircleCheck, colors.accent, px(16.))
+                .absolute()
+                .top(px(10.))
+                .right(px(10.)),
+            "tile-check",
+            is_on,
+        ))
+}
+
+/// One code theme: its name over a few lines of code drawn in it, on its own ground, for the
+/// window's light or dark. `drawn` is the window's colours with that theme in place.
+fn theme_card(
+    colors: &Colors,
+    drawn: &Colors,
+    theme: CodeTheme,
+    is_on: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let ink = if is_on { colors.accent } else { colors.text };
+    let sample = div()
+        .flex()
+        .flex_col()
+        .py(colors.sizes.space.s1p5)
+        .rounded(px(colors.radii.inner))
+        .border_1()
+        .border_color(colors.subtle_border)
+        .overflow_hidden()
+        .bg(drawn.code_ground)
+        .font_family(colors.fonts.code)
+        .with_text_size(colors.sizes.text.caption)
+        .children(code_sample().iter().map(|line| {
+            let row = div()
+                .flex()
+                .flex_none()
+                .whitespace_nowrap()
+                .px(colors.sizes.space.s2)
+                .text_color(drawn.text);
+            let row = match line.kind {
+                SampleKind::Context => row,
+                SampleKind::Added => row.bg(drawn.added_line),
+                SampleKind::Removed => row.bg(drawn.removed_line),
+            };
+            row.children(
+                line.pieces
+                    .iter()
+                    .map(|(text, capture)| div().text_color(drawn.code(*capture)).child(*text)),
+            )
+        }));
+    div()
+        .id(SharedString::from(format!(
+            "code-theme-{}",
+            theme.config_text()
+        )))
+        .role(gpui::Role::Button)
+        .aria_label(theme.label())
+        .aria_toggled(if is_on {
+            gpui::Toggled::True
+        } else {
+            gpui::Toggled::False
+        })
+        .relative()
+        .flex_none()
+        .w(gpui::relative(0.31))
+        .flex()
+        .flex_col()
+        .gap(colors.sizes.space.s2p5)
+        .p(colors.sizes.space.s3)
+        .rounded(px(colors.radii.control))
+        .border_1()
+        .cursor_pointer()
+        .map(|card| {
+            if is_on {
+                card.bg(colors.current).border_color(colors.accent_border)
+            } else {
+                card.bg(colors.raised_fill())
+                    .border_color(colors.border)
+                    .shadow(colors.control_shadow())
+                    .hover(|card| card.border_color(colors.accent_border))
+                    .active(|card| card.bg(colors.pressed).shadow_none())
+            }
+        })
+        .child(
+            div()
+                .with_text_size(colors.sizes.text.body)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(ink)
+                .child(theme.label()),
+        )
+        .child(sample)
         .child(pop_when_shown(
             sized_icon(Icon::CircleCheck, colors.accent, px(16.))
                 .absolute()

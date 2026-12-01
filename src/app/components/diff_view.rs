@@ -244,7 +244,7 @@ impl RenderOnce for DiffRow {
             _ if self.is_selected => colors.current_border,
             LineKind::Removed => colors.removed_gutter,
             LineKind::Added => colors.added_gutter,
-            LineKind::Context { .. } => colors.background,
+            LineKind::Context { .. } => colors.code_ground,
         };
         let edges = self.edges;
         let gutter = div()
@@ -258,7 +258,7 @@ impl RenderOnce for DiffRow {
             .text_color(if self.is_selected {
                 colors.text
             } else {
-                colors.muted_text
+                colors.code_line_number
             })
             .hover(|gutter| gutter.text_color(colors.accent))
             .tooltip(tooltip({
@@ -342,7 +342,7 @@ impl RenderOnce for DiffRow {
             _ if self.is_selected => fill.bg(colors.current),
             LineKind::Removed => fill.bg(colors.removed_line),
             LineKind::Added => fill.bg(colors.added_line),
-            LineKind::Context { .. } => fill,
+            LineKind::Context { .. } => fill.bg(colors.code_ground),
         };
         row.child(fill.child(gutter).child(comment_button).child(code))
     }

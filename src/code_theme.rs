@@ -16,10 +16,12 @@ pub enum CodeTheme {
     TokyoNight,
 }
 
-/// One theme in one look: a colour for each kind of code, and the hues the app tints its own
-/// page ground with for added and removed lines.
+/// One theme in one look: the editor background, a colour for each kind of code, and the hues the
+/// added and removed lines tint that background with.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CodeScheme {
+    /// The theme's own editor background, which the code boxes are drawn on.
+    pub ground: Oklch,
     pub keyword: Oklch,
     pub string: Oklch,
     pub comment: Oklch,
@@ -101,8 +103,8 @@ impl CodeTheme {
 
 /// The colours of each theme as its authors published them (checked 2026-12-01 against the theme
 /// projects' own files, `docs/wiki/oklch-palettes.md`), written in OKLCH to the digits that give the
-/// published hex again. Where one does not read on the app's grounds, `Colors::with_code_theme` moves it.
-const fn scheme(colors: [Oklch; 13], added: Oklch, removed: Oklch) -> CodeScheme {
+/// published hex again. Where one does not read on the theme's own ground, `Colors::with_code_theme` moves it.
+const fn scheme(ground: Oklch, colors: [Oklch; 13], added: Oklch, removed: Oklch) -> CodeScheme {
     let [
         keyword,
         string,
@@ -119,6 +121,7 @@ const fn scheme(colors: [Oklch; 13], added: Oklch, removed: Oklch) -> CodeScheme
         punctuation,
     ] = colors;
     CodeScheme {
+        ground,
         keyword,
         string,
         comment,
@@ -137,8 +140,9 @@ const fn scheme(colors: [Oklch; 13], added: Oklch, removed: Oklch) -> CodeScheme
     }
 }
 
-// Order: keyword, string, comment, function, type, number, constant, tag, attribute, property, variable, parameter, punctuation.
+// Order: ground, then keyword, string, comment, function, type, number, constant, tag, attribute, property, variable, parameter, punctuation.
 const GITHUB_LIGHT: CodeScheme = scheme(
+    lch(1.0000, 0.0000, 89.88),
     [
         lch(0.5517, 0.2051, 24.53),
         lch(0.321, 0.1084, 259.11),
@@ -158,6 +162,7 @@ const GITHUB_LIGHT: CodeScheme = scheme(
     lch(0.5517, 0.2051, 24.53),
 );
 const GITHUB_DARK: CodeScheme = scheme(
+    lch(0.1763, 0.0140, 258.36),
     [
         lch(0.7345, 0.1626, 25.78),
         lch(0.856, 0.0768, 244.09),
@@ -177,6 +182,7 @@ const GITHUB_DARK: CodeScheme = scheme(
     lch(0.6651, 0.2046, 26.96),
 );
 const ONE_LIGHT: CodeScheme = scheme(
+    lch(0.9851, 0.0000, 89.88),
     [
         lch(0.523_617, 0.211, 328.78),
         lch(0.6381, 0.1419, 143.46),
@@ -196,6 +202,7 @@ const ONE_LIGHT: CodeScheme = scheme(
     lch(0.6391, 0.1792, 28.34),
 );
 const ONE_DARK: CodeScheme = scheme(
+    lch(0.2925, 0.0157, 264.30),
     [
         lch(0.6936, 0.1635, 318.21),
         lch(0.7683, 0.1103, 133.),
@@ -215,6 +222,7 @@ const ONE_DARK: CodeScheme = scheme(
     lch(0.6709, 0.1448, 17.),
 );
 const SOLARIZED_LIGHT: CodeScheme = scheme(
+    lch(0.9735, 0.0261, 90.10),
     [
         lch(0.6444, 0.1508, 118.6),
         lch(0.6437, 0.1019, 187.38),
@@ -234,6 +242,7 @@ const SOLARIZED_LIGHT: CodeScheme = scheme(
     lch(0.5863, 0.2064, 27.12),
 );
 const SOLARIZED_DARK: CodeScheme = scheme(
+    lch(0.2673, 0.0486, 219.82),
     [
         lch(0.6444, 0.1508, 118.6),
         lch(0.6437, 0.1019, 187.38),
@@ -253,6 +262,7 @@ const SOLARIZED_DARK: CodeScheme = scheme(
     lch(0.5863, 0.2064, 27.12),
 );
 const GRUVBOX_LIGHT: CodeScheme = scheme(
+    lch(0.9555, 0.0555, 96.15),
     [
         lch(0.4374, 0.1789, 28.26),
         lch(0.5463, 0.1124, 106.46),
@@ -272,6 +282,7 @@ const GRUVBOX_LIGHT: CodeScheme = scheme(
     lch(0.5458, 0.203, 28.66),
 );
 const GRUVBOX_DARK: CodeScheme = scheme(
+    lch(0.2768, 0.0000, 89.88),
     [
         lch(0.6597, 0.2175, 30.39),
         lch(0.7652, 0.1581, 110.83),
@@ -291,6 +302,7 @@ const GRUVBOX_DARK: CodeScheme = scheme(
     lch(0.5458, 0.203, 28.66),
 );
 const CATPPUCCIN_LATTE: CodeScheme = scheme(
+    lch(0.9578, 0.0058, 264.53),
     [
         lch(0.5547, 0.2503, 297.02),
         lch(0.625, 0.1772, 140.44),
@@ -310,6 +322,7 @@ const CATPPUCCIN_LATTE: CodeScheme = scheme(
     lch(0.5505, 0.2155, 19.81),
 );
 const CATPPUCCIN_MOCHA: CodeScheme = scheme(
+    lch(0.2429, 0.0304, 283.91),
     [
         lch(0.7871, 0.1187, 304.77),
         lch(0.8577, 0.1092, 142.72),
@@ -329,6 +342,7 @@ const CATPPUCCIN_MOCHA: CodeScheme = scheme(
     lch(0.7556, 0.1297, 2.76),
 );
 const TOKYO_NIGHT_DAY: CodeScheme = scheme(
+    lch(0.9135, 0.0068, 277.16),
     [
         lch(0.5152, 0.1779, 299.17),
         lch(0.5249, 0.0929, 130.28),
@@ -348,6 +362,7 @@ const TOKYO_NIGHT_DAY: CodeScheme = scheme(
     lch(0.6337, 0.2326, 11.57),
 );
 const TOKYO_NIGHT: CodeScheme = scheme(
+    lch(0.2263, 0.0214, 280.49),
     [
         lch(0.6555, 0.1367, 299.14),
         lch(0.7953, 0.1395, 130.14),

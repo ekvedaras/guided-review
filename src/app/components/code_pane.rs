@@ -96,6 +96,7 @@ impl CodePaneScroll {
             .flex_none()
             .flex()
             .flex_col()
+            .bg(colors.code_ground)
             .border_l_1()
             .border_color(colors.subtle_border)
             .child(
