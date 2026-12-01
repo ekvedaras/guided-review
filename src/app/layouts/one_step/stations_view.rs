@@ -43,7 +43,6 @@ const fn icon_of(kind: StationKind) -> Icon {
     match kind {
         StationKind::Tour => Icon::Sparkles,
         StationKind::AiReview => Icon::ListChecks,
-        StationKind::Fixes => Icon::Zap,
         StationKind::YourReview => Icon::Send,
         StationKind::Host => Icon::Globe,
     }
@@ -528,11 +527,11 @@ impl OneStepLayout {
                 has_body
                     .then(|| Self::ai_review_block(colors, ai_review, cx).into_any_element())
                     .into_iter()
-                    .collect()
-            }
-            StationKind::Fixes => {
-                Self::send_fixes_button(colors, sidebar.ai_review.fixes_to_send, cx)
-                    .into_iter()
+                    .chain(Self::send_fixes_button(
+                        colors,
+                        sidebar.ai_review.fixes_to_send,
+                        cx,
+                    ))
                     .collect()
             }
             StationKind::YourReview => {

@@ -516,6 +516,21 @@ fn open_findings_make_the_ai_review_wait_for_the_reviewer() {
     );
 }
 
+#[test]
+fn the_ai_review_station_also_says_how_the_fixes_stand() {
+    let shop = Shop::with_findings(&[on_line("a", 1, "First."), on_line("b", 2, "Second.")]);
+    let mut review = shop.open();
+    review.add_to_fixes(&[id("a"), id("b")]);
+
+    let stations = review.stations(&TourAgentState::None, std::time::SystemTime::now());
+
+    let ai_review = stations.get(StationKind::AiReview).unwrap();
+    assert_eq!(
+        (ai_review.health, ai_review.state.as_str()),
+        (StationHealth::Waiting, "2 findings · 2 to send")
+    );
+}
+
 /// A fix request that the tour agent has started on and then asked the reviewer about.
 fn asked_by_the_tour_agent(
     shop: &Shop,

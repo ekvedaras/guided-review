@@ -52,7 +52,7 @@ fn of(stations: &[(StationKind, StationHealth)]) -> Stations {
 fn the_card_opens_on_the_station_that_failed_before_one_that_waits() {
     let stations = of(&[
         (StationKind::Tour, StationHealth::Done),
-        (StationKind::Fixes, StationHealth::Waiting),
+        (StationKind::AiReview, StationHealth::Waiting),
         (StationKind::Host, StationHealth::Failed),
     ]);
 
@@ -99,14 +99,17 @@ fn a_picked_station_opens_whatever_else_needs_the_reviewer() {
     ]);
 
     assert_eq!(stations.open(Some(StationKind::Tour)), StationKind::Tour);
-    assert_eq!(stations.open(Some(StationKind::Fixes)), StationKind::Host);
+    assert_eq!(
+        stations.open(Some(StationKind::AiReview)),
+        StationKind::Host
+    );
 }
 
 #[test]
 fn every_other_station_that_needs_the_reviewer_is_named_under_the_card() {
     let stations = of(&[
         (StationKind::Tour, StationHealth::Working),
-        (StationKind::Fixes, StationHealth::Waiting),
+        (StationKind::AiReview, StationHealth::Waiting),
         (StationKind::YourReview, StationHealth::Done),
         (StationKind::Host, StationHealth::Failed),
     ]);
@@ -116,7 +119,7 @@ fn every_other_station_that_needs_the_reviewer_is_named_under_the_card() {
         .map(|station| station.kind)
         .collect();
 
-    assert_eq!(named, [StationKind::Fixes]);
+    assert_eq!(named, [StationKind::AiReview]);
 }
 
 #[test]
@@ -187,7 +190,6 @@ fn a_fresh_review_of_a_pr_has_every_station_and_nothing_started() {
         [
             StationKind::Tour,
             StationKind::AiReview,
-            StationKind::Fixes,
             StationKind::YourReview,
             StationKind::Host,
         ]
@@ -199,10 +201,6 @@ fn a_fresh_review_of_a_pr_has_every_station_and_nothing_started() {
     assert_eq!(
         station(&stations, StationKind::AiReview),
         (StationHealth::NotStarted, "not run".to_owned())
-    );
-    assert_eq!(
-        station(&stations, StationKind::Fixes),
-        (StationHealth::NotStarted, "none asked".to_owned())
     );
     assert_eq!(
         station(&stations, StationKind::Host),
