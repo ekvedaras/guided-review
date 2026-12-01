@@ -240,7 +240,7 @@ impl OneStepLayout {
                             let is_selected =
                                 selected.is_some_and(|rows| rows.contains(index, &line.location));
                             self.diff_row(
-                                line.clone(),
+                                Arc::clone(line),
                                 index,
                                 BoxEdges::default(),
                                 is_selected,

@@ -24,16 +24,16 @@ impl Oklch {
 
     /// The colour of an 8-bit sRGB hex (0xRRGGBB), as the coordinates its OKLCH is written with.
     pub fn of_hex(hex: u32) -> Self {
-        let [_, r, g, b] = hex.to_be_bytes();
-        let linear = [r, g, b].map(|channel| to_linear(f32::from(channel) / 255.));
-        let [l, a, b] = oklab_of_linear(linear);
-        let chroma = a.hypot(b);
+        let [_, red, green, blue] = hex.to_be_bytes();
+        let linear = [red, green, blue].map(|channel| to_linear(f32::from(channel) / 255.));
+        let [lightness, green_red, blue_yellow] = oklab_of_linear(linear);
+        let chroma = green_red.hypot(blue_yellow);
         let hue = if chroma < 1e-4 {
             0.
         } else {
-            b.atan2(a).to_degrees().rem_euclid(360.)
+            blue_yellow.atan2(green_red).to_degrees().rem_euclid(360.)
         };
-        Self::new(l, chroma, hue)
+        Self::new(lightness, chroma, hue)
     }
 
     /// The 8-bit sRGB hex nearest this colour, alpha left out.
@@ -135,25 +135,26 @@ fn from_linear(channel: f32) -> f32 {
     }
 }
 
-fn oklab_of_linear([r, g, b]: [f32; 3]) -> [f32; 3] {
-    let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
-    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
-    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+/// Oklab's cone responses: long, medium and short wavelengths.
+fn oklab_of_linear([red, green, blue]: [f32; 3]) -> [f32; 3] {
+    let long = (0.412_221_47 * red + 0.536_332_55 * green + 0.051_445_995 * blue).cbrt();
+    let medium = (0.211_903_5 * red + 0.680_699_5 * green + 0.107_396_96 * blue).cbrt();
+    let short = (0.088_302_46 * red + 0.281_718_85 * green + 0.629_978_7 * blue).cbrt();
     [
-        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
-        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
-        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+        0.210_454_26 * long + 0.793_617_8 * medium - 0.004_072_047 * short,
+        1.977_998_5 * long - 2.428_592_2 * medium + 0.450_593_7 * short,
+        0.025_904_037 * long + 0.782_771_77 * medium - 0.808_675_77 * short,
     ]
 }
 
-fn linear_of_oklab([lightness, a, b]: [f32; 3]) -> [f32; 3] {
-    let l = (lightness + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
-    let m = (lightness - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
-    let s = (lightness - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
+fn linear_of_oklab([lightness, green_red, blue_yellow]: [f32; 3]) -> [f32; 3] {
+    let long = (lightness + 0.396_337_78 * green_red + 0.215_803_76 * blue_yellow).powi(3);
+    let medium = (lightness - 0.105_561_346 * green_red - 0.063_854_17 * blue_yellow).powi(3);
+    let short = (lightness - 0.089_484_18 * green_red - 1.291_485_5 * blue_yellow).powi(3);
     [
-        4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_93 * s,
-        -1.268_438 * l + 2.609_757_4 * m - 0.341_319_4 * s,
-        -0.004_196_086 * l - 0.703_418_6 * m + 1.707_614_7 * s,
+        4.076_741_7 * long - 3.307_711_6 * medium + 0.230_969_93 * short,
+        -1.268_438 * long + 2.609_757_4 * medium - 0.341_319_4 * short,
+        -0.004_196_086 * long - 0.703_418_6 * medium + 1.707_614_7 * short,
     ]
 }
 

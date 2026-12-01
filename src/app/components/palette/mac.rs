@@ -72,7 +72,7 @@ const AQUA: System = System {
     xcode: Xcode {
         keyword: lch(0.4944, 0.1958, 331.08),
         string: lch(0.5247, 0.2018, 28.56),
-        comment: lch(0.5235, 0.0274, 244.49),
+        comment: lch(0.523_505, 0.0274, 244.49),
         function: lch(0.4634, 0.1758, 301.32),
         type_name: lch(0.4109, 0.0938, 243.03),
         number: lch(0.3933, 0.2627, 267.91),

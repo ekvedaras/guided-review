@@ -178,7 +178,7 @@ const GITHUB_DARK: CodeScheme = scheme(
 );
 const ONE_LIGHT: CodeScheme = scheme(
     [
-        lch(0.5236, 0.211, 328.78),
+        lch(0.523_617, 0.211, 328.78),
         lch(0.6381, 0.1419, 143.46),
         lch(0.71, 0.0087, 278.58),
         lch(0.6017, 0.193, 263.25),

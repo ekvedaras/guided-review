@@ -96,11 +96,11 @@ fn code_rows(page: &Page) -> Vec<String> {
 #[test]
 fn side_by_side_pairs_a_removed_line_with_the_added_line_that_replaces_it() {
     let mut review = open_on_the_code();
-    assert!(code_rows(&review.page()).contains(&"-5".to_owned()));
+    assert!(code_rows(review.page()).contains(&"-5".to_owned()));
 
     review.display_options_mut().toggle_diff_layout();
 
-    let rows = code_rows(&review.page());
+    let rows = code_rows(review.page());
     assert!(rows.contains(&" 4| 4".to_owned()), "{rows:?}");
     assert!(rows.contains(&"-5|+5".to_owned()), "{rows:?}");
     assert!(!rows.contains(&"-5".to_owned()), "{rows:?}");
@@ -112,7 +112,7 @@ fn side_by_side_leaves_the_left_empty_beside_an_added_line() {
 
     review.display_options_mut().toggle_diff_layout();
 
-    let rows = code_rows(&review.page());
+    let rows = code_rows(review.page());
     assert!(rows.contains(&"|+16".to_owned()), "{rows:?}");
 }
 
