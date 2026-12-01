@@ -200,6 +200,22 @@ fn the_config_names_the_layout_reviews_open_with_and_a_typo_is_unified() {
 }
 
 #[test]
+fn a_saved_layout_switches_a_review_that_is_already_open() {
+    let mut review = open_on_the_code();
+    assert_eq!(review.display_options().diff_layout(), DiffLayout::Unified);
+
+    review
+        .display_options_mut()
+        .use_saved(&Config::from_text("diff_layout = \"side_by_side\"").unwrap());
+
+    assert_eq!(
+        review.display_options().diff_layout(),
+        DiffLayout::SideBySide
+    );
+    assert!(code_rows(review.page()).contains(&"-5|+5".to_owned()));
+}
+
+#[test]
 fn settings_save_the_layout_and_drop_the_key_for_unified() {
     let home = tempfile::TempDir::new().unwrap();
     let path = home.path().join(".config/guided-review/config.toml");

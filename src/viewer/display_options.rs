@@ -137,6 +137,12 @@ impl DisplayOptions {
         self.diff_layout = config.diff_layout();
     }
 
+    /// What the reviewer just saved in Settings, for a review that is already open. Only the layout:
+    /// a reopen would reset the rest of what the reviewer toggled.
+    pub fn use_saved(&mut self, config: &Config) {
+        self.diff_layout = config.diff_layout();
+    }
+
     pub fn toggle_diff_layout(&mut self) {
         self.diff_layout = self.diff_layout.toggled();
     }

@@ -915,6 +915,10 @@ impl OneStepLayout {
         self.settings
             .update(cx, |settings, cx| settings.close(window, cx));
         post_toast(cx, ToastTone::Success, "Settings saved");
+        let folders = cx.global::<PrSwitching>().folders.clone();
+        if let Ok(config) = crate::config::Config::load_from(&folders) {
+            self.change_review(cx, |review| review.display_options_mut().use_saved(&config));
+        }
         let in_flight = self.in_flight(cx);
         let reopen = self.reopen_after_save.saved(in_flight);
         self.reopen_if_due(reopen, cx);
