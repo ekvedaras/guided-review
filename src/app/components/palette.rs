@@ -20,10 +20,11 @@ use crate::update::running_build;
 
 use gpui::{
     App, Background, BoxShadow, Global, Pixels, Rgba, Window, WindowAppearance, linear_color_stop,
-    linear_gradient, px, rgb,
+    linear_gradient, px,
 };
 
 use crate::code_theme::CodeTheme;
+use crate::oklch::{Oklch, lch, rgb};
 use crate::viewer::{Capture, ReadProgress};
 
 /// The families a theme sets its text and its code in. gpui has no usable default font outside Zed,
@@ -344,120 +345,136 @@ fn system_accent() -> MacAccent {
     reason = "the ladders are kept whole, so a role can move a step without a new colour"
 )]
 mod ladder {
-    pub const WHITE: u32 = 0xffffff;
-    pub const BLACK: u32 = 0x000000;
+    use crate::oklch::{Oklch, lch};
+
+    pub const WHITE: Oklch = lch(1., 0., 0.);
+    pub const BLACK: Oklch = lch(0., 0., 0.);
 
     /// Neutral, tinted to the brand hue.
     pub mod ink {
-        pub const S0: u32 = 0xfdfdfe;
-        pub const S1: u32 = 0xf8f9fd;
-        pub const S2: u32 = 0xf2f3fa;
-        pub const S3: u32 = 0xe9ebf3;
-        pub const S4: u32 = 0xdbdde7;
-        pub const S5: u32 = 0xc4c7d2;
-        pub const S6: u32 = 0xa1a4b2;
-        pub const S7: u32 = 0x7c7f8e;
-        pub const S8: u32 = 0x5f6271;
-        pub const S9: u32 = 0x494c5c;
-        pub const S10: u32 = 0x353848;
-        pub const S11: u32 = 0x272a39;
-        pub const S12: u32 = 0x1d202d;
-        pub const S13: u32 = 0x151724;
-        pub const S14: u32 = 0x0e111c;
-        pub const S15: u32 = 0x080a14;
+        use crate::oklch::{Oklch, lch};
+
+        pub const S0: Oklch = lch(0.9943, 0.0013, 286.38);
+        pub const S1: Oklch = lch(0.9825, 0.0054, 274.97);
+        pub const S2: Oklch = lch(0.9654, 0.0094, 279.69);
+        pub const S3: Oklch = lch(0.9409, 0.011, 274.89);
+        pub const S4: Oklch = lch(0.8989, 0.0138, 277.05);
+        pub const S5: Oklch = lch(0.8306, 0.0156, 273.81);
+        pub const S6: Oklch = lch(0.7207, 0.0205, 276.22);
+        pub const S7: Oklch = lch(0.599, 0.023, 276.7);
+        pub const S8: Oklch = lch(0.4989, 0.0241, 276.54);
+        pub const S9: Oklch = lch(0.42, 0.0269, 276.83);
+        pub const S10: Oklch = lch(0.3445, 0.0283, 276.51);
+        pub const S11: Oklch = lch(0.2888, 0.0278, 275.73);
+        pub const S12: Oklch = lch(0.2466, 0.0252, 274.34);
+        pub const S13: Oklch = lch(0.2091, 0.026, 277.16);
+        pub const S14: Oklch = lch(0.1803, 0.0232, 272.17);
+        pub const S15: Oklch = lch(0.1481, 0.022, 274.21);
     }
 
     /// Brand and action.
     pub mod iris {
-        pub const S50: u32 = 0xf4f7fe;
-        pub const S100: u32 = 0xe7ecfe;
-        pub const S200: u32 = 0xd1dbff;
-        pub const S300: u32 = 0xb2c0ff;
-        pub const S400: u32 = 0x92a1fe;
-        pub const S500: u32 = 0x767efe;
-        pub const S600: u32 = 0x605eeb;
-        pub const S700: u32 = 0x4e48c0;
-        pub const S800: u32 = 0x3d3793;
-        pub const S900: u32 = 0x2a275e;
-        pub const S950: u32 = 0x1c1c34;
+        use crate::oklch::{Oklch, lch};
+
+        pub const S50: Oklch = lch(0.9759, 0.0099, 267.36);
+        pub const S100: Oklch = lch(0.9446, 0.0249, 273.5);
+        pub const S200: Oklch = lch(0.8953, 0.0507, 273.1);
+        pub const S300: Oklch = lch(0.8195, 0.0903, 274.55);
+        pub const S400: Oklch = lch(0.7357, 0.1355, 275.6);
+        pub const S500: Oklch = lch(0.6501, 0.1869, 277.16);
+        pub const S600: Oklch = lch(0.5651, 0.2067, 278.11);
+        pub const S700: Oklch = lch(0.4806, 0.1816, 279.3);
+        pub const S800: Oklch = lch(0.4002, 0.1462, 280.42);
+        pub const S900: Oklch = lch(0.3094, 0.095, 281.75);
+        pub const S950: Oklch = lch(0.2395, 0.0455, 282.42);
     }
 
     /// The trail's far end, and information.
     pub mod azure {
-        pub const S50: u32 = 0xf0f8fe;
-        pub const S100: u32 = 0xddf0fe;
-        pub const S200: u32 = 0xbce2fe;
-        pub const S300: u32 = 0x86cdfe;
-        pub const S400: u32 = 0x42b4f9;
-        pub const S500: u32 = 0x0399e0;
-        pub const S600: u32 = 0x027eb9;
-        pub const S700: u32 = 0x026494;
-        pub const S800: u32 = 0x034d73;
-        pub const S900: u32 = 0x013450;
-        pub const S950: u32 = 0x0d212f;
+        use crate::oklch::{Oklch, lch};
+
+        pub const S50: Oklch = lch(0.9749, 0.0117, 239.9);
+        pub const S100: Oklch = lch(0.9453, 0.0277, 239.66);
+        pub const S200: Oklch = lch(0.8947, 0.0555, 240.18);
+        pub const S300: Oklch = lch(0.8196, 0.0995, 239.73);
+        pub const S400: Oklch = lch(0.7359, 0.1418, 239.75);
+        pub const S500: Oklch = lch(0.6512, 0.1486, 239.98);
+        pub const S600: Oklch = lch(0.5652, 0.1284, 239.75);
+        pub const S700: Oklch = lch(0.4796, 0.1088, 239.8);
+        pub const S800: Oklch = lch(0.4007, 0.09, 239.86);
+        pub const S900: Oklch = lch(0.3101, 0.0704, 240.14);
+        pub const S950: Oklch = lch(0.2385, 0.0375, 241.24);
     }
 
     pub mod green {
-        pub const S50: u32 = 0xeafdee;
-        pub const S100: u32 = 0xd7f6de;
-        pub const S200: u32 = 0xb9ebc5;
-        pub const S300: u32 = 0x8cd9a1;
-        pub const S400: u32 = 0x59c27b;
-        pub const S500: u32 = 0x1aaa5a;
-        pub const S600: u32 = 0x078d48;
-        pub const S700: u32 = 0x037138;
-        pub const S800: u32 = 0x02572a;
-        pub const S900: u32 = 0x063b1c;
-        pub const S950: u32 = 0x112416;
+        use crate::oklch::{Oklch, lch};
+
+        pub const S50: Oklch = lch(0.976, 0.028, 151.94);
+        pub const S100: Oklch = lch(0.9443, 0.0455, 152.16);
+        pub const S200: Oklch = lch(0.8951, 0.073, 152.05);
+        pub const S300: Oklch = lch(0.8203, 0.11, 152.03);
+        pub const S400: Oklch = lch(0.7337, 0.1422, 151.93);
+        pub const S500: Oklch = lch(0.6491, 0.1636, 152.09);
+        pub const S600: Oklch = lch(0.5643, 0.1461, 152.16);
+        pub const S700: Oklch = lch(0.4809, 0.1252, 152.07);
+        pub const S800: Oklch = lch(0.4005, 0.1039, 152.2);
+        pub const S900: Oklch = lch(0.3107, 0.0763, 152.08);
+        pub const S950: Oklch = lch(0.2391, 0.0368, 151.24);
     }
 
     pub mod red {
-        pub const S50: u32 = 0xfef4f3;
-        pub const S100: u32 = 0xfee7e4;
-        pub const S200: u32 = 0xffcfca;
-        pub const S300: u32 = 0xfeaba4;
-        pub const S400: u32 = 0xff7b74;
-        pub const S500: u32 = 0xee514f;
-        pub const S600: u32 = 0xd03034;
-        pub const S700: u32 = 0xaa2025;
-        pub const S800: u32 = 0x821a1d;
-        pub const S900: u32 = 0x551918;
-        pub const S950: u32 = 0x311615;
+        use crate::oklch::{Oklch, lch};
+
+        pub const S50: Oklch = lch(0.9747, 0.0109, 24.32);
+        pub const S100: Oklch = lch(0.9457, 0.0256, 26.53);
+        pub const S200: Oklch = lch(0.8947, 0.055, 25.16);
+        pub const S300: Oklch = lch(0.8199, 0.099, 24.76);
+        pub const S400: Oklch = lch(0.7349, 0.1623, 24.92);
+        pub const S500: Oklch = lch(0.65, 0.1936, 24.92);
+        pub const S600: Oklch = lch(0.5641, 0.196, 25.09);
+        pub const S700: Oklch = lch(0.4807, 0.1731, 25.24);
+        pub const S800: Oklch = lch(0.3988, 0.1388, 24.94);
+        pub const S900: Oklch = lch(0.3104, 0.0895, 24.81);
+        pub const S950: Oklch = lch(0.2391, 0.0439, 23.11);
     }
 
     pub mod amber {
-        pub const S50: u32 = 0xfff6e3;
-        pub const S100: u32 = 0xfbebcd;
-        pub const S200: u32 = 0xf3d9a9;
-        pub const S300: u32 = 0xe6bd74;
-        pub const S400: u32 = 0xd59e35;
-        pub const S500: u32 = 0xbc8304;
-        pub const S600: u32 = 0x9c6b05;
-        pub const S700: u32 = 0x7e5402;
-        pub const S800: u32 = 0x633f00;
-        pub const S900: u32 = 0x442a01;
-        pub const S950: u32 = 0x2a1c0c;
+        use crate::oklch::{Oklch, lch};
+
+        pub const S50: Oklch = lch(0.9751, 0.0268, 85.66);
+        pub const S100: Oklch = lch(0.9451, 0.043, 83.22);
+        pub const S200: Oklch = lch(0.8952, 0.0687, 82.67);
+        pub const S300: Oklch = lch(0.8189, 0.1028, 80.96);
+        pub const S400: Oklch = lch(0.7337, 0.1335, 79.52);
+        pub const S500: Oklch = lch(0.6507, 0.1349, 77.79);
+        pub const S600: Oklch = lch(0.5648, 0.1169, 76.74);
+        pub const S700: Oklch = lch(0.4801, 0.1004, 75.23);
+        pub const S800: Oklch = lch(0.3999, 0.0852, 72.91);
+        pub const S900: Oklch = lch(0.3098, 0.0652, 72.59);
+        pub const S950: Oklch = lch(0.2398, 0.0347, 68.55);
     }
 
     /// Code constants only.
     pub mod orchid {
-        pub const S50: u32 = 0xfff2ff;
-        pub const S100: u32 = 0xfee3ff;
-        pub const S200: u32 = 0xf9cafb;
-        pub const S300: u32 = 0xeca8f0;
-        pub const S400: u32 = 0xdb83e0;
-        pub const S500: u32 = 0xc561cc;
-        pub const S600: u32 = 0xaa44b1;
-        pub const S700: u32 = 0x89338f;
-        pub const S800: u32 = 0x69286e;
-        pub const S900: u32 = 0x451f48;
-        pub const S950: u32 = 0x29182a;
+        use crate::oklch::{Oklch, lch};
+
+        pub const S50: Oklch = lch(0.975, 0.022, 325.74);
+        pub const S100: Oklch = lch(0.946, 0.047, 324.86);
+        pub const S200: Oklch = lch(0.8947, 0.0829, 324.94);
+        pub const S300: Oklch = lch(0.8193, 0.1226, 324.74);
+        pub const S400: Oklch = lch(0.7353, 0.1598, 325.11);
+        pub const S500: Oklch = lch(0.651, 0.1834, 324.9);
+        pub const S600: Oklch = lch(0.5652, 0.1877, 325.09);
+        pub const S700: Oklch = lch(0.48, 0.1638, 325.07);
+        pub const S800: Oklch = lch(0.4004, 0.1314, 324.78);
+        pub const S900: Oklch = lch(0.311, 0.0847, 324.57);
+        pub const S950: Oklch = lch(0.2396, 0.0415, 324.85);
     }
 }
 
 use ladder::{BLACK, WHITE, amber, azure, green, ink, iris, red};
 
-fn translucent(hex: u32, alpha: f32) -> Rgba {
+fn translucent(hex: Oklch, alpha: f32) -> Rgba {
     rgb(hex).opacity(alpha)
 }
 
@@ -469,7 +486,7 @@ pub struct Gradient {
 }
 
 impl Gradient {
-    fn of(start: u32, end: u32) -> Self {
+    fn of(start: Oklch, end: Oklch) -> Self {
         Self {
             start: rgb(start),
             end: rgb(end),
@@ -693,43 +710,46 @@ impl Colors {
 
     fn light() -> Self {
         let text = rgb(ink::S13);
-        let muted_text = rgb(0x5a5d6c);
+        let muted_text = rgb(lch(0.4812, 0.0243, 276.51));
         Self {
             radii: Radii::OWN,
             sizes: Sizes::OWN,
             fonts: *OS_FONTS,
             background: rgb(WHITE),
-            sidebar: Gradient::of(0xf4f5fc, 0xeaecfa),
-            surface: rgb(0xf7f8fd),
-            surface_sheen: rgb(0xf1f2f9),
+            sidebar: Gradient::of(lch(0.9714, 0.0094, 279.69), lch(0.9457, 0.0189, 279.53)),
+            surface: rgb(lch(0.9798, 0.0067, 277.16)),
+            surface_sheen: rgb(lch(0.9624, 0.0094, 279.69)),
             overlay: rgb(WHITE),
             raised: Gradient::of(WHITE, ink::S2),
-            inset: rgb(0xeceef6),
+            inset: rgb(lch(0.9499, 0.0109, 274.89)),
             accent_border: rgb(iris::S300),
             icon_tile: Gradient::of(iris::S100, azure::S100),
             success_fill: Gradient::of(green::S50, green::S100),
-            hover: rgb(0xeceef6),
+            hover: rgb(lch(0.9499, 0.0109, 274.89)),
             pressed: rgb(ink::S4),
-            border: rgb(0xc9ccd8),
-            subtle_border: rgb(0xe3e5ee),
-            inline_code: rgb(0xdfe3ef),
+            border: rgb(lch(0.8465, 0.0169, 274.78)),
+            subtle_border: rgb(lch(0.923, 0.0123, 276.09)),
+            inline_code: rgb(lch(0.9163, 0.0168, 271.23)),
             text,
             sidebar_text: rgb(ink::S10),
             muted_text,
-            current: rgb(0xe4e8fe),
+            current: rgb(lch(0.9346, 0.03, 277.6)),
             current_border: rgb(iris::S200),
             text_selection: rgb(iris::S200),
             search_match: rgb(iris::S700),
             vivid_marks: None,
-            removed_line: rgb(0xfee9e6),
-            added_line: rgb(0xe4f8e9),
-            removed_gutter: rgb(0xffd2cd),
-            added_gutter: rgb(0xc8f0d2),
-            removed_word: rgb(0xffc4bd),
-            added_word: rgb(0xb4ebc2),
+            removed_line: rgb(lch(0.95, 0.0234, 27.34)),
+            added_line: rgb(lch(0.9603, 0.0289, 153.36)),
+            removed_gutter: rgb(lch(0.901, 0.0514, 25.56)),
+            added_gutter: rgb(lch(0.9186, 0.058, 152.75)),
+            removed_word: rgb(lch(0.8713, 0.0687, 26.31)),
+            added_word: rgb(lch(0.8913, 0.0794, 152.4)),
             accent: rgb(iris::S700),
             accent_fill: Gradient::of(iris::S600, iris::S700),
-            accent_fill_hover: Gradient::of(0x6462ee, 0x5650cc),
+            accent_fill_hover: Gradient::of(
+                lch(0.577, 0.2049, 278.46),
+                lch(0.5098, 0.1858, 279.68),
+            ),
             accent_fill_pressed: rgb(iris::S700),
             on_accent_fill: rgb(WHITE),
             merged_fill: rgb(iris::S700),
@@ -752,17 +772,17 @@ impl Colors {
             control_style: ControlStyle::Outlined,
             card_shadow: translucent(ink::S15, 0.06),
             control_shadow: translucent(ink::S15, 0.12),
-            page_wash: Gradient::of(0xeff1fe, WHITE),
+            page_wash: Gradient::of(lch(0.9604, 0.0175, 279.06), WHITE),
             checker_light: rgb(WHITE),
             checker_dark: rgb(ink::S3),
             code: CodeColors {
                 keyword: rgb(iris::S700),
                 string: rgb(green::S700),
-                comment: rgb(0x686b7a),
+                comment: rgb(lch(0.5305, 0.0237, 276.6)),
                 function: rgb(azure::S700),
                 type_name: rgb(amber::S700),
-                number: rgb(0x9c2f8f),
-                constant: rgb(0x9c2f8f),
+                number: rgb(lch(0.504, 0.1799, 333.1)),
+                constant: rgb(lch(0.504, 0.1799, 333.1)),
                 tag: rgb(green::S800),
                 attribute: rgb(azure::S700),
                 property: rgb(azure::S700),
@@ -774,45 +794,45 @@ impl Colors {
     }
 
     fn dark() -> Self {
-        let text = rgb(0xeaeaed);
-        let muted_text = rgb(0xa4a4a9);
+        let text = rgb(lch(0.9379, 0.004, 286.32));
+        let muted_text = rgb(lch(0.7202, 0.0072, 286.22));
         Self {
             radii: Radii::OWN,
             sizes: Sizes::OWN,
             fonts: *OS_FONTS,
-            background: rgb(0x16171a),
-            sidebar: Gradient::of(0x15161c, 0x0d0e11),
-            surface: rgb(0x1e1f23),
-            surface_sheen: rgb(0x1b1c1f),
-            overlay: rgb(0x202125),
-            raised: Gradient::of(0x2d2e33, 0x25262b),
-            inset: rgb(0x121316),
+            background: rgb(lch(0.2048, 0.0061, 271.11)),
+            sidebar: Gradient::of(lch(0.2019, 0.0121, 277.81), lch(0.164, 0.0065, 271.)),
+            surface: rgb(lch(0.2399, 0.0078, 274.62)),
+            surface_sheen: rgb(lch(0.2266, 0.006, 271.15)),
+            overlay: rgb(lch(0.2484, 0.0077, 274.64)),
+            raised: Gradient::of(lch(0.3022, 0.0091, 276.83), lch(0.2696, 0.0093, 276.76)),
+            inset: rgb(lch(0.187, 0.0063, 271.07)),
             accent_border: rgb(iris::S600),
             icon_tile: Gradient::of(iris::S900, azure::S900),
-            success_fill: Gradient::of(0x163220, green::S950),
-            hover: rgb(0x292a2f),
-            pressed: rgb(0x38393e),
-            border: rgb(0x3c3d43),
-            subtle_border: rgb(0x292b2f),
-            inline_code: rgb(0x34363c),
+            success_fill: Gradient::of(lch(0.2891, 0.0477, 153.99), green::S950),
+            hover: rgb(lch(0.286, 0.0092, 276.8)),
+            pressed: rgb(lch(0.3455, 0.0088, 276.9)),
+            border: rgb(lch(0.3613, 0.0104, 278.32)),
+            subtle_border: rgb(lch(0.2887, 0.0078, 264.44)),
+            inline_code: rgb(lch(0.3333, 0.0109, 271.08)),
             text,
-            sidebar_text: rgb(0xe6e6e9),
+            sidebar_text: rgb(lch(0.9258, 0.004, 286.32)),
             muted_text,
-            current: rgb(0x272a55),
+            current: rgb(lch(0.3064, 0.0764, 277.86)),
             current_border: rgb(iris::S800),
             text_selection: rgb(iris::S800),
             search_match: rgb(iris::S400),
             vivid_marks: None,
-            removed_line: rgb(0x2f181a),
-            added_line: rgb(0x13291c),
-            removed_gutter: rgb(0x4c1f22),
-            added_gutter: rgb(0x1a4129),
-            removed_word: rgb(0x5c2328),
-            added_word: rgb(0x1f4c30),
+            removed_line: rgb(lch(0.2416, 0.0371, 14.61)),
+            added_line: rgb(lch(0.258, 0.0376, 156.57)),
+            removed_gutter: rgb(lch(0.3058, 0.0683, 17.91)),
+            added_gutter: rgb(lch(0.3394, 0.0616, 154.34)),
+            removed_word: rgb(lch(0.3414, 0.0837, 17.35)),
+            added_word: rgb(lch(0.3763, 0.0694, 153.98)),
             accent: rgb(iris::S400),
-            accent_fill: Gradient::of(0x5652d8, 0x4640a8),
+            accent_fill: Gradient::of(lch(0.5229, 0.1989, 278.32), lch(0.4409, 0.1614, 280.05)),
             accent_fill_hover: Gradient::of(iris::S600, iris::S700),
-            accent_fill_pressed: rgb(0x403a9c),
+            accent_fill_pressed: rgb(lch(0.4156, 0.154, 280.06)),
             on_accent_fill: rgb(WHITE),
             merged_fill: rgb(iris::S600),
             closed_fill: rgb(red::S600),
@@ -834,17 +854,17 @@ impl Colors {
             control_style: ControlStyle::Outlined,
             card_shadow: translucent(BLACK, 0.),
             control_shadow: translucent(BLACK, 0.45),
-            page_wash: Gradient::of(0x1d1e2a, 0x16171a),
-            checker_light: rgb(0x2b2b2b),
-            checker_dark: rgb(0x3b3b3b),
+            page_wash: Gradient::of(lch(0.2396, 0.023, 280.79), lch(0.2048, 0.0061, 271.11)),
+            checker_light: rgb(lch(0.2891, 0., 0.)),
+            checker_dark: rgb(lch(0.3523, 0., 0.)),
             code: CodeColors {
                 keyword: rgb(iris::S300),
                 string: rgb(green::S300),
-                comment: rgb(0x919297),
+                comment: rgb(lch(0.6607, 0.0074, 277.1)),
                 function: rgb(azure::S300),
                 type_name: rgb(amber::S300),
-                number: rgb(0xeaa5e0),
-                constant: rgb(0xeaa5e0),
+                number: rgb(lch(0.8062, 0.1111, 331.72)),
+                constant: rgb(lch(0.8062, 0.1111, 331.72)),
                 tag: rgb(green::S300),
                 attribute: rgb(azure::S300),
                 property: rgb(azure::S300),
@@ -882,14 +902,14 @@ impl Colors {
         let Some(scheme) = theme.scheme(appearance.look()) else {
             return self;
         };
-        let tinted = |color: u32, amount| mixing::mix(self.background, rgb(color), amount);
+        let tinted = |color: Oklch, amount| mixing::mix(self.background, rgb(color), amount);
         let [line, gutter, word] = match appearance {
             Appearance::Light => [0.08, 0.16, 0.24],
             Appearance::Dark => [0.08, 0.17, 0.25],
         };
         let (added_line, removed_line) = (tinted(scheme.added, line), tinted(scheme.removed, line));
         let grounds = [self.background, self.surface, added_line, removed_line];
-        let reading = |color: u32| {
+        let reading = |color: Oklch| {
             mixing::moved(rgb(color), self.text, |color| {
                 grounds
                     .iter()

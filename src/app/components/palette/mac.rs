@@ -5,7 +5,9 @@
 //! would not read at body contrast on a ground the app draws it on (`tests/it/contrast.rs`), it is moved
 //! towards black (light) or white (dark) as little as makes it read, as the Omarchy theme does.
 
-use gpui::{Rgba, hsla, rgb};
+use gpui::{Rgba, hsla};
+
+use crate::oklch::{Oklch, lch, rgb};
 
 use super::mixing::{BODY_TEXT, contrast, deepened, gradient, mix, moved, over};
 use super::{
@@ -22,85 +24,85 @@ const DARK_PANEL_DEPTH: f32 = 0.2;
 struct System {
     /// `textBackgroundColor`: the page, and the ground of code. Leans to a cool blue-slate, more than Xcode's
     /// editor does, and the dark page is a step darker than `AppKit`'s `#1e1e1e`.
-    text_background: u32,
+    text_background: Oklch,
     /// `underPageBackgroundColor` in the same cool tint, a step apart from the page: the sidebar's ground.
-    under_page: u32,
+    under_page: Oklch,
     /// The ground of a card, a step lighter than the page.
-    surface: u32,
+    surface: Oklch,
     /// `labelColor`, `secondaryLabelColor`, `quaternaryLabelColor` and `separatorColor`: the label
     /// colour (black or white) at these alphas.
-    label: u32,
+    label: Oklch,
     label_alpha: f32,
     secondary_label_alpha: f32,
     quaternary_label_alpha: f32,
     separator_alpha: f32,
     /// `unemphasizedSelectedContentBackgroundColor`.
-    unemphasized_selection: u32,
-    green: u32,
-    red: u32,
-    orange: u32,
+    unemphasized_selection: Oklch,
+    green: Oklch,
+    red: Oklch,
+    orange: Oklch,
     xcode: Xcode,
 }
 
 /// Xcode's default theme for one appearance.
 struct Xcode {
-    keyword: u32,
-    string: u32,
-    comment: u32,
-    function: u32,
-    type_name: u32,
-    number: u32,
-    attribute: u32,
-    property: u32,
+    keyword: Oklch,
+    string: Oklch,
+    comment: Oklch,
+    function: Oklch,
+    type_name: Oklch,
+    number: Oklch,
+    attribute: Oklch,
+    property: Oklch,
 }
 
 const AQUA: System = System {
-    text_background: 0xf2f5fb,
-    under_page: 0xe6ebf4,
-    surface: 0xffffff,
-    label: 0x000000,
+    text_background: lch(0.9696, 0.0086, 264.52),
+    under_page: lch(0.9389, 0.0133, 262.38),
+    surface: lch(1., 0., 0.),
+    label: lch(0., 0., 0.),
     label_alpha: 0.847,
     secondary_label_alpha: 0.498,
     quaternary_label_alpha: 0.098,
     separator_alpha: 0.1,
-    unemphasized_selection: 0xdcdce2,
-    green: 0x34c759,
-    red: 0xff383c,
-    orange: 0xff8d28,
+    unemphasized_selection: lch(0.8962, 0.0081, 286.23),
+    green: lch(0.7303, 0.1944, 147.44),
+    red: lch(0.6532, 0.2328, 25.74),
+    orange: lch(0.7533, 0.172, 55.72),
     xcode: Xcode {
-        keyword: 0x9b2393,
-        string: 0xc41a16,
-        comment: 0x5d6c79,
-        function: 0x6c36a9,
-        type_name: 0x0b4f79,
-        number: 0x1c00cf,
-        attribute: 0x815f03,
-        property: 0x326d74,
+        keyword: lch(0.4944, 0.1958, 331.08),
+        string: lch(0.5247, 0.2018, 28.56),
+        comment: lch(0.5235, 0.0274, 244.49),
+        function: lch(0.4634, 0.1758, 301.32),
+        type_name: lch(0.4109, 0.0938, 243.03),
+        number: lch(0.3933, 0.2627, 267.91),
+        attribute: lch(0.5071, 0.1031, 83.81),
+        property: lch(0.4985, 0.062, 205.73),
     },
 };
 
 const DARK_AQUA: System = System {
-    text_background: 0x11151d,
-    under_page: 0x171c27,
-    surface: 0x1a202c,
-    label: 0xffffff,
+    text_background: lch(0.1954, 0.0174, 264.05),
+    under_page: lch(0.2267, 0.0228, 265.6),
+    surface: lch(0.2433, 0.0247, 263.95),
+    label: lch(1., 0., 0.),
     label_alpha: 0.92,
     secondary_label_alpha: 0.549,
     quaternary_label_alpha: 0.098,
     separator_alpha: 0.12,
-    unemphasized_selection: 0x45454c,
-    green: 0x30d158,
-    red: 0xff4245,
-    orange: 0xff9230,
+    unemphasized_selection: lch(0.393, 0.0117, 285.85),
+    green: lch(0.7556, 0.2082, 146.98),
+    red: lch(0.662, 0.2246, 25.12),
+    orange: lch(0.7619, 0.167, 57.05),
     xcode: Xcode {
-        keyword: 0xfc5fa3,
-        string: 0xfc6a5d,
-        comment: 0x7f8c98,
-        function: 0xa167e6,
-        type_name: 0x5dd8ff,
-        number: 0xd0bf69,
-        attribute: 0xbf8555,
-        property: 0x67b7a4,
+        keyword: lch(0.7069, 0.2007, 356.67),
+        string: lch(0.7035, 0.1811, 27.72),
+        comment: lch(0.6336, 0.0236, 246.02),
+        function: lch(0.6328, 0.1875, 302.44),
+        type_name: lch(0.8278, 0.1212, 222.16),
+        number: lch(0.8007, 0.1089, 98.39),
+        attribute: lch(0.6645, 0.0959, 59.68),
+        property: lch(0.7226, 0.0843, 176.67),
     },
 };
 
@@ -155,13 +157,13 @@ impl MacAccent {
 /// What an accent colours, as `AppKit` gives it in one appearance.
 struct Tint {
     /// The accent itself: the edge of a hovered control, the trail of a progress, the tint of the current line.
-    base: u32,
+    base: Oklch,
     /// What text in the accent colour starts from.
-    link: u32,
+    link: Oklch,
     /// `selectedContentBackgroundColor`: a selected row or a default button, under white.
-    fill: u32,
+    fill: Oklch,
     /// `selectedTextBackgroundColor`.
-    selection: u32,
+    selection: Oklch,
 }
 
 /// Blue in Aqua and Dark Aqua: `systemBlue`, `linkColor`, and the two selection colours. It is the colour of
@@ -169,20 +171,20 @@ struct Tint {
 /// `systemBlue` and `linkColor` blue whatever the accent.
 const BLUE: (Tint, Tint) = (
     Tint {
-        base: 0x0088ff,
-        link: 0x0068da,
-        fill: 0x0064e1,
-        selection: 0xb3d7ff,
+        base: lch(0.6321, 0.2018, 254.09),
+        link: lch(0.537, 0.1926, 257.25),
+        fill: lch(0.5343, 0.2062, 258.91),
+        selection: lch(0.8667, 0.0677, 251.3),
     },
     Tint {
-        base: 0x0091ff,
-        link: 0x419cff,
-        fill: 0x0059d1,
-        selection: 0x3f638b,
+        base: lch(0.6515, 0.192, 251.47),
+        link: lch(0.6857, 0.1695, 253.16),
+        fill: lch(0.4986, 0.1991, 259.6),
+        selection: lch(0.4904, 0.0768, 252.01),
     },
 );
 
-const fn tint(base: u32, fill: u32, selection: u32) -> Tint {
+const fn tint(base: Oklch, fill: Oklch, selection: Oklch) -> Tint {
     Tint {
         base,
         link: base,
@@ -194,32 +196,88 @@ const fn tint(base: u32, fill: u32, selection: u32) -> Tint {
 /// `controlAccentColor`, `selectedContentBackgroundColor` and `selectedTextBackgroundColor` of each accent
 /// in Aqua and Dark Aqua, read from `AppKit` on macOS 27 with the preference given as an argument.
 const GRAPHITE: (Tint, Tint) = (
-    tint(0x989898, 0x808080, 0xe0e0e0),
-    tint(0x8c8c8c, 0x696969, 0x696969),
+    tint(
+        lch(0.6797, 0., 0.),
+        lch(0.5999, 0., 0.),
+        lch(0.9067, 0., 0.),
+    ),
+    tint(
+        lch(0.6401, 0., 0.),
+        lch(0.5208, 0., 0.),
+        lch(0.5208, 0., 0.),
+    ),
 );
 const RED: (Tint, Tint) = (
-    tint(0xe0383e, 0xc4262b, 0xf6c4c5),
-    tint(0xff5257, 0xd13539, 0x8b5759),
+    tint(
+        lch(0.5999, 0.204, 24.22),
+        lch(0.5338, 0.1929, 25.5),
+        lch(0.8646, 0.0573, 16.98),
+    ),
+    tint(
+        lch(0.6794, 0.2089, 23.12),
+        lch(0.5707, 0.1925, 24.57),
+        lch(0.5153, 0.0692, 17.24),
+    ),
 );
 const ORANGE: (Tint, Tint) = (
-    tint(0xf7821b, 0xd96b0a, 0xfddabb),
-    tint(0xf7821b, 0xc96003, 0x896647),
+    tint(
+        lch(0.7247, 0.1741, 53.99),
+        lch(0.6467, 0.1639, 51.85),
+        lch(0.9099, 0.0566, 63.56),
+    ),
+    tint(
+        lch(0.7247, 0.1741, 53.99),
+        lch(0.6064, 0.1573, 50.95),
+        lch(0.5383, 0.0636, 62.37),
+    ),
 );
 const YELLOW: (Tint, Tint) = (
-    tint(0xffc726, 0xe1ac15, 0xffeebe),
-    tint(0xffc600, 0xd19e00, 0x8b7a3f),
+    tint(
+        lch(0.8564, 0.1676, 86.89),
+        lch(0.7724, 0.1545, 85.61),
+        lch(0.951, 0.0645, 90.86),
+    ),
+    tint(
+        lch(0.8536, 0.1745, 87.53),
+        lch(0.7273, 0.149, 85.31),
+        lch(0.5821, 0.0814, 93.64),
+    ),
 );
 const GREEN: (Tint, Tint) = (
-    tint(0x62ba46, 0x4da033, 0xd0eac8),
-    tint(0x62ba46, 0x43932a, 0x5c7654),
+    tint(
+        lch(0.7092, 0.1749, 138.92),
+        lch(0.6308, 0.1658, 139.16),
+        lch(0.9089, 0.0532, 138.33),
+    ),
+    tint(
+        lch(0.7092, 0.1749, 138.92),
+        lch(0.5911, 0.1603, 139.27),
+        lch(0.5356, 0.06, 138.43),
+    ),
 );
 const PURPLE: (Tint, Tint) = (
-    tint(0x953d96, 0x7d2a7e, 0xdfc5e0),
-    tint(0xa550a7, 0x803482, 0x705771),
+    tint(
+        lch(0.513, 0.1621, 327.18),
+        lch(0.4422, 0.1547, 327.32),
+        lch(0.8534, 0.0464, 324.84),
+    ),
+    tint(
+        lch(0.5686, 0.1574, 326.53),
+        lch(0.4609, 0.1452, 326.61),
+        lch(0.4916, 0.0511, 325.08),
+    ),
 );
 const PINK: (Tint, Tint) = (
-    tint(0xf74f9e, 0xd93b86, 0xfdcbe2),
-    tint(0xf74f9e, 0xc93379, 0x89576e),
+    tint(
+        lch(0.6811, 0.2145, 355.52),
+        lch(0.6077, 0.2035, 356.16),
+        lch(0.8922, 0.0635, 349.11),
+    ),
+    tint(
+        lch(0.6811, 0.2145, 355.52),
+        lch(0.5703, 0.1942, 357.02),
+        lch(0.5194, 0.073, 350.83),
+    ),
 );
 
 impl Fonts {
@@ -270,7 +328,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let far_end = label;
     // A colour Apple gives as the label colour at an alpha, laid over the page.
     let label_at = |alpha| mix(page, label, alpha);
-    let tinted = |color: u32, amount| mix(page, rgb(color), amount);
+    let tinted = |color: Oklch, amount| mix(page, rgb(color), amount);
     let reading = |color: Rgba, grounds: &[Rgba]| {
         moved(color, far_end, |color| {
             grounds
@@ -301,7 +359,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     // hover and selection fills laid on it stand out; in the light it is white over the dimmed page.
     let overlay = match appearance {
         Appearance::Light => surface,
-        Appearance::Dark => mix(page, rgb(0x000000), DARK_PANEL_DEPTH),
+        Appearance::Dark => mix(page, rgb(lch(0., 0., 0.)), DARK_PANEL_DEPTH),
     };
     // Controls are told apart by a fill, as macOS 26 draws them. The steps are the label colour laid over
     // whatever is under them, so a hovered row shows as well on the sidebar as in a palette.
@@ -394,7 +452,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         Appearance::Light => 0.,
         Appearance::Dark => 1.,
     };
-    let vivid = |color: u32, grounds: &[Rgba]| {
+    let vivid = |color: Oklch, grounds: &[Rgba]| {
         deepened(rgb(color), end_lightness, |color| {
             grounds
                 .iter()
@@ -405,10 +463,10 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let success = vivid(system.green, &on_page(&[success_background]));
     let warning = vivid(system.orange, &on_page(&[warning_background]));
     let danger = vivid(system.red, &on_page(&[danger_background]));
-    let white = rgb(0xffffff);
+    let white = rgb(lch(1., 0., 0.));
     // A chip seen from afar: white reads on it, and it stands out from the page.
-    let strong_fill = |color: u32| {
-        let under_white = moved(rgb(color), rgb(0x000000), |fill| {
+    let strong_fill = |color: Oklch| {
+        let under_white = moved(rgb(color), rgb(lch(0., 0., 0.)), |fill| {
             contrast(white, fill) >= BODY_TEXT
         });
         moved(under_white, white, |fill| {
@@ -416,11 +474,11 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         })
     };
     // White reads on the fill, as on the strong fills: AppKit's yellow, orange and green are too light.
-    let accent_fill = moved(rgb(tint.fill), rgb(0x000000), |fill| {
+    let accent_fill = moved(rgb(tint.fill), rgb(lch(0., 0., 0.)), |fill| {
         contrast(white, fill) >= BODY_TEXT
     });
 
-    let code_text = |color: u32| reading(rgb(color), &[page, surface, added_line, removed_line]);
+    let code_text = |color: Oklch| reading(rgb(color), &[page, surface, added_line, removed_line]);
     let xcode = &system.xcode;
     let (function, property) = (code_text(xcode.function), code_text(xcode.property));
 
@@ -469,8 +527,8 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         added_word,
         accent: accent_text,
         accent_fill: flat(accent_fill),
-        accent_fill_hover: flat(mix(accent_fill, rgb(0x000000), 0.08)),
-        accent_fill_pressed: mix(accent_fill, rgb(0x000000), 0.16),
+        accent_fill_hover: flat(mix(accent_fill, rgb(lch(0., 0., 0.)), 0.08)),
+        accent_fill_pressed: mix(accent_fill, rgb(lch(0., 0., 0.)), 0.16),
         on_accent_fill: white,
         merged_fill: strong_fill(tint.fill),
         closed_fill: strong_fill(system.red),
@@ -527,7 +585,7 @@ struct Shades {
 }
 
 fn black(alpha: f32) -> Rgba {
-    rgb(0x000000).opacity(alpha)
+    rgb(lch(0., 0., 0.)).opacity(alpha)
 }
 
 /// Mac controls and grounds are flat: a run whose ends are one colour.

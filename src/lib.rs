@@ -45,6 +45,7 @@ pub mod make_basic_tour;
 pub mod merge_method;
 pub mod more_lines;
 pub mod navigation;
+pub mod oklch;
 pub mod open_review;
 pub mod opened_subject;
 pub mod outline;

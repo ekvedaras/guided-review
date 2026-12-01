@@ -34,5 +34,6 @@ A page states each decision once, in its current form. When a decision changes, 
 - [macOS look](macos-look.md): the 2026-11-30 plan for a SwiftUI-like look on macOS only: a third `Theme`, named `Sizes`, the system accent colour, a frosted sidebar; Linux keeps the `Own` look.
 - [Dark neutrals](dark-neutrals.md): the 2026-11-12 cut of the dark greys' blue cast, and the rules for a panel that lies beside the page.
 - [Floating panels](floating-panels.md): `overlay::popover` and its siblings as the one way to float a panel, and the clippy rule against a bare `gpui::deferred` (#133).
+- [OKLCH palettes](oklch-palettes.md): the palettes and code themes are written in OKLCH (`src/oklch.rs`), the same colours as before; code themes checked against upstream.
 - [Code themes](code-themes.md): the `code_theme` setting; GitHub, One, Solarized, Gruvbox, Catppuccin and Tokyo Night colour code and diff lines in light and dark over the app's own grounds.
 - [Blade highlighting](blade-highlighting.md): `*.blade.php` coloured from a scan of Blade parts plus the HTML and PHP grammars, since no Blade grammar exists for tree-sitter 0.27.

@@ -114,6 +114,7 @@ mod move_to_pr;
 mod name_hover;
 mod name_under_pointer;
 mod new_commits;
+mod oklch;
 mod omarchy_theme;
 mod open_app;
 mod open_pr;
