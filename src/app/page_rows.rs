@@ -326,7 +326,6 @@ fn key(row: &PageRow, open_details: &OpenDetails) -> RowKey {
             columns.description.hash(&mut hasher);
         }
         PageRow::Toolbar(toolbar) => {
-            toolbar.run_ai_review.hash(&mut hasher);
             toolbar.comment_on_file.hash(&mut hasher);
             toolbar.fold.hash(&mut hasher);
             toolbar.full_diff.hash(&mut hasher);

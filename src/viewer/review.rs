@@ -1027,7 +1027,6 @@ impl ReviewCore {
                 open_threads: stats.open_threads,
             },
             files,
-            write_guided_tour_refusal: self.write_guided_tour_refusal(),
             local: self.local_facts.clone(),
         }
     }

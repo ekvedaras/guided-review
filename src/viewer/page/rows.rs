@@ -14,10 +14,9 @@ use crate::tour::Step;
 use crate::viewer::SearchQuery;
 use crate::viewer::finding_threads::WhyMessage;
 use crate::viewer::{
-    AiReviewAction, Capture, CodeLink, CommentPlace, CommentProblem, DiffLine, HiddenLines,
-    LabelSwitch, LineKind, LineLocation, Markdown, NextScreen, NotesButton, OverviewPage,
-    QueuedComment, ReadSubject, RenderedBlock, Screen, StepId, SummaryStats, ThreadView, TourLead,
-    ViewSwitch,
+    Capture, CodeLink, CommentPlace, CommentProblem, DiffLine, HiddenLines, LabelSwitch, LineKind,
+    LineLocation, Markdown, NextScreen, NotesButton, OverviewPage, QueuedComment, ReadSubject,
+    RenderedBlock, Screen, StepId, SummaryStats, ThreadView, TourLead, ViewSwitch,
 };
 
 #[derive(Clone)]
@@ -142,8 +141,6 @@ pub struct StepHeading {
 
 /// The controls over a screen's pieces, in one row.
 pub struct Toolbar {
-    /// The button that starts the AI review, on the screens that open a review.
-    pub run_ai_review: Option<AiReviewAction>,
     /// The file a basic tour's screen shows, which the reviewer can comment on as a whole.
     pub comment_on_file: Option<FilePath>,
     pub fold: Option<FoldControl>,

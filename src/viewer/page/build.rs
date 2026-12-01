@@ -155,15 +155,6 @@ impl<'a> Builder<'a> {
                 description: review.pr_description().map(Arc::new),
             })));
         self.finding_rows_of_the_whole_change();
-        self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: review.ai_review_stage().action,
-            comment_on_file: None,
-            fold: None,
-            full_diff: None,
-            ignores_whitespace: None,
-            wraps_lines: None,
-            change: None,
-        })));
     }
 
     /// What the AI review found about the change as a whole, under the first screen's text.
@@ -180,22 +171,12 @@ impl<'a> Builder<'a> {
         self.rows
             .push(PageRow::Overview(Arc::new(self.review.overview_page())));
         self.finding_rows_of_the_whole_change();
-        self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: self.review.ai_review_stage().action,
-            comment_on_file: None,
-            fold: None,
-            full_diff: None,
-            ignores_whitespace: None,
-            wraps_lines: None,
-            change: None,
-        })));
     }
 
     /// A file screen is a step page with no text: its toolbar, the file's boxes, the way on.
     fn file_rows(&mut self, path: &FilePath, page: FilePage) {
         let review = self.review;
         self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: None,
             // A picture has its own button for it.
             comment_on_file: (!page.pieces.iter().any(|piece| piece.is_image))
                 .then(|| path.clone()),
@@ -283,7 +264,6 @@ impl<'a> Builder<'a> {
         let has_code = !page.pieces.is_empty();
         let folds = page.is_folded || step.skim || page.is_ticked;
         self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: None,
             comment_on_file: None,
             fold: (folds && has_code).then(|| FoldControl {
                 step: id.clone(),
@@ -330,7 +310,6 @@ impl<'a> Builder<'a> {
         let review = self.review;
         self.rows.push(PageRow::SafetyNetIntro);
         self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: None,
             comment_on_file: None,
             fold: None,
             full_diff: None,

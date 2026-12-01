@@ -11,7 +11,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use super::{OneStepLayout, ai_review_icon};
+use super::OneStepLayout;
 use crate::app::code_selection::TextSpot;
 use crate::app::components::button::{
     ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button, joined,
@@ -469,37 +469,6 @@ impl OneStepLayout {
                 .children(file.change.map(|change| change_chip(&colors, change)))
                 .child(line_counts(&colors, file.added_lines, file.removed_lines))
         });
-        let write_guided_tour = Some(overview.write_guided_tour_refusal).map(|refusal| {
-            let button = icon_label_button(
-                &colors,
-                "write-guided-tour",
-                ButtonKind::Secondary,
-                ButtonSize::Regular,
-                Icon::Sparkles,
-                "Write guided tour",
-            );
-            div()
-                .pt(colors.sizes.space.s6)
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(colors.sizes.space.s2)
-                .child(if refusal.is_none() {
-                    button
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.act(Intent::WriteGuidedTour, window, cx);
-                        }))
-                        .into_any_element()
-                } else {
-                    button.opacity(0.5).cursor_not_allowed().into_any_element()
-                })
-                .children(refusal.map(|refusal| {
-                    div()
-                        .with_text_size(colors.sizes.text.caption)
-                        .text_color(colors.muted_text)
-                        .child(refusal.reason())
-                }))
-        });
         div()
             .pb(colors.sizes.space.s8)
             .w_full()
@@ -545,7 +514,6 @@ impl OneStepLayout {
                             .children(files),
                     ),
             )
-            .children(write_guided_tour)
     }
 
     /// The PR description's card, with a warning under it when the description hides text.
@@ -670,19 +638,6 @@ impl OneStepLayout {
         });
         let toggles: Vec<Stateful<Div>> = whitespace.into_iter().chain(wrap).collect();
         let toggles = (!toggles.is_empty()).then(|| joined(&colors, toggles));
-        let run_ai_review = toolbar.run_ai_review.map(|action| {
-            icon_label_button(
-                &colors,
-                "run-ai-review",
-                ButtonKind::Secondary,
-                ButtonSize::Small,
-                ai_review_icon(action),
-                action.label(),
-            )
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.act(Intent::RunAiReview, window, cx);
-            }))
-        });
         let comment_on_file = toolbar.comment_on_file.as_ref().map(|path| {
             let comment_path = path.clone();
             icon_label_button(
@@ -708,7 +663,6 @@ impl OneStepLayout {
             .children(fold)
             .children(full_diff)
             .child(div().flex_1())
-            .children(run_ai_review)
             .children(comment_on_file)
             .children(toggles)
     }

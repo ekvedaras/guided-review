@@ -81,6 +81,17 @@ fn with_nothing_to_look_at_the_card_opens_on_the_ai_review() {
 }
 
 #[test]
+fn with_no_tour_written_the_card_opens_on_the_tour() {
+    let stations = of(&[
+        (StationKind::Tour, StationHealth::NotStarted),
+        (StationKind::AiReview, StationHealth::NotStarted),
+        (StationKind::Host, StationHealth::Done),
+    ]);
+
+    assert_eq!(stations.open(None), StationKind::Tour);
+}
+
+#[test]
 fn a_picked_station_opens_whatever_else_needs_the_reviewer() {
     let stations = of(&[
         (StationKind::Tour, StationHealth::Done),
