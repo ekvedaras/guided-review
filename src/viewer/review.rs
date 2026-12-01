@@ -752,6 +752,18 @@ impl ReviewCore {
         Some(ImagePreviewRequest::for_file(file, &self.base, &self.head))
     }
 
+    /// Whether `shown` holds every piece the PR changes in the file at `path`.
+    pub(super) fn shows_whole_file(&self, path: &FilePath, shown: &[PieceDiff]) -> bool {
+        self.files
+            .iter()
+            .find(|file| file.path == *path)
+            .is_some_and(|file| {
+                file.pieces
+                    .iter()
+                    .all(|piece| shown.iter().any(|shown| shown.id == piece.id))
+            })
+    }
+
     pub fn display_options(&self) -> &DisplayOptions {
         &self.display_options
     }

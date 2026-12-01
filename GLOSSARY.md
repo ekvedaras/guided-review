@@ -94,7 +94,7 @@
 
 **Piece id**: The name of a diff piece: `<file path>#<symbol path>`, or just the file path for a whole-file piece. A `hunk-N` symbol stands for a file that could not be cut into symbols. A state file writes a whole file whose name holds a `#` with a trailing `#` (`docs/C#.md#`), so it is not read as a symbol.
 
-**File block**: The one box a page shows for all its diff pieces of one file, in line order. A thin label marks where each piece starts: at the first line of its symbol, not at its first changed line. Blank lines and lines with only closing brackets never move a label.
+**File block**: The one box a page shows for all its diff pieces of one file, in line order. A thin label marks where each piece starts: at the first line of its symbol, not at its first changed line. Blank lines and lines with only closing brackets never move a label. A box that shows every piece of its file starts with its labels hidden.
 
 **Rendered view**: A file block showing its file as it reads instead of its diff lines: a Markdown file formatted, each top-level block (heading, paragraph, list, fence) with a bar for added, changed or removed, removed blocks dimmed where they were; an SVG as its before and after pictures. The Code / Rendered switch in the box header changes it, per file. Markdown starts as code, an SVG rendered; a raster picture has no code, so it shows its pictures and offers no switch. A rendered box takes no line comments; the threads on its lines are listed after the file. The choice is not saved. Avoid: preview, rich diff.
 
