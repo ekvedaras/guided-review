@@ -135,11 +135,14 @@ enum Scene {
     SideBySide,
     /// Side by side with long lines wrapped, so the two halves of a pair differ in height.
     SideBySideWrapped,
+    SettingsCodeLook,
+    BoxRead,
 }
 
 impl Scene {
-    const ALL: [Self; 84] = [
+    const ALL: [Self; 86] = [
         Self::Settings,
+        Self::SettingsCodeLook,
         Self::JumpPalette,
         Self::PrSwitcher,
         Self::FinishReview,
@@ -223,6 +226,7 @@ impl Scene {
         Self::TitleBarTight,
         Self::SideBySide,
         Self::SideBySideWrapped,
+        Self::BoxRead,
     ];
 
     fn file_name(self) -> &'static str {
@@ -311,6 +315,8 @@ impl Scene {
             Self::TitleBarTight => "104-title-bar-tight",
             Self::SideBySide => "105-side-by-side",
             Self::SideBySideWrapped => "106-side-by-side-wrapped",
+            Self::SettingsCodeLook => "107-settings-code-look",
+            Self::BoxRead => "108-box-read",
         }
     }
 
@@ -915,6 +921,34 @@ impl OneStepLayout {
         })
     }
 
+    /// The first screen with a removed line, left on screen; gives the row of that line.
+    fn go_to_first_removed_line(&mut self, cx: &mut Context<Self>) -> usize {
+        self.change_review(cx, |review| review.go_to_summary());
+        for _ in 0..MAX_SCREENS {
+            let rows = self.session.read(cx).rows();
+            let removed = (0..rows.len()).find(|index| {
+                rows.line_on(*index, None)
+                    .is_some_and(|line| line.kind == LineKind::Removed)
+            });
+            if let Some(row) = removed {
+                return row;
+            }
+            if !self.change_review(cx, |review| review.go_forward()) {
+                break;
+            }
+        }
+        0
+    }
+
+    fn go_to_last_screen(&mut self, cx: &mut Context<Self>) {
+        self.change_review(cx, |review| review.go_to_summary());
+        for _ in 0..MAX_SCREENS {
+            if !self.change_review(cx, |review| review.go_forward()) {
+                break;
+            }
+        }
+    }
+
     fn added_lines(&self, count: usize, cx: &App) -> Vec<(usize, LineLocation)> {
         let rows = self.session.read(cx).rows();
         (0..rows.len())
@@ -1103,8 +1137,21 @@ impl OneStepLayout {
                     .unwrap_or_else(|| self.screen_list.item_count() / 2);
                 self.scroll_to_row(row);
             }
+            Scene::SettingsCodeLook => self.settings.update(cx, |settings, cx| {
+                settings.open(window, cx);
+                settings.stage_code_look(cx);
+                settings.stage_page(crate::viewer::SettingsPage::Code, cx);
+            }),
+            Scene::BoxRead => {
+                self.go_to_last_screen(cx);
+                self.change_review(cx, |review| {
+                    review.focus_next_change();
+                    review.toggle_focused_box_read().ok();
+                });
+                self.scroll_to_row(0);
+            }
             Scene::SideBySide | Scene::SideBySideWrapped => {
-                self.go_to_first_open_code(cx);
+                let first_removed = self.go_to_first_removed_line(cx);
                 self.change_review(cx, |review| {
                     let options = review.display_options_mut();
                     options.toggle_diff_layout();
@@ -1112,6 +1159,7 @@ impl OneStepLayout {
                         options.toggle_wrap_lines();
                     }
                 });
+                self.scroll_to_row(first_removed.saturating_sub(3));
             }
             Scene::FocusedChange => {
                 let row = self.change_review(cx, |review| {
@@ -1491,7 +1539,8 @@ impl OneStepLayout {
             | Scene::SettingsEditedEnd
             | Scene::SettingsKeys
             | Scene::SettingsMoreLines
-            | Scene::SettingsComments => self
+            | Scene::SettingsComments
+            | Scene::SettingsCodeLook => self
                 .settings
                 .update(cx, |settings, cx| settings.close(window, cx)),
             Scene::JumpPalette
@@ -1531,6 +1580,9 @@ impl OneStepLayout {
                 window.focus(&self.focus, cx);
             }
             Scene::SwitchingVeil => {}
+            Scene::BoxRead => {
+                self.change_review(cx, |review| review.toggle_focused_box_read().ok());
+            }
             Scene::LoadingScreen => {
                 let active = cx.global::<PrSwitching>().active.clone();
                 active.update(cx, |active, cx| {

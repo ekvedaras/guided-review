@@ -1061,6 +1061,20 @@ impl SettingsPanel {
         });
     }
 
+    /// Picks a code theme and the side-by-side layout, for the pictures.
+    #[cfg(feature = "snapshots")]
+    pub fn stage_code_look(&mut self, cx: &mut Context<Self>) {
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        self.edit(cx, |editing| {
+            editing
+                .settings
+                .set_code_theme(crate::viewer::CodeTheme::Catppuccin);
+            editing
+                .settings
+                .set_diff_layout(crate::viewer::DiffLayout::SideBySide);
+        });
+    }
+
     /// Scrolls the form to its end, for the pictures.
     #[cfg(feature = "snapshots")]
     pub fn scroll_to_end(&self) {
