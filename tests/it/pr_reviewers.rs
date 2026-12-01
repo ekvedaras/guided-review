@@ -3,13 +3,15 @@ use std::time::Instant;
 use crate::support::FixtureRepo;
 use crate::support::fake_ports::{FakeHost, SentLog};
 use crate::support::work::drive_without_agents;
+use crate::support::{file_path, line};
 use guided_review::local_git::LocalGit;
 use guided_review::pull_request::{PullRequestUrl, Sha};
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::GuidedTour;
 use guided_review::viewer::{
-    Review, ReviewOutcome, ReviewRecord, ReviewStateFile, Reviewer, ReviewerLine, ReviewerStatus,
-    ReviewersOnHost, Stance, StanceAge, Standing, SubmittedReview, Whose, YourReview,
+    CommentId, Review, ReviewOutcome, ReviewRecord, ReviewStateFile, ReviewThread, Reviewer,
+    ReviewerLine, ReviewerStatus, ReviewersOnHost, Side, Stance, StanceAge, Standing,
+    SubmittedReview, ThreadComment, ThreadId, Whose, YourReview,
 };
 use serde_json::json;
 
@@ -308,4 +310,53 @@ fn the_sidebar_lines_name_the_viewer_you_and_say_which_reviews_came_before_new_c
             ("bob".to_owned(), StanceAge::Current),
         ]
     );
+}
+
+fn said_by(author: &str, by_viewer: bool) -> ThreadComment {
+    ThreadComment {
+        id: CommentId::new(&format!("C_{author}")),
+        author: author.to_owned(),
+        avatar_url: None,
+        is_bot: false,
+        by_agent: None,
+        by_viewer,
+        body: "words".to_owned(),
+        url: String::new(),
+        reactions: Vec::new(),
+    }
+}
+
+#[test]
+fn what_the_viewer_said_in_a_thread_shows_their_host_picture_once_the_host_has_given_it() {
+    let pull = Pull::new();
+    let host = pull
+        .reviewed_by(Vec::new())
+        .with_viewer_avatar("https://avatars.example/me");
+    let mut review = pull.open();
+    review.pull_from_host();
+    drive_without_agents(&mut review, &host, &pull.source(), Instant::now());
+    review.set_threads(&[ReviewThread {
+        id: ThreadId::new("t1"),
+        is_resolved: false,
+        is_outdated: false,
+        path: file_path("a.txt"),
+        line: Some(line(1)),
+        start_line: None,
+        side: Side::Head,
+        is_file_comment: false,
+        original_line: Some(line(1)),
+        original_start_line: None,
+        original_commit: Some("abc".into()),
+        comments: vec![said_by("You", true), said_by("alice", false)],
+    }]);
+    review.go_to(&"a".into());
+    let page = review.current_step().unwrap();
+    let pictures: Vec<_> = page.threads[0]
+        .thread
+        .comments
+        .iter()
+        .map(|comment| comment.avatar_url.as_deref())
+        .collect();
+
+    assert_eq!(pictures, [Some("https://avatars.example/me"), None]);
 }

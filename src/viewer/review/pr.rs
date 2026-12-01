@@ -209,6 +209,8 @@ impl ReviewCore {
             .last_review_is(reviews.viewer_last.as_ref());
         self.last_review = reviews.viewer_last;
         self.standings = reviews.standings;
+        self.viewer_avatar_url = reviews.viewer_avatar_url;
+        self.place_threads();
         self.want_reviewing_mark_sent();
     }
 

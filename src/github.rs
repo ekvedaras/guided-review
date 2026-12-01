@@ -1325,7 +1325,7 @@ impl ReviewWritesPort for GitHub {
         let data = self
             .graphql(
                 "query($owner: String!, $name: String!, $number: Int!) {
-                    viewer { login }
+                    viewer { login avatarUrl(size: 64) }
                     repository(owner: $owner, name: $name) { pullRequest(number: $number) {
                         author { login }
                         viewerLatestReview { state body submittedAt commit { oid } }
@@ -1373,6 +1373,7 @@ impl ReviewWritesPort for GitHub {
         }
         .standings();
         Ok(PullRequestReviews {
+            viewer_avatar_url: at(&data, "/viewer/avatarUrl").as_str().map(Arc::from),
             viewer_last: viewer_latest_review(pr, at(pull, "/viewerLatestReview"))?,
             standings,
         })

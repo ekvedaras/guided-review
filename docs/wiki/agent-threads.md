@@ -30,3 +30,9 @@ The maintainer asked a private question on a PR with a trial build. The tour age
 - The tool lists of agents the app starts (`tour_skill_tools`, `tour_agent_tools`, `review_agent_tools`) allow every guided-review command both by name and by path (`AgentCli::bash_rules`). By name stays, since the tour skill names its commands so.
 - The tour skill is unchanged. A task that runs it (writing a tour, a Refresh) adds "Run every `guided-review` command the skill names as `<path>`" to the skill's brief, so a subagent gets it too. `guided-review review-brief` names the binary that printed it the same way (`ReviewBrief::running_guided_review_as`).
 - Open: the CLI's own hints that an agent may read (`outline`'s small-PR line naming `guided-review show`, the repin and `open` errors) still say `guided-review`. `ClaudeEvalWriter` is run from a terminal, not by the app, and is unchanged. Not tried on a live picked agent.
+
+## The reviewer's picture on private messages (2026-12-01)
+
+A private thread's comments come from the state file, which keeps no picture, so the reviewer's own words showed the first letter of "You". The host gives the viewer's picture with the reviews read (`viewer { avatarUrl }` in `reviews`, `PullRequestReviews::viewer_avatar_url`). `ReviewCore::place_threads` gives it to every shown comment that is by the viewer and has none (test `pr_reviewers::what_the_viewer_said_in_a_thread_shows_their_host_picture_once_the_host_has_given_it`). The name stays "You".
+
+- Open: a local review has no host, so no login and no picture; its messages keep the letter. Ask why and fix requests on findings (`finding_view::talk`) are text lines with no picture and are unchanged.

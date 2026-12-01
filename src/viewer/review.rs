@@ -271,6 +271,8 @@ pub struct ReviewCore {
     last_review: Option<SubmittedReview>,
     /// Where each reviewer stands, as last read.
     standings: Vec<Standing>,
+    /// The viewer's picture as the host last gave it; unknown for a local review.
+    viewer_avatar_url: Option<Arc<str>>,
     /// `None` for a local review, which has no PR to change.
     pr_controls: Option<PrControls>,
     /// The merge method Settings names for this PR's repo. Not carried to a rebuilt review: the
@@ -667,6 +669,7 @@ impl ReviewCore {
             on_disk: None,
             last_review: None,
             standings: Vec::new(),
+            viewer_avatar_url: None,
             pr_controls,
             merge_method: MergeMethod::default(),
             files,
@@ -1445,7 +1448,24 @@ impl ReviewCore {
     }
 
     /// Placed by the rows a step shows, which depend on the files read at head, so again when those arrive.
+    /// The viewer's words in threads the host does not keep (tasks for their agent) come without a picture;
+    /// they get the one the host has for the viewer.
+    fn picture_the_viewers_words(&mut self) {
+        let Some(url) = &self.viewer_avatar_url else {
+            return;
+        };
+        for comment in self
+            .pulled_threads
+            .iter_mut()
+            .flat_map(|thread| &mut thread.comments)
+            .filter(|comment| comment.by_viewer && comment.avatar_url.is_none())
+        {
+            comment.avatar_url = Some(url.to_string());
+        }
+    }
+
     fn place_threads(&mut self) {
+        self.picture_the_viewers_words();
         let links = self.links();
         let display = DiffDisplay {
             highlights: &Highlights::default(),
