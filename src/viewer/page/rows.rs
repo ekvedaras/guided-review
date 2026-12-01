@@ -432,9 +432,14 @@ impl ShownPair {
         self.left.iter().chain(&self.right)
     }
 
-    /// The line whose text a drag selects and copies: the head's, else the removed one.
-    pub fn text_line(&self) -> Option<&Arc<ShownLine>> {
-        self.right.as_ref().or(self.left.as_ref())
+    /// The line on one half, or with no half the line a drag over the whole row would take: the
+    /// head's, else the removed one.
+    pub fn line_on(&self, half: Option<Side>) -> Option<&Arc<ShownLine>> {
+        match half {
+            Some(Side::Base) => self.left.as_ref(),
+            Some(Side::Head) => self.right.as_ref(),
+            None => self.right.as_ref().or(self.left.as_ref()),
+        }
     }
 }
 

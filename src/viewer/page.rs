@@ -23,7 +23,7 @@ use super::diff_line::DiffLine;
 use super::file_block::FileBlock;
 use super::focused_change::{PageChange, index_of_focus};
 use super::jump::{JumpPlace, JumpTarget};
-use super::line_location::LineLocation;
+use super::line_location::{LineLocation, Side};
 use super::overview::OverviewPage;
 use super::review::ReviewCore;
 use super::review_thread::ThreadId;
@@ -225,9 +225,15 @@ impl Page {
 
     /// The line a row shows; `None` for a row that is not a line.
     pub fn line(&self, index: usize) -> Option<&ShownLine> {
+        self.line_on(index, None)
+    }
+
+    /// The line of the row on one half of a side-by-side row; `None` takes the line a whole row's
+    /// drag selects.
+    pub fn line_on(&self, index: usize, half: Option<Side>) -> Option<&ShownLine> {
         match self.rows.get(index)? {
             PageRow::Line(line) => Some(line),
-            PageRow::LinePair(pair) => pair.text_line().map(|line| &**line),
+            PageRow::LinePair(pair) => pair.line_on(half).map(|line| &**line),
             _ => None,
         }
     }

@@ -19,7 +19,7 @@ use crate::app::components::markdown_view::{OpenDetails, PreparedMarkdown};
 use crate::findings::FindingId;
 use crate::viewer::{
     BoxEdges, HiddenText, JumpTarget, LineKind, Page, PageRow, PinnedHeader, Review, RowSelection,
-    SelectedRows, ShownLine, StepHeading, line_count,
+    SelectedRows, ShownLine, Side, StepHeading, line_count,
 };
 use crate::viewer::{CommentPlace, ThreadId};
 
@@ -127,6 +127,10 @@ impl PageRows {
 
     pub fn line(&self, index: usize) -> Option<&ShownLine> {
         self.page.as_deref()?.line(index)
+    }
+
+    pub fn line_on(&self, index: usize, half: Option<Side>) -> Option<&ShownLine> {
+        self.page.as_deref()?.line_on(index, half)
     }
 
     pub fn diagram(&self) -> Option<&str> {

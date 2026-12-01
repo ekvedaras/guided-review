@@ -17,7 +17,7 @@ use crate::app::active_session::use_active_session;
 use crate::app::code_links::{
     open_code, open_code_hint, open_code_icon, open_code_label, open_link, use_code_opener,
 };
-use crate::app::code_selection::{CodeSelection, TextSpot};
+use crate::app::code_selection::{CodeScope, CodeSelection, TextSpot};
 use crate::app::components::agent_picker::AgentPicker;
 use crate::app::components::button::{ButtonKind, ButtonSize, button_keys, icon_label_button};
 use crate::app::components::chip::{dropping_in, notice_band};
@@ -63,6 +63,7 @@ use crate::findings::FindingId;
 use crate::ide::{Ide, NoIde};
 use crate::tour::ToursOnDisk;
 use crate::update::running_build;
+use crate::viewer::Side;
 use crate::viewer::{
     AgentReplied, AiReviewAction, CodeHost, CodeLink, Command, CommentGesture, Departure, Effect,
     FileToggle, FileView, HandOffId, InFlight, Intent, LabelSwitch, LineLocation, Overlay,
@@ -134,7 +135,8 @@ actions!(
 
 use crate::app::Quit;
 
-type OnTextSpot = Rc<dyn Fn(CodeGesture, TextSpot, &mut Window, &mut App)>;
+/// A gesture on code, on the half of a side-by-side row it is on (`None` on a whole row).
+type OnTextSpot = Rc<dyn Fn(CodeGesture, Option<Side>, TextSpot, &mut Window, &mut App)>;
 
 /// What the layout talks to outside the window.
 pub struct Collaborators {
@@ -357,13 +359,13 @@ impl OneStepLayout {
                 .ok();
         });
         let layout_handle = cx.weak_entity();
-        let on_code_gesture: OnTextSpot = Rc::new(move |gesture, at, window, cx| {
+        let on_code_gesture: OnTextSpot = Rc::new(move |gesture, half, at, window, cx| {
             layout_handle
                 .update(cx, |this, cx| {
                     if gesture != CodeGesture::Over {
                         window.focus(&this.focus, cx);
                     }
-                    this.on_code_gesture(gesture, at, cx);
+                    this.on_code_gesture(gesture, half, at, cx);
                 })
                 .ok();
         });
@@ -577,25 +579,36 @@ impl OneStepLayout {
         });
     }
 
-    fn on_code_gesture(&mut self, gesture: CodeGesture, at: TextSpot, cx: &mut Context<Self>) {
+    fn on_code_gesture(
+        &mut self,
+        gesture: CodeGesture,
+        half: Option<Side>,
+        at: TextSpot,
+        cx: &mut Context<Self>,
+    ) {
         if gesture != CodeGesture::Over {
             self.dismiss_name_card(cx);
         }
+        let session = self.session.read(cx);
+        let scope = CodeScope {
+            screen: session.review().screen().clone(),
+            half,
+        };
         match gesture {
             CodeGesture::Press => {
-                let screen = self.session.read(cx).review().screen().clone();
-                self.code_selection = Some(CodeSelection::start(screen, at));
+                self.code_selection = Some(CodeSelection::start(scope, at));
             }
             CodeGesture::PressTwice => {
-                let session = self.session.read(cx);
-                let screen = session.review().screen().clone();
                 self.code_selection = session
                     .rows()
-                    .line(at.row)
-                    .and_then(|line| CodeSelection::word(screen, at, &line.code));
+                    .line_on(at.row, half)
+                    .and_then(|line| CodeSelection::word(scope, at, &line.code));
             }
+            // A drag stays on the half it started on: the other half's bytes are of another text.
             CodeGesture::Over => match &mut self.code_selection {
-                Some(selection) if selection.is_dragging() => selection.drag_to(at),
+                Some(selection) if selection.is_dragging() && selection.is_on(&scope) => {
+                    selection.drag_to(at);
+                }
                 _ => return,
             },
         }
@@ -612,12 +625,13 @@ impl OneStepLayout {
         let Some(selection) = self
             .code_selection
             .as_ref()
-            .filter(|selection| selection.is_on(session.review().screen()))
+            .filter(|selection| selection.scope().screen == *session.review().screen())
         else {
             return;
         };
         let rows = session.rows();
-        let text = selection.text(|row| rows.line(row).map(|line| line.code.as_ref()));
+        let half = selection.scope().half;
+        let text = selection.text(|row| rows.line_on(row, half).map(|line| line.code.as_ref()));
         let lines = text.lines().count();
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         post_toast(

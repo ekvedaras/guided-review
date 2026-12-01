@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use gpui::SharedString;
 
-use crate::viewer::Screen;
+use crate::viewer::{Screen, Side};
 
 /// A spot in one row: a list row's code, or one text of a markdown body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -25,8 +25,17 @@ pub struct TextSelection<Scope> {
     is_dragging: bool,
 }
 
+/// The code rows of a screen; in the side-by-side diff, one half of them, since a row's two halves
+/// are two texts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeScope {
+    pub screen: Screen,
+    /// `None` for whole rows.
+    pub half: Option<Side>,
+}
+
 /// Code in the rows of a screen's list.
-pub type CodeSelection = TextSelection<Screen>;
+pub type CodeSelection = TextSelection<CodeScope>;
 /// Prose in the texts of the markdown body under this key.
 pub type ProseSelection = TextSelection<SharedString>;
 
@@ -91,6 +100,10 @@ impl<Scope: PartialEq> TextSelection<Scope> {
         &self.scope == scope
     }
 
+    pub fn scope(&self) -> &Scope {
+        &self.scope
+    }
+
     fn ends(&self) -> (TextSpot, TextSpot) {
         if self.anchor <= self.head {
             (self.anchor, self.head)
@@ -130,12 +143,19 @@ impl<Scope: PartialEq> TextSelection<Scope> {
 mod tests {
     use super::*;
 
+    fn summary() -> CodeScope {
+        CodeScope {
+            screen: Screen::Summary,
+            half: None,
+        }
+    }
+
     fn spot(row: usize, byte: usize) -> TextSpot {
         TextSpot { row, byte }
     }
 
     fn dragged(from: TextSpot, to: TextSpot) -> CodeSelection {
-        let mut selection = CodeSelection::start(Screen::Summary, from);
+        let mut selection = CodeSelection::start(summary(), from);
         selection.drag_to(to);
         selection.end_drag();
         selection
@@ -170,7 +190,7 @@ mod tests {
 
     #[test]
     fn a_click_that_never_moved_selects_nothing() {
-        let mut selection = CodeSelection::start(Screen::Summary, spot(3, 2));
+        let mut selection = CodeSelection::start(summary(), spot(3, 2));
 
         assert!(!selection.end_drag());
     }
@@ -179,7 +199,7 @@ mod tests {
     fn a_double_click_selects_the_name_under_it_and_nothing_off_a_name() {
         let code = "    $order->placeWith(lines: $ąžuolas_2);";
         let word_at = |byte| {
-            CodeSelection::word(Screen::Summary, spot(4, byte), code)
+            CodeSelection::word(summary(), spot(4, byte), code)
                 .map(|selection| selection.text(|_| Some(code)))
         };
 
@@ -197,7 +217,7 @@ mod tests {
         assert_eq!(word_at(0), None, "indentation");
         assert_eq!(word_at(11), None, "an arrow");
         assert!(
-            !CodeSelection::word(Screen::Summary, spot(4, 14), code)
+            !CodeSelection::word(summary(), spot(4, 14), code)
                 .unwrap()
                 .is_dragging(),
             "the mouse let go must not drop it"

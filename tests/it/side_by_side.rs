@@ -139,6 +139,23 @@ fn both_sides_of_a_pair_lead_to_the_pairs_row() {
 }
 
 #[test]
+fn a_drag_on_either_half_of_a_pair_copies_that_halfs_line() {
+    let mut review = open_on_the_code();
+    review.display_options_mut().toggle_diff_layout();
+    let page = review.page();
+    let at = |side, number| LineLocation {
+        path: file_path("notes.txt"),
+        side,
+        line: line(number),
+    };
+    let row = page.row_of_line(&at(Side::Base, 5)).unwrap();
+
+    assert_eq!(side(page.line_on(row, Some(Side::Base))), "-5");
+    assert_eq!(side(page.line_on(row, Some(Side::Head))), "+5");
+    assert_eq!(side(page.line_on(row, None)), "+5");
+}
+
+#[test]
 fn the_palette_and_the_key_switch_between_unified_and_side_by_side() {
     let mut review = open_on_the_code();
     assert_eq!(review.display_options().diff_layout(), DiffLayout::Unified);

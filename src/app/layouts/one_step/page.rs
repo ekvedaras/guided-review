@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use super::OneStepLayout;
-use crate::app::code_selection::TextSpot;
+use crate::app::code_selection::{CodeScope, TextSpot};
 use crate::app::components::button::{
     ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button, joined,
 };
@@ -44,7 +44,7 @@ use crate::viewer::{
     BoxEdges, BoxFold, Command, CommentGesture, DiffLayout, FinishAction, Intent, NextScreen,
     NoteSubject, NotesButton, OverviewPage, OverviewStats, PageRow, ReadSubject, ReadUnit,
     ReviewChange, ReviewerSummaryRow, RouteStopRow, Screen, ScreenFooter, SelectedRows, ShownLine,
-    StepHeading, StepId, StepIntro, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar,
+    Side, StepHeading, StepId, StepIntro, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar,
     TourLead, pluralised,
 };
 
@@ -1851,9 +1851,19 @@ enum RowPlace {
     HeadHalf,
 }
 
+impl RowPlace {
+    const fn half(self) -> Option<Side> {
+        match self {
+            Self::Whole => None,
+            Self::BaseHalf => Some(Side::Base),
+            Self::HeadHalf => Some(Side::Head),
+        }
+    }
+}
+
 impl OneStepLayout {
-    /// A line as a row of the page, or as a half of a side-by-side row. A drag selects text on whole
-    /// rows and on the head half only, since the selection counts rows and bytes of one text each.
+    /// A line as a row of the page, or as a half of a side-by-side row. A drag selects text on the half
+    /// it starts on, since the selection counts rows and bytes of one text each.
     fn diff_row(
         &self,
         line: Arc<ShownLine>,
@@ -1863,11 +1873,15 @@ impl OneStepLayout {
         place: RowPlace,
         cx: &Context<Self>,
     ) -> DiffRow {
+        let half = place.half();
+        let scope = CodeScope {
+            screen: self.session.read(cx).review().screen().clone(),
+            half,
+        };
         let code_selection = self
             .code_selection
             .as_ref()
-            .filter(|selection| selection.is_on(self.session.read(cx).review().screen()))
-            .filter(|_| place != RowPlace::BaseHalf)
+            .filter(|selection| selection.is_on(&scope))
             .and_then(|selection| selection.range_on(index, line.code.len()));
         let on_code_gesture = Rc::clone(&self.on_code_gesture);
         let path = line.location.path.clone();
@@ -1882,21 +1896,18 @@ impl OneStepLayout {
                 })
                 .ok();
         });
-        let row = DiffRow::new(line)
+        DiffRow::new(line)
             .with_edges(edges)
             .in_side_by_side(place != RowPlace::Whole)
             .scrolled_sideways(scroll_x, on_scroll_x)
             .selected(is_selected)
             .with_gestures(Rc::clone(&self.on_row_gesture))
-            .with_name_pointer(Rc::clone(&self.on_name_pointer));
-        if place == RowPlace::BaseHalf {
-            return row;
-        }
-        row.with_code_selection(CodeSelectionHooks {
-            selected: code_selection,
-            on_gesture: Rc::new(move |gesture, byte, window, cx| {
-                on_code_gesture(gesture, TextSpot { row: index, byte }, window, cx);
-            }),
-        })
+            .with_name_pointer(Rc::clone(&self.on_name_pointer))
+            .with_code_selection(CodeSelectionHooks {
+                selected: code_selection,
+                on_gesture: Rc::new(move |gesture, byte, window, cx| {
+                    on_code_gesture(gesture, half, TextSpot { row: index, byte }, window, cx);
+                }),
+            })
     }
 }
