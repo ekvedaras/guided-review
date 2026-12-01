@@ -106,19 +106,31 @@ impl ParentElement for Field {
 impl RenderOnce for Field {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = Colors::active(cx);
+        let radius = self.one_line.map_or_else(
+            || px(colors.radii.control),
+            |height| colors.capsule_or(colors.radii.control, height),
+        );
         let frame = self
             .frame
-            .rounded(self.one_line.map_or_else(
-                || px(colors.radii.control),
-                |height| colors.capsule_or(colors.radii.control, height),
-            ))
+            .rounded(radius)
             .border_1()
             .bg(colors.well_fill())
             .cursor(CursorStyle::IBeam);
         if self.focus.is_focused(window) {
-            frame
-                .border_color(colors.accent)
-                .shadow(colors.focus_ring())
+            // A spread shadow would paint under the field too, and a see-through well lets it through
+            // as a light slab, so the ring is an edge drawn only outside the field's own.
+            let outside_the_edge = px(-(FOCUS_RING + 1.));
+            frame.relative().border_color(colors.accent).child(
+                div()
+                    .absolute()
+                    .top(outside_the_edge)
+                    .left(outside_the_edge)
+                    .right(outside_the_edge)
+                    .bottom(outside_the_edge)
+                    .rounded(radius + px(FOCUS_RING))
+                    .border_3()
+                    .border_color(colors.focus_ring()),
+            )
         } else if self.is_invalid {
             frame.border_color(colors.danger)
         } else {
@@ -128,6 +140,9 @@ impl RenderOnce for Field {
         }
     }
 }
+
+/// How far the focus ring reaches past a field's edge; `border_3` draws it.
+const FOCUS_RING: f32 = 3.;
 
 const KEY_CONTEXT: &str = "TextBox";
 const MULTI_LINE: &str = "MultiLine";

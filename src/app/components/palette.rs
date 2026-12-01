@@ -1122,8 +1122,8 @@ impl Colors {
     }
 
     /// Around a focused text box, with a 1 px `accent` border: a soft accent ring outside it.
-    pub fn focus_ring(&self) -> Vec<BoxShadow> {
-        vec![BoxShadow::new(px(0.), px(0.), self.accent.opacity(0.25).into()).spread_radius(px(3.))]
+    pub fn focus_ring(&self) -> Rgba {
+        self.accent.opacity(0.25)
     }
 
     /// Fainter than `muted_text`, for what is there to look up and not read day to day, like the version.
