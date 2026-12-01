@@ -2,6 +2,7 @@ pub mod agent_picker;
 pub mod button;
 pub mod card;
 pub mod chip;
+pub mod code_pane;
 pub mod comment_composer;
 pub mod comments_sheet;
 pub mod diagram;

@@ -8,8 +8,8 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, Point, Render, ScrollHandle,
+    AnyElement, App, AppContext, Context, EventEmitter, FocusHandle, FontWeight,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
@@ -21,15 +21,16 @@ use crate::viewer::{
 };
 
 use super::button::{ButtonKind, ButtonSize, icon_button};
+use super::code_pane::{CodePaneScroll, PaneOwner};
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
 use super::motion::OVERLAY;
-use super::name_card::code_pane;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
     touching_places,
 };
 use super::palette::Colors;
+use super::scrollbar::drag_listener;
 use super::scrolled_list::ScrolledRows;
 use super::search_row::search_row;
 use super::sidebar_row::RowPlace;
@@ -57,9 +58,11 @@ pub struct FilesSheet {
     scrolled: ScrolledRows,
     /// Where the code pane reads from; the one of the review that opened the list.
     source: Option<Arc<dyn CodeSource>>,
-    /// The file the code pane shows, and its code.
+    /// The file last read for the code pane, and its code; shown while it is the picked file.
     code: Option<(FileCodeRequest, FileCode)>,
-    code_scroll: ScrollHandle,
+    /// The file being read off the main thread, so a cursor resting on it does not read it twice.
+    reading: Option<FileCodeRequest>,
+    code_scroll: CodePaneScroll,
 }
 
 impl EventEmitter<FilesEvent> for FilesSheet {}
@@ -90,7 +93,8 @@ impl FilesSheet {
             scrolled: ScrolledRows::default(),
             source: None,
             code: None,
-            code_scroll: ScrollHandle::new(),
+            reading: None,
+            code_scroll: CodePaneScroll::default(),
         }
     }
 
@@ -149,29 +153,59 @@ impl FilesSheet {
     }
 
     /// Every row is a line of the same height: a file and a folder alike.
-    fn rows_changed(&mut self, cx: &App) {
+    fn rows_changed(&mut self, cx: &mut Context<Self>) {
         self.rows = self.list.rows();
         let row = f32::from(Colors::active(cx).sizes.control.row);
         self.scrolled.set_lines(ScrolledList::new(
             self.rows.iter().map(|_| ScrolledLine::Row(row)),
             BODY_HEIGHT - 2. * ROWS_GAP,
         ));
-        self.code_changed();
+        self.code_changed(cx);
     }
 
-    /// The code pane follows the file under the cursor, read again only when it is another file or head.
-    fn code_changed(&mut self) {
-        let request = self.list.code_request();
-        if self.code.as_ref().map(|(shown, _)| shown) == request.as_ref() {
+    /// The code pane follows the file under the cursor, read again only when it is another file or
+    /// head. The read runs off the main thread, so moving over a long file does not stall the keys.
+    fn code_changed(&mut self, cx: &mut Context<Self>) {
+        let Some(request) = self.list.code_request() else {
+            return;
+        };
+        let is_shown = self
+            .code
+            .as_ref()
+            .is_some_and(|(shown, _)| *shown == request);
+        if is_shown || self.reading.as_ref() == Some(&request) {
             return;
         }
-        self.code = request
-            .zip(self.source.as_deref())
-            .map(|(request, source)| {
-                let code = request.compute(source);
-                (request, code)
-            });
-        self.code_scroll.set_offset(Point::default());
+        let Some(source) = self.source.clone() else {
+            return;
+        };
+        self.reading = Some(request.clone());
+        cx.spawn(async move |sheet, cx| {
+            let read = request.clone();
+            let code = cx
+                .background_spawn(async move { read.compute(source.as_ref()) })
+                .await;
+            sheet
+                .update(cx, |sheet, cx| {
+                    if sheet.reading.as_ref() == Some(&request) {
+                        sheet.reading = None;
+                    }
+                    sheet.code_scroll.to_top_left();
+                    sheet.code = Some((request, code));
+                    cx.notify();
+                })
+                .ok();
+        })
+        .detach();
+    }
+
+    /// The code of the picked file, once read; none while it is being read.
+    fn picked_code(&self) -> Option<&FileCode> {
+        let picked = self.list.code_request()?;
+        self.code
+            .as_ref()
+            .filter(|(shown, _)| *shown == picked)
+            .map(|(_, code)| code)
     }
 
     fn cursor_row(&self) -> Option<usize> {
@@ -378,7 +412,7 @@ impl FilesSheet {
         colors: &Colors,
         picked: Option<&ListedFile>,
         code: Option<&FileCode>,
-        code_scroll: &ScrollHandle,
+        code_scroll: &CodePaneScroll,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let panel = div()
@@ -424,14 +458,25 @@ impl FilesSheet {
                     .map(|(nth, place)| Self::place_row(colors, nth, place, cx)),
             );
         let code = match code {
-            Some(FileCode::Lines(pane)) => code_pane(
-                colors,
-                pane,
-                px(0.),
-                (code_scroll, Vec::new()),
-                &(Rc::new(|_: &mut Window, _: &mut App| {}) as _),
-                cx,
-            )
+            Some(FileCode::Lines(pane)) => {
+                let scrollbars = code_scroll.scrollbars(
+                    colors,
+                    "files-code",
+                    &PaneOwner {
+                        pane_of: |this: &mut Self| &mut this.code_scroll,
+                        on_grab: |_| {},
+                    },
+                    cx,
+                );
+                code_scroll.code_pane(
+                    colors,
+                    pane,
+                    px(0.),
+                    scrollbars,
+                    &(Rc::new(|_: &mut Window, _: &mut App| {}) as _),
+                    cx,
+                )
+            }
             .w_full()
             .flex_1()
             .min_h_0()
@@ -625,7 +670,7 @@ impl Render for FilesSheet {
             .child(Self::detail(
                 &colors,
                 picked.as_ref(),
-                self.code.as_ref().map(|(_, code)| code),
+                self.picked_code(),
                 &self.code_scroll,
                 cx,
             ));
@@ -634,6 +679,19 @@ impl Render for FilesSheet {
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.close(window, cx)),
             )
+            .when(self.code_scroll.is_dragging(), |layer| {
+                layer.child(drag_listener(
+                    cx.weak_entity(),
+                    |this: &mut Self, pointer, cx| {
+                        this.code_scroll.drag_to(pointer);
+                        cx.notify();
+                    },
+                    |this, _, cx| {
+                        this.code_scroll.release();
+                        cx.notify();
+                    },
+                ))
+            })
             .child(rise_for(
                 overlay_panel(&colors)
                     .id("files-sheet")

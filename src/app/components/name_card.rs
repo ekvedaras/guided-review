@@ -2,37 +2,33 @@
 //! viewer's `DefinitionCard`, built once; this only draws it.
 
 use crate::app::components::palette::WithTextSize;
-use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, ScrollHandle, SharedString, Size, StatefulInteractiveElement, Styled,
-    StyledText, Window, div, px,
+    AnyElement, App, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
+    SharedString, Size, StatefulInteractiveElement, Styled, StyledText, Window, div, px,
 };
 
 use crate::navigation::ServerAnswer;
 use crate::viewer::{
-    CardRow, CodePane, CodeRun, DefinitionCard, DefinitionRow, FoundNames, NameTarget, PaneLine,
-    ServerQuestion, UsageFile, UsageLine,
+    CardRow, CodeRun, DefinitionCard, DefinitionRow, FoundNames, NameTarget, ServerQuestion,
+    UsageFile, UsageLine,
 };
-
-use crate::app::prose_selection::ProseSelections;
 
 use super::button::{ButtonKind, ButtonSize, button};
 use super::chip::chip;
-use super::diff_view::with_selection;
+use super::code_pane::{
+    CODE_LINE_HEIGHT, CODE_PANE_WIDTH, CODE_TOP, CodePaneScroll, LINE_GUTTER, OnCodePress,
+    code_highlights,
+};
 use super::overlay::{overlay_panel, picker_row_at};
 use super::palette::{Colors, Tone};
 use super::scrollbar::TRACK_WIDTH;
-use super::selectable_text::selectable_text;
 use super::sidebar_row::RowPlace;
 
 const NAME_CARD_WIDTH: f32 = 640.;
-/// The code pane's width, added to the card's when it has code to show.
-const CODE_PANE_WIDTH: f32 = 520.;
 /// How tall the lists are before they scroll, where the window has the room.
 const NAME_CARD_LISTS_HEIGHT: Pixels = px(400.);
 /// What the card holds besides the lists: its header, a question, a few notes and the gap to the name.
@@ -40,11 +36,7 @@ const ROUND_THE_LISTS: Pixels = px(110.);
 const LEAST_LISTS_HEIGHT: Pixels = px(120.);
 /// The room in which the card has its lists at their tallest.
 pub const NAME_CARD_TALLEST: Pixels = px(510.);
-const CODE_LINE_HEIGHT: f32 = 19.;
-const CODE_TOP: f32 = 8.;
 const DOC_LINES: usize = 2;
-/// Wide enough for five digits of a line number in the code font at `text_xs`.
-const LINE_GUTTER: f32 = 40.;
 
 /// What a click on a row of the card does: jumps in the tour or opens the code.
 pub type OnNameTarget = Rc<dyn Fn(&NameTarget, &mut Window, &mut App)>;
@@ -55,9 +47,6 @@ pub type OnCardRow = Rc<dyn Fn(CardRow, &mut Window, &mut App)>;
 /// What a click on Yes or No under the card's question does.
 pub type OnServerAnswer = Rc<dyn Fn(ServerAnswer, &mut Window, &mut App)>;
 
-/// What a press on the code does: the card stays while the press drags a selection over it.
-pub type OnCodePress = Rc<dyn Fn(&mut Window, &mut App)>;
-
 /// What a click and the pointer on its rows do, the row the code pane follows, and how far the
 /// pane is scrolled.
 pub struct CardActions<'a> {
@@ -65,7 +54,7 @@ pub struct CardActions<'a> {
     pub on_answer: &'a OnServerAnswer,
     pub on_row: &'a OnCardRow,
     pub followed: Option<CardRow>,
-    pub code_scroll: &'a ScrollHandle,
+    pub code_scroll: &'a CodePaneScroll,
     /// Drawn over the pane's edges.
     pub code_scrollbars: Vec<AnyElement>,
     pub on_code_press: &'a OnCodePress,
@@ -125,11 +114,11 @@ pub fn name_card(
                     .w(px(NAME_CARD_WIDTH + CODE_PANE_WIDTH))
                     .flex_row()
                     .child(lists)
-                    .child(code_pane(
+                    .child(code_scroll.code_pane(
                         colors,
                         pane,
                         code_height(found).min(lists_height),
-                        (code_scroll, code_scrollbars),
+                        code_scrollbars,
                         on_code_press,
                         cx,
                     )),
@@ -466,93 +455,6 @@ fn usage_line(
     )))
 }
 
-/// The code beside the lists: lines coloured like the diff, scrolling both ways inside the card;
-/// a long line runs on past the pane instead of being cut.
-///
-/// The scroll area is a flex row that does not stretch its child, so the lines' block is as wide
-/// as its longest line: gpui scrolls only as far as its children's bounds reach past its own
-/// (`content_size` in gpui's `div.rs`), and a block child is only as wide as the pane.
-///
-/// It lies absolute in a box that is at least `least_height` and grows with the card: code shorter than the lists scrolls under the pointer anywhere in the pane.
-pub fn code_pane(
-    colors: &Colors,
-    pane: &CodePane,
-    least_height: Pixels,
-    (scroll, scrollbars): (&ScrollHandle, Vec<AnyElement>),
-    on_press: &OnCodePress,
-    cx: &mut App,
-) -> Div {
-    let body = SharedString::from(Arc::clone(&pane.place));
-    ProseSelections::body_drawn(&body, cx);
-    let on_press = Rc::clone(on_press);
-    div()
-        .w(px(CODE_PANE_WIDTH))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .border_l_1()
-        .border_color(colors.subtle_border)
-        .child(
-            div()
-                .flex_none()
-                .px(colors.sizes.space.s4)
-                .py(colors.sizes.space.s2)
-                .border_b_1()
-                .border_color(colors.subtle_border)
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis_start()
-                .line_height(colors.sizes.line.body)
-                .font_family(colors.fonts.code)
-                .with_text_size(colors.sizes.text.caption)
-                .text_color(colors.muted_text)
-                .child(SharedString::from(Arc::clone(&pane.place))),
-        )
-        .child(
-            div()
-                .relative()
-                .flex_1()
-                .min_h(least_height)
-                .child(
-                    div()
-                        .id(body.clone())
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| on_press(window, cx))
-                        .track_scroll(scroll)
-                        .absolute()
-                        .size_full()
-                        .flex()
-                        .items_start()
-                        .overflow_scroll()
-                        .pt(px(CODE_TOP))
-                        .pb(TRACK_WIDTH)
-                        .font_family(colors.fonts.code)
-                        .with_text_size(colors.sizes.text.caption)
-                        .line_height(px(CODE_LINE_HEIGHT))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .flex_none()
-                                .min_w_full()
-                                .children(pane.lines.iter().enumerate().map(|(index, line)| {
-                                    let marked = pane.marked == Some(index);
-                                    pane_line(colors, &body, line, marked, cx)
-                                }))
-                                .when(pane.cut, |lines| {
-                                    lines.child(
-                                        div()
-                                            .flex_none()
-                                            .pl(px(LINE_GUTTER + 24.))
-                                            .text_color(colors.muted_text)
-                                            .child("…"),
-                                    )
-                                }),
-                        ),
-                )
-                .children(scrollbars),
-        )
-}
-
 /// The longest code any row shows, with the space above and below it, where the sideways scrollbar lies:
 /// the card is as tall whichever row the pane follows, so no row moves from under the pointer.
 fn code_height(found: &FoundNames) -> Pixels {
@@ -560,68 +462,8 @@ fn code_height(found: &FoundNames) -> Pixels {
     px(CODE_TOP + lines * CODE_LINE_HEIGHT) + TRACK_WIDTH
 }
 
-/// The code takes all the width right of its number, so a drag past a line's end still selects on it.
-fn pane_line(
-    colors: &Colors,
-    body: &SharedString,
-    line: &PaneLine,
-    marked: bool,
-    cx: &mut App,
-) -> Div {
-    let text = SharedString::from(Arc::clone(&line.text));
-    let row = ProseSelections::text_drawn(body, text.clone(), cx);
-    let runs = code_highlights(colors, &line.runs);
-    let highlights = match ProseSelections::range_on(body, row, text.len(), cx) {
-        Some(selected) => with_selection(&runs, selected, colors.text_selection),
-        None => runs,
-    };
-    let code = StyledText::new(text).with_highlights(highlights);
-    let layout = code.layout().clone();
-    div()
-        .flex_none()
-        .flex()
-        .gap(colors.sizes.space.s3)
-        .px(colors.sizes.space.s4)
-        .when(marked, |row| row.bg(colors.current))
-        .child(
-            div()
-                .flex_none()
-                .w(px(LINE_GUTTER))
-                .text_right()
-                .text_color(colors.muted_text)
-                .child(SharedString::from(Arc::clone(&line.number))),
-        )
-        .child(
-            div()
-                .flex_grow(1.)
-                .flex_shrink_0()
-                .whitespace_nowrap()
-                .child(selectable_text(
-                    code.into_any_element(),
-                    Some((body.clone(), row)),
-                    layout,
-                )),
-        )
-}
-
 /// The text coloured like the diff's code; the hovered name is semibold in its own colour.
 fn code_text(colors: &Colors, text: &Arc<str>, runs: &[CodeRun]) -> StyledText {
     StyledText::new(SharedString::from(Arc::clone(text)))
         .with_highlights(code_highlights(colors, runs))
-}
-
-fn code_highlights(colors: &Colors, runs: &[CodeRun]) -> Vec<(Range<usize>, HighlightStyle)> {
-    runs.iter()
-        .map(|run| {
-            let color = run
-                .capture
-                .map_or(colors.text, |capture| colors.code(capture));
-            let style = HighlightStyle {
-                color: Some(color.into()),
-                font_weight: run.is_name.then_some(FontWeight::SEMIBOLD),
-                ..HighlightStyle::default()
-            };
-            (run.range.clone(), style)
-        })
-        .collect()
 }

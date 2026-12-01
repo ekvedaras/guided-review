@@ -2,7 +2,6 @@
 //! basic tour's file screen, whose boxes fold on their own with no step to fold.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use super::jump::PaletteAction;
 use super::page::{Page, PageRow};
@@ -80,10 +79,7 @@ impl Review {
             return false;
         };
         self.toggle_box_fold(&screen, &path);
-        let page = Arc::clone(self.page());
-        if let Some(change) = page.changes().iter().find(|change| *change.path() == path) {
-            self.focus(change);
-        }
+        self.focus_box(&path);
         true
     }
 
@@ -107,9 +103,10 @@ impl Review {
         Ok(true)
     }
 
-    /// The file box the reader is at: the focused change's, else, with that change hidden in a
-    /// folded box, the last box whose header is at or above the top of the view.
+    /// The file box the reader is at: the focused change's, else the last box whose header is at or
+    /// above the top of the view.
     fn focused_box(&self) -> Option<(Screen, FilePath)> {
+        let focused = self.focused_file();
         let page = self.page();
         let boxes: Vec<(usize, &FilePath)> = page
             .rows()
@@ -120,8 +117,8 @@ impl Review {
                 _ => None,
             })
             .collect();
-        let path = if let Some(change) = page.focused_change() {
-            boxes.iter().find(|(_, path)| *path == change.path())?.1
+        let path = if let Some(focused) = focused {
+            boxes.iter().find(|(_, path)| **path == focused)?.1
         } else {
             let top = self.spot_row();
             let at_top = boxes.iter().rev().find(|(at, _)| *at <= top);

@@ -6,19 +6,18 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Bounds, Context, HoverListenerMode, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Point, ScrollHandle, StatefulInteractiveElement, Styled,
-    Window, canvas, div, size,
+    AnyElement, Bounds, Context, HoverListenerMode, InteractiveElement, IntoElement, ParentElement,
+    Pixels, StatefulInteractiveElement, Styled, Window, div, size,
 };
 
 use crate::app::code_links::{open_code, open_disk_file};
+use crate::app::components::code_pane::{OnCodePress, PaneOwner};
 use crate::app::components::diff_view::NamePointer;
 use crate::app::components::name_card::{
-    CardActions, NAME_CARD_TALLEST, OnCardRow, OnCodePress, OnNameTarget, OnServerAnswer, name_card,
+    CardActions, NAME_CARD_TALLEST, OnCardRow, OnNameTarget, OnServerAnswer, name_card,
 };
 use crate::app::components::overlay::{RoomByWord, WINDOW_MARGIN, popover_by};
 use crate::app::components::palette::Colors;
-use crate::app::components::scrollbar::{ScrollbarDrag, Sideways, scrollbar};
 use crate::viewer::{HoverTicket, NameTarget, Screen};
 
 use super::OneStepLayout;
@@ -27,31 +26,6 @@ use super::OneStepLayout;
 const REST: Duration = Duration::from_millis(500);
 /// Between the pointer leaving the name and the card closing, long enough to cross to the card.
 const GRACE: Duration = Duration::from_millis(150);
-
-/// The drags of the code pane's two scrollbars.
-#[derive(Default)]
-pub(super) struct CodePaneDrags {
-    down: ScrollbarDrag,
-    sideways: ScrollbarDrag,
-}
-
-impl CodePaneDrags {
-    pub(super) fn is_dragging(&self) -> bool {
-        self.down.is_dragging() || self.sideways.is_dragging()
-    }
-
-    pub(super) fn drag_to(&self, pane: &ScrollHandle, pointer: Point<Pixels>) {
-        self.down.drag_to(pane, pointer);
-        self.sideways.drag_to(&Sideways(pane), pointer);
-    }
-
-    /// Whether a drag was under way.
-    pub(super) fn release(&mut self, pane: &ScrollHandle) -> bool {
-        let down = self.down.release(pane);
-        let sideways = self.sideways.release(&Sideways(pane));
-        down || sideways
-    }
-}
 
 /// Where the open card is, and what the page looked like then: a card does not follow a page that
 /// moved under it.
@@ -106,8 +80,7 @@ impl OneStepLayout {
             cx.notify();
         }
         self.name_hover.dismiss();
-        self.name_card_code_drags
-            .release(&self.name_card_code_scroll);
+        self.name_card_code.release();
         self.name_card_place = None;
         self.follow_card_row(None);
     }
@@ -115,7 +88,7 @@ impl OneStepLayout {
     /// The code pane follows `row`, from its top left.
     pub(super) fn follow_card_row(&mut self, row: Option<crate::viewer::CardRow>) {
         self.name_card_row = row;
-        self.name_card_code_scroll.set_offset(Point::default());
+        self.name_card_code.to_top_left();
     }
 
     /// The pointer let go of one of the code pane's scrollbars or of its code.
@@ -123,74 +96,6 @@ impl OneStepLayout {
         if let Some(ticket) = self.name_hover.card_let_go() {
             self.wait(GRACE, ticket, Self::name_grace_over, cx);
         }
-    }
-
-    /// The code pane's scrollbars, each only when there is something to scroll its way.
-    fn code_pane_scrollbars(&self, colors: &Colors, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let pane = &self.name_card_code_scroll;
-        let drags = &self.name_card_code_drags;
-        let down = scrollbar(colors, "name-card-code-down", pane, &drags.down).map(|bar| {
-            bar.top_0()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.name_card_code_drags
-                            .down
-                            .press(&this.name_card_code_scroll, event.position);
-                        this.name_hover.card_grabbed();
-                        cx.notify();
-                    }),
-                )
-                .into_any_element()
-        });
-        let sideways = scrollbar(
-            colors,
-            "name-card-code-sideways",
-            &Sideways(pane),
-            &drags.sideways,
-        )
-        .map(|bar| {
-            bar.left_0()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.name_card_code_drags
-                            .sideways
-                            .press(&Sideways(&this.name_card_code_scroll), event.position);
-                        this.name_hover.card_grabbed();
-                        cx.notify();
-                    }),
-                )
-                .into_any_element()
-        });
-        down.into_iter()
-            .chain(sideways)
-            .chain([self.redraw_once_the_code_is_measured(cx)])
-            .collect()
-    }
-
-    /// The scrollbars are made from the pane's last layout, so a pane that shows other code is drawn
-    /// again once its own is known.
-    fn redraw_once_the_code_is_measured(&self, cx: &Context<Self>) -> AnyElement {
-        let measured = |pane: &ScrollHandle| (pane.bounds().size, pane.max_offset());
-        let pane = self.name_card_code_scroll.clone();
-        let drawn_from = measured(&pane);
-        let layout = cx.weak_entity();
-        canvas(
-            move |_, window, _| {
-                if measured(&pane) != drawn_from {
-                    window.on_next_frame(move |_, cx| {
-                        layout.update(cx, |_, cx| cx.notify()).ok();
-                    });
-                }
-            },
-            |_, (), _, _| {},
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
     }
 
     fn wait(
@@ -315,13 +220,21 @@ impl OneStepLayout {
             }
         });
         let colors = Colors::active(cx);
-        let code_scrollbars = self.code_pane_scrollbars(&colors, cx);
+        let code_scrollbars = self.name_card_code.scrollbars(
+            &colors,
+            "name-card-code",
+            &PaneOwner {
+                pane_of: |this: &mut Self| &mut this.name_card_code,
+                on_grab: |this: &mut Self| this.name_hover.card_grabbed(),
+            },
+            cx,
+        );
         let actions = CardActions {
             on_open: &on_open,
             on_answer: &on_answer,
             on_row: &on_row,
             followed: self.name_card_row,
-            code_scroll: &self.name_card_code_scroll,
+            code_scroll: &self.name_card_code,
             code_scrollbars,
             on_code_press: &on_code_press,
         };

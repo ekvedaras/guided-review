@@ -21,6 +21,7 @@ use crate::app::code_selection::{CodeSelection, TextSpot};
 use crate::app::components::agent_picker::AgentPicker;
 use crate::app::components::button::{ButtonKind, ButtonSize, button_keys, icon_label_button};
 use crate::app::components::chip::{dropping_in, notice_band};
+use crate::app::components::code_pane::CodePaneScroll;
 use crate::app::components::comment_composer::CommentComposer;
 use crate::app::components::comments_sheet::CommentsSheet;
 use crate::app::components::diagram::{DiagramSet, Diagrams};
@@ -71,7 +72,7 @@ use crate::viewer::{
 };
 use crate::viewer::{FixReply, IssueDetails, NameHover, StationKind, WhyReply};
 use issue_card::IssueHover;
-use name_card_hover::{CodePaneDrags, NameCardPlace};
+use name_card_hover::NameCardPlace;
 
 mod agent_picker;
 mod comments;
@@ -183,8 +184,7 @@ pub struct OneStepLayout {
     /// The row of the open card the code pane follows; `None` shows the first definition's.
     name_card_row: Option<crate::viewer::CardRow>,
     /// How far the open card's code pane is scrolled; back to the top left for each new pane.
-    name_card_code_scroll: gpui::ScrollHandle,
-    name_card_code_drags: CodePaneDrags,
+    name_card_code: CodePaneScroll,
     /// Counts the asks to open the finish-review form; the form opens when it sees a new one.
     finish_form_request: u32,
     /// Which way the reader went to the screen on show, so its content comes in from that side.
@@ -410,8 +410,7 @@ impl OneStepLayout {
             name_card_waits_at: gpui::Bounds::default(),
             name_card_place: None,
             name_card_row: None,
-            name_card_code_scroll: gpui::ScrollHandle::new(),
-            name_card_code_drags: CodePaneDrags::default(),
+            name_card_code: CodePaneScroll::default(),
             selection_notice: None,
             page_drag: ScrollbarDrag::default(),
             issue_card_drag: ScrollbarDrag::default(),

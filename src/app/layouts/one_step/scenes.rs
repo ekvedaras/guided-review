@@ -549,7 +549,7 @@ async fn hover_a_name(
     cx.update(|window, cx| window.dispatch_event(move_to(point(px(-1000.), px(-1000.))), cx))?;
     layout.update(cx, |layout, cx| layout.stage_name_card(under, word, cx))?;
     camera.take("96-name-card", cx).await?;
-    let pane = layout.update(cx, |layout, _| layout.name_card_code_scroll.clone())?;
+    let pane = layout.update(cx, |layout, _| layout.name_card_code.handle().clone())?;
     swipe_the_code_pane(
         camera,
         &pane,

@@ -154,6 +154,21 @@ enum Way {
 }
 
 impl Review {
+    /// The file whose box holds the focused change.
+    pub(super) fn focused_file(&self) -> Option<FilePath> {
+        self.page()
+            .focused_change()
+            .map(|change| change.path.clone())
+    }
+
+    /// Focuses the first change in the file's box, which is the whole box when it is folded.
+    pub(super) fn focus_box(&mut self, path: &FilePath) {
+        let page = Arc::clone(self.page());
+        if let Some(change) = page.changes().iter().find(|change| change.path == *path) {
+            self.focus(change);
+        }
+    }
+
     /// Moves the focus to the next change of the screen, the first when none has it and from the
     /// last back to the first. Returns the row the window shows it at; `None` on a screen with no code.
     pub fn focus_next_change(&mut self) -> Option<usize> {
@@ -332,7 +347,7 @@ impl Review {
         Some(self.focus(page.changes().get(target)?))
     }
 
-    pub(super) fn focus(&mut self, change: &PageChange) -> usize {
+    fn focus(&mut self, change: &PageChange) -> usize {
         self.display_options_mut()
             .focus_change(change.focus_target());
         change.first_row()
