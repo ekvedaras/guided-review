@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::hc_tour_agent::HcTourAgents;
 use crate::ide::{Ide, NoIde};
 use crate::instructions::TourWriter;
-use crate::opened_subject::{OpenedChangeSet, OpenedSubject, TourRepinner, adapter_of};
+use crate::opened_subject::{OpenedChangeSet, OpenedCode, OpenedSubject, TourRepinner, adapter_of};
 use crate::review_subject::{LocalChangeSet, ReviewSubject};
 use crate::tour::Tour;
 use crate::viewer::{
@@ -19,6 +19,9 @@ use crate::viewer::{
 /// this frees them.
 pub struct OpenedReview {
     pub review: Review,
+    /// The review shows the tour as it was last shown because the clone lacks the commits of the tour
+    /// on disk; the app reads the tour again at once, which fetches them.
+    pub catching_up: bool,
     pub source: Arc<dyn CodeSource>,
     pub ide: Result<Ide, NoIde>,
     pub host: Arc<dyn CodeHost>,
@@ -39,7 +42,11 @@ pub fn open_review(
     let opened = OpenedSubject::in_folders(subject, folders, clones_from);
     // A local change set keeps the repo its clone names for every review rebuilt after this open.
     let subject = &opened.subject();
-    let (review, source) = opened.open_review()?;
+    let OpenedCode {
+        review,
+        source,
+        catching_up,
+    } = opened.open_review()?;
     let pick_code_source = opened.code_source_picker();
     let host = opened.host();
     let capabilities = HostCapabilities::of(host.as_ref());
@@ -79,6 +86,7 @@ pub fn open_review(
     };
     Ok(OpenedReview {
         review,
+        catching_up,
         source: source.into(),
         ide: Ide::for_clone(clone, config.ide_template()),
         host,

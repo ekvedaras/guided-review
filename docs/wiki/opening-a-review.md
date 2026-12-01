@@ -11,7 +11,7 @@ For a PR whose tour and state file are on disk, in order:
 3. The build (`open_review`): load the tour; find the clone (`[clones]` in the config) and check that it holds both pinned commits (`git cat-file -e`, about 35 ms); state file; findings catch-up; `git diff` base..head; read both sides of every file cut by symbols (8 `git` processes at once); cut every file into pieces; one more cut from each older head a step or file was read at; then the clone's folder is remembered.
 4. `ReviewSession::new` (language servers set up, under 25 ms), then the first frame, 12-15 ms after the window.
 
-No host read runs in steps 1-4. Every read of the host (PR head, description, issues, origin, threads, pending review, reviews, status, viewed sync) is a `WorkAgenda` job that starts when the session is made and lands 0.35-1.9 s after the first screen, each filling in its part. The one host-dependent step before the first screen is `git fetch` in `LocalGit::fetch_missing_commits`, which runs only when the clone lacks the tour's commits; with no clone at all the code comes from the host's API.
+No host read runs in steps 1-4. Every read of the host (PR head, description, issues, origin, threads, pending review, reviews, status, viewed sync) is a `WorkAgenda` job that starts when the session is made and lands 0.35-1.9 s after the first screen, each filling in its part. The one host-dependent step is `git fetch` in `LocalGit::fetch_missing_commits`, which runs only when the clone lacks the tour's commits and the first screen cannot be shown from the last shown tour (see Decisions); with no clone at all the code comes from the host's API.
 
 ## Measured
 
@@ -32,8 +32,12 @@ Started cold (no app running), `guided-review open` took 1725 ms on the first ru
 
 - 2026-12-01: the ask's premise, that host data blocks the first screen, did not hold: no host read ran before it in any run. The work went to what did run first: the cut of each file now runs on up to 8 threads (`cut_each`, results in diff order), and the build starts before the window that waits for it is opened or raised (`start_build`).
 
+- 2026-12-01, ask 16: a PR's clone that lacks the commits of the tour on disk (an agent or the CLI re-pinned it elsewhere) no longer fetches before the first screen. `ReviewBuilder::build` keeps a copy of every PR tour it builds from (`<n>.last-shown.json`, `Tour::last_shown_path_for`); `OpenedPr::first_screen_of` builds from that copy when the clone holds its commits and the tour's are missing (`clone_that_holds`, no network), and the app then starts the Reload job, which reads the tour on disk, fetches and swaps the review in with what the reviewer did carried over. A copy, not a cache of cut pieces, since the cut is about 250 ms and the old tour is what makes the old pieces meaningful. `TourReloader` reads the shown tour (basic or guided), not only the guided one.
+
 ## Open
 
+- A PR with no tour at all (first open) still fetches before the first screen: the basic tour is pinned to the host's tips, so there is nothing earlier to show.
+- Until the Reload lands, the state file may hold marks of the newer pin; the old screen can label a piece changed that is not.
 - A clone that lacks the tour's commits still fetches them before the first screen; no local source has them.
 - Every open cuts the diff again; nothing caches pieces between opens or across the CLI and the app.
 - File reads spawn one `git` process each; one `git cat-file --batch` reader would save most of the 100-150 ms.

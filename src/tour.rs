@@ -270,6 +270,14 @@ impl Tour {
         }
     }
 
+    /// The copy of the tour the last review was built from, so a PR whose clone lacks the commits of the
+    /// tour now on disk can still show a first screen. Not a tour file the tour writer or a switcher sees.
+    pub fn last_shown_path_for(folders: &AppFolders, subject: &ReviewSubject) -> PathBuf {
+        Self::tours_dir(folders)
+            .join(subject.files_folder())
+            .join(format!("{}.last-shown.json", subject.file_stem()))
+    }
+
     /// Where the tour writer keeps files the tour shows, like the pictures of its summary.
     pub fn files_for(folders: &AppFolders, subject: &ReviewSubject) -> PathBuf {
         Self::tours_dir(folders)

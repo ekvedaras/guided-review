@@ -19,6 +19,19 @@ pub fn pick_code_source(
     Ok(Box::new(CachedCodeSource::wrapping(source)))
 }
 
+/// The PR's clone when it holds the commits of `tips` already; `None` when reading them needs a fetch or
+/// the host. Never touches the network, so the first screen of a PR can wait for nothing.
+pub fn clone_that_holds(
+    pr: &PullRequestUrl,
+    tips: &ChangeTips,
+    current_dir: &Path,
+) -> anyhow::Result<Option<Box<dyn CodeSource>>> {
+    let clone = LocalGit::find(&pr.hosted_repo(), current_dir)?;
+    Ok(clone
+        .filter(|clone| clone.holds(tips))
+        .map(|clone| Box::new(CachedCodeSource::wrapping(Arc::new(clone))) as Box<dyn CodeSource>))
+}
+
 fn pick_uncached_code_source(
     host: &dyn HostedCodePort,
     pr: &PullRequestUrl,

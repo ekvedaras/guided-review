@@ -122,6 +122,11 @@ impl LocalGit {
         Ok(())
     }
 
+    /// True when both commits of `tips` are in the clone, so reading them needs no fetch.
+    pub fn holds(&self, tips: &ChangeTips) -> bool {
+        self.has_commit(&tips.base_branch_tip) && self.has_commit(&tips.head)
+    }
+
     fn has_commit(&self, sha: &Sha) -> bool {
         self.git(&["cat-file", "-e", &format!("{sha}^{{commit}}")])
             .is_ok()

@@ -888,6 +888,7 @@ async fn build_and_show(
             failed
         }
         Finished::Switch(opened) => {
+            let catching_up = opened.catching_up;
             let shown = cx.update(|cx| {
                 let shown = match window.show_review() {
                     ShowReview::Switch(window) => {
@@ -909,6 +910,13 @@ async fn build_and_show(
                 Ok(window) => {
                     screen.borrow_mut().window = AppWindow::Review(window);
                     apply_replies_held_for_reopen(&active, window, cx);
+                    if catching_up {
+                        cx.update(|cx| {
+                            window
+                                .update(cx, |layout, _, cx| layout.reload_tour(cx))
+                                .ok();
+                        });
+                    }
                     BuildEnd::Shown
                 }
                 Err(error) => {
