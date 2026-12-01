@@ -287,7 +287,25 @@ impl Tour {
 
     /// Where the review agent's findings live, beside the tour; the path `findings-path` prints.
     pub fn findings_path_for(folders: &AppFolders, subject: &ReviewSubject) -> PathBuf {
-        Self::tours_dir(folders)
+        Self::findings_path_in(&Self::tours_dir(folders), subject)
+    }
+
+    /// The files that hold a review on disk: its basic tour, its guided tour and its review agent's
+    /// findings. A local review with none of them is gone, whatever else is left of it.
+    pub fn review_files_for(folders: &AppFolders, subject: &ReviewSubject) -> [PathBuf; 3] {
+        Self::review_files_in(&Self::tours_dir(folders), subject)
+    }
+
+    pub fn review_files_in(tours_dir: &Path, subject: &ReviewSubject) -> [PathBuf; 3] {
+        [
+            Self::basic_path_in(tours_dir, subject),
+            Self::path_in(tours_dir, subject),
+            Self::findings_path_in(tours_dir, subject),
+        ]
+    }
+
+    fn findings_path_in(tours_dir: &Path, subject: &ReviewSubject) -> PathBuf {
+        tours_dir
             .join(subject.files_folder())
             .join(format!("{}.findings.json", subject.file_stem()))
     }
@@ -338,6 +356,12 @@ impl Tour {
                 .map_err(anyhow::Error::from),
         }
         .with_context(invalid)
+    }
+
+    /// The pin of a tour or findings file, whatever else the file holds.
+    pub fn read_pin(path: &Path) -> anyhow::Result<TourPin> {
+        serde_json::from_value(read_json(path)?)
+            .with_context(|| format!("{} names no review subject", path.display()))
     }
 
     /// Loads the tour file of `subject`, refusing one pinned to another subject: a local review's path

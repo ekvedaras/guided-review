@@ -176,9 +176,14 @@ impl DisplayOptions {
     }
 
     /// Whether a file box of several pieces shows its piece labels: the reviewer's choice, else the
-    /// starting rule over the pieces the box shows.
-    pub fn piece_labels(&self, path: &FilePath, pieces: &[PieceDiff]) -> PieceLabels {
-        self.piece_labels.of(path, pieces)
+    /// starting rule over the pieces the box shows and whether they are all the file has.
+    pub fn piece_labels(
+        &self,
+        path: &FilePath,
+        pieces: &[PieceDiff],
+        shows_whole_file: bool,
+    ) -> PieceLabels {
+        self.piece_labels.of(path, pieces, shows_whole_file)
     }
 
     pub fn show_piece_labels(&mut self, path: &FilePath, labels: PieceLabels) {

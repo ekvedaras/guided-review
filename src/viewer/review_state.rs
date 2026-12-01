@@ -836,6 +836,9 @@ impl ReviewState {
         for comment in &moved.comments {
             self.take_moved_comment(&comment.place, &comment.body, &moved.head);
         }
+        self.viewer
+            .finding_decisions
+            .take_moved(&moved.finding_decisions);
     }
 
     fn take_moved_comment(&mut self, place: &CommentPlace, body: &str, head: &Sha) {
@@ -1057,9 +1060,9 @@ pub struct TypedText {
 pub struct ReviewStateFile {
     path: PathBuf,
     local_key: Option<String>,
-    /// A local review's tour files. With none of them on disk the review was dropped, and its state is
-    /// never written again.
-    local_tours: Option<[PathBuf; 2]>,
+    /// The files that hold a local review on disk. With none of them there the review was dropped or
+    /// moved, and its state is never written again.
+    local_review_files: Option<[PathBuf; 3]>,
     tour_files: PathBuf,
 }
 
@@ -1067,12 +1070,9 @@ impl ReviewStateFile {
     pub fn for_subject(folders: &AppFolders, subject: &ReviewSubject) -> Self {
         Self {
             local_key: subject.local_key(),
-            local_tours: subject.local().map(|_| {
-                [
-                    Tour::basic_path_for(folders, subject),
-                    Tour::path_for(folders, subject),
-                ]
-            }),
+            local_review_files: subject
+                .local()
+                .map(|_| Tour::review_files_for(folders, subject)),
             path: folders
                 .state_files()
                 .join(subject.files_folder())
@@ -1333,9 +1333,9 @@ impl ReviewStateFile {
     /// Drop review deletes the tours before the state file, so a writer that finds no tour never puts
     /// back the state of a review that is gone.
     fn write(&self, state: &ReviewState) -> anyhow::Result<()> {
-        if let (Some(key), Some(tours)) = (&self.local_key, &self.local_tours) {
+        if let (Some(key), Some(files)) = (&self.local_key, &self.local_review_files) {
             anyhow::ensure!(
-                tours.iter().any(|tour| tour.exists()),
+                files.iter().any(|file| file.exists()),
                 "the review of {key} was dropped, so nothing of it is saved"
             );
         }

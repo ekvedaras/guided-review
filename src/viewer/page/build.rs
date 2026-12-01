@@ -528,10 +528,11 @@ impl<'a> Builder<'a> {
         }
         Some(LabelSwitch {
             path: block.path.clone(),
-            labels: self
-                .review
-                .display_options()
-                .piece_labels(&block.path, &block.pieces),
+            labels: self.review.display_options().piece_labels(
+                &block.path,
+                &block.pieces,
+                self.review.shows_whole_file(&block.path, &block.pieces),
+            ),
         })
     }
 

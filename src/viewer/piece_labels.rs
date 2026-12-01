@@ -32,7 +32,12 @@ impl PieceLabels {
         }
     }
 
-    pub(super) fn starting_for(pieces: &[PieceDiff]) -> Self {
+    /// A box that shows every piece of its file starts hidden: the pieces follow one another in the
+    /// file and its blank lines already set them apart. A box of some of them follows the size rule.
+    pub(super) fn starting_for(pieces: &[PieceDiff], shows_whole_file: bool) -> Self {
+        if shows_whole_file {
+            return Self::Hidden;
+        }
         let sizes: Vec<usize> = pieces.iter().map(|piece| piece.changed_lines).collect();
         Self::starting_for_sizes(&sizes)
     }
@@ -59,11 +64,16 @@ pub(super) struct FileLabels {
 }
 
 impl FileLabels {
-    pub(super) fn of(&self, path: &FilePath, pieces: &[PieceDiff]) -> PieceLabels {
+    pub(super) fn of(
+        &self,
+        path: &FilePath,
+        pieces: &[PieceDiff],
+        shows_whole_file: bool,
+    ) -> PieceLabels {
         self.chosen
             .get(path)
             .copied()
-            .unwrap_or_else(|| PieceLabels::starting_for(pieces))
+            .unwrap_or_else(|| PieceLabels::starting_for(pieces, shows_whole_file))
     }
 
     pub(super) fn show_as(&mut self, path: &FilePath, labels: PieceLabels) {

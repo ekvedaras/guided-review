@@ -1652,8 +1652,12 @@ impl OneStepLayout {
                 self.change_review(cx, |review| {
                     review.unstage_fix_requests();
                     review.ai_review_is(AiReview::NotRun);
+                    review.clear_problem(ProblemKind::IdeNotStarted);
                     review.go_to_summary();
                 });
+                if let Some(toaster) = cx.try_global::<Toaster>().cloned() {
+                    toaster.0.update(cx, ToastShelf::clear);
+                }
             }
             Scene::GithubCardLongState => {
                 self.picked_station = None;

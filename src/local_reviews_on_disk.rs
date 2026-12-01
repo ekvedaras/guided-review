@@ -89,7 +89,7 @@ struct RepositoryRefs {
     cannot_tell_all: bool,
 }
 
-/// The change sets whose tours are on disk, basic or guided, for a list of them. A file that cannot be
+/// The change sets whose reviews are on disk (a basic or guided tour, or findings), for a list of them. A file that cannot be
 /// read names none; the clean-up, which must not take that for absent, reads `LocalReviewsOnDisk`.
 pub fn local_reviews_on_disk(folders: &AppFolders) -> HashSet<LocalChangeSet> {
     LocalReviewsOnDisk::read(folders).change_sets
@@ -108,8 +108,8 @@ pub struct UnreadableLocalTour {
     pub reason: String,
 }
 
-/// The change sets whose tours are on disk, basic or guided, and the tours and folders of local tours
-/// that could not be read, which may be of any review.
+/// The change sets whose reviews are on disk (a basic or guided tour, or findings), and the files and
+/// folders of local reviews that could not be read, which may be of any review.
 struct LocalReviewsOnDisk {
     change_sets: HashSet<LocalChangeSet>,
     unreadable: Vec<UnreadableLocalTour>,
@@ -121,7 +121,8 @@ impl LocalReviewsOnDisk {
             change_sets: HashSet::new(),
             unreadable: Vec::new(),
         };
-        let local_tours = Tour::tours_dir(folders).join(LOCAL_FILES_FOLDER);
+        let tours_dir = Tour::tours_dir(folders);
+        let local_tours = tours_dir.join(LOCAL_FILES_FOLDER);
         let clones = match std::fs::read_dir(&local_tours) {
             Ok(clones) => clones,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return on_disk,
@@ -132,14 +133,14 @@ impl LocalReviewsOnDisk {
         };
         for clone in clones {
             match clone.and_then(|clone| Ok((std::fs::read_dir(clone.path())?, clone.path()))) {
-                Ok((tours, folder)) => on_disk.read_tours_in(&folder, tours),
+                Ok((tours, folder)) => on_disk.read_tours_in(&tours_dir, &folder, tours),
                 Err(error) => on_disk.cannot_read(local_tours.clone(), error.to_string()),
             }
         }
         on_disk
     }
 
-    fn read_tours_in(&mut self, folder: &Path, tours: std::fs::ReadDir) {
+    fn read_tours_in(&mut self, tours_dir: &Path, folder: &Path, tours: std::fs::ReadDir) {
         for tour in tours {
             let path = match tour {
                 Ok(tour) => tour.path(),
@@ -151,11 +152,11 @@ impl LocalReviewsOnDisk {
             if path.extension().is_none_or(|extension| extension != "json") {
                 continue;
             }
-            match Tour::load(&path).and_then(|tour| tour.pin().subject()) {
-                Ok(ReviewSubject::Local(change_set)) => {
+            match review_held_by(tours_dir, &path) {
+                Ok(Some(change_set)) => {
                     self.change_sets.insert(change_set);
                 }
-                Ok(ReviewSubject::PullRequest(_)) => {}
+                Ok(None) => {}
                 Err(error) => self.cannot_read(path, format!("{error:#}")),
             }
         }
@@ -194,6 +195,20 @@ impl LocalReviewsOnDisk {
         let subject = ReviewSubject::from(change_set.clone());
         Tour::tours_dir(folders).join(subject.files_folder())
     }
+}
+
+/// The local change set whose review `path` holds on disk: its tour or its findings, the files
+/// `Tour::review_files_in` names. Any other file beside them, such as a copy kept for the next open,
+/// holds none.
+fn review_held_by(tours_dir: &Path, path: &Path) -> anyhow::Result<Option<LocalChangeSet>> {
+    let subject = Tour::read_pin(path)?.subject()?;
+    let ReviewSubject::Local(change_set) = &subject else {
+        return Ok(None);
+    };
+    Ok(Tour::review_files_in(tours_dir, &subject)
+        .iter()
+        .any(|file| file == path)
+        .then(|| change_set.clone()))
 }
 
 impl UnreadableLocalTour {

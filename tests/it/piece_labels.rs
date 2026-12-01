@@ -34,7 +34,7 @@ struct Pull {
 
 impl Pull {
     /// `app/Tiny.php` changes one line in each of three methods; `app/Large.php` changes four
-    /// lines in each of two; `README.md` changes a paragraph.
+    /// lines in each of three, of which the step shows two; `README.md` changes a paragraph.
     fn new() -> Self {
         let repo = FixtureRepo::cloned_from("acme/shop");
         let tiny = |value: &str| -> String {
@@ -53,7 +53,7 @@ impl Pull {
                 "return 0;".to_owned(),
             ];
             let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-            php(&[("x", &lines), ("y", &lines)])
+            php(&[("x", &lines), ("y", &lines), ("z", &lines)])
         };
         repo.write("app/Tiny.php", &tiny(""));
         repo.write("app/Large.php", &large(""));
@@ -213,6 +213,38 @@ fn a_file_of_tiny_pieces_opens_with_no_labels_and_a_file_of_larger_pieces_with_t
         markers_of(&review, "app/Large.php"),
         ["app/Large.php#Cart::x", "app/Large.php#Cart::y"]
     );
+}
+
+#[test]
+fn a_box_that_shows_every_piece_of_its_file_starts_with_no_labels_even_when_the_pieces_are_large() {
+    let pull = Pull::new();
+    let review = pull.open_pieces(&[
+        ("app/Large.php", "Cart::x"),
+        ("app/Large.php", "Cart::y"),
+        ("app/Large.php", "Cart::z"),
+    ]);
+
+    assert_eq!(
+        labels_of(&review, "app/Large.php"),
+        Some(PieceLabels::Hidden)
+    );
+    assert_eq!(markers_of(&review, "app/Large.php"), Vec::<String>::new());
+}
+
+#[test]
+fn the_reviewers_choice_wins_over_the_whole_file_default() {
+    let pull = Pull::new();
+    let mut review = pull.open_pieces(&[
+        ("app/Large.php", "Cart::x"),
+        ("app/Large.php", "Cart::y"),
+        ("app/Large.php", "Cart::z"),
+    ]);
+
+    review
+        .display_options_mut()
+        .show_piece_labels(&file_path("app/Large.php"), PieceLabels::Shown);
+
+    assert_eq!(markers_of(&review, "app/Large.php").len(), 3);
 }
 
 #[test]
@@ -471,7 +503,7 @@ fn the_keys_and_the_palettes_actions_ask_for_the_same_toggle_of_the_focused_file
     );
 }
 
-/// Two methods whose only changes are two re-indented lines each.
+/// Three methods whose only changes are two re-indented lines each; the step shows two.
 fn reindented_cart() -> Review {
     let repo = FixtureRepo::cloned_from("acme/shop");
     let body = |indent: &str| {
@@ -481,7 +513,7 @@ fn reindented_cart() -> Review {
             "return 0;".to_owned(),
         ];
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-        php(&[("x", &lines), ("y", &lines)])
+        php(&[("x", &lines), ("y", &lines), ("z", &lines)])
     };
     repo.write("app/Cart.php", &body(""));
     let base = repo.commit("base");

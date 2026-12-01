@@ -142,19 +142,16 @@ impl OpenedChangeSet {
         guided.save(&path)
     }
 
-    /// Drop review: the snapshot ref goes first, then the tours, the tour writer's files and the state
-    /// file. The ref first, as the clean-up on start finds a clone only through a local tour still in
+    /// Drop review: the snapshot ref goes first, then the tours and findings, the tour writer's files and
+    /// the state file. The ref first, as the clean-up on start finds a clone only through a local tour still in
     /// it: a drop that stops part way leaves files to drop again, never a ref nothing will delete.
     pub fn drop_review(&self) -> anyhow::Result<()> {
         let subject = self.subject();
         let _lock = self.lock_tour_and_ref()?;
         GoneLocalReviews::in_folders(&self.folders).record(&self.change_set)?;
         self.work_tree.forget_snapshot(&self.change_set)?;
-        for tour in [
-            Tour::basic_path_for(&self.folders, &subject),
-            Tour::path_for(&self.folders, &subject),
-        ] {
-            remove_if_there(&tour, std::fs::remove_file(&tour))?;
+        for file in Tour::review_files_for(&self.folders, &subject) {
+            remove_if_there(&file, std::fs::remove_file(&file))?;
         }
         let tour_files = Tour::files_for(&self.folders, &subject);
         remove_if_there(&tour_files, std::fs::remove_dir_all(&tour_files))?;

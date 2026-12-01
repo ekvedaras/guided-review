@@ -65,6 +65,23 @@ impl FindingDecisions {
         }
     }
 
+    /// The decisions of a local review moved to this one, for the findings this review decided nothing
+    /// of. A finding used in a task names a thread of the local review, so here it names none.
+    pub(super) fn take_moved(&mut self, moved: &Self) {
+        for decision in moved.0.iter() {
+            if !self
+                .0
+                .iter()
+                .any(|kept| kept.finding.id == decision.finding.id)
+            {
+                self.0.push(FindingDecision {
+                    thread: None,
+                    ..decision.clone()
+                });
+            }
+        }
+    }
+
     pub fn record(&mut self, finding: Finding, fate: Fate) {
         self.0.retain(|decision| decision.finding.id != finding.id);
         self.0.push(FindingDecision {

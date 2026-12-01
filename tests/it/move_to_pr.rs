@@ -1332,3 +1332,152 @@ fn a_rebuilt_review_keeps_what_github_said_of_its_branch_and_asks_it_nothing_aga
     assert_eq!(rebuilt.review.branch_offer(), offered);
     assert_eq!(head_branch_lookups(&feature), 1);
 }
+
+impl Feature {
+    /// The review agent's findings of the local review, pinned to its snapshot: a nit on the README's
+    /// second line and one on the cart.
+    fn with_findings_of_the_readme_and_the_cart(&self) {
+        let folders = self.repo.folders();
+        let pin =
+            guided_review::tour::BasicTour::load(&Tour::basic_path_for(&folders, &self.subject))
+                .unwrap()
+                .pin;
+        let mut file = serde_json::to_value(&pin).unwrap();
+        let on_line = |id: &str, file: &str, line: u32| {
+            serde_json::json!({"id": id, "severity": "nit", "body": format!("About {id}"), "anchor": {
+                "kind": "lines", "file": file, "side": "head", "lines": [line, line],
+            }})
+        };
+        file.as_object_mut().unwrap().insert(
+            "findings".to_owned(),
+            serde_json::json!([
+                on_line("who-is-the-world", "README.md", 2),
+                on_line("total-of-what", "src/cart.rs", 1),
+            ]),
+        );
+        std::fs::write(
+            Tour::findings_path_for(&folders, &self.subject),
+            file.to_string(),
+        )
+        .unwrap();
+    }
+
+    /// The local review's tour files are gone, as after a move that stopped part way, while its
+    /// findings stay.
+    fn without_its_tours(&self) {
+        let folders = self.repo.folders();
+        for tour in [
+            Tour::basic_path_for(&folders, &self.subject),
+            Tour::path_for(&folders, &self.subject),
+        ] {
+            if tour.exists() {
+                std::fs::remove_file(tour).unwrap();
+            }
+        }
+    }
+}
+
+/// The ids of the findings on disk of `subject`, with the line of each finding on lines.
+fn findings_on_disk(feature: &Feature, subject: &ReviewSubject) -> Vec<(String, Option<usize>)> {
+    guided_review::findings::FindingsFile::read_of(&feature.repo.folders(), subject)
+        .unwrap()
+        .map_or_default(|file| {
+            file.findings
+                .iter()
+                .map(|finding| {
+                    let line = match &finding.anchor {
+                        guided_review::findings::Anchor::Lines { lines, .. } => {
+                            Some(usize::from(lines.start))
+                        }
+                        _ => None,
+                    };
+                    (finding.id.to_string(), line)
+                })
+                .collect()
+        })
+}
+
+fn the_pr() -> ReviewSubject {
+    ReviewSubject::from(SHOP_7.parse::<PullRequestUrl>().unwrap())
+}
+
+#[test]
+fn a_local_review_whose_tour_is_gone_moves_its_findings_to_the_pr() {
+    let feature = Feature::with_work_in_progress();
+    drop(feature.open());
+    feature.with_findings_of_the_readme_and_the_cart();
+    feature.without_its_tours();
+    let (host, head) = feature.open_a_pr_after_one_more_commit();
+    let host = host.with_head_branch(SHOP_7, "feature");
+    let opened = feature.open_the_pr(&host, &head);
+    let offer = move_here_offer(&opened.review).unwrap();
+
+    let moved = feature.mover_of(&offer.change_set).run(&offer.offer, &host);
+
+    assert!(moved.is_ok(), "{moved:?}");
+    assert_eq!(
+        findings_on_disk(&feature, &the_pr()),
+        [
+            ("who-is-the-world".to_owned(), Some(2)),
+            ("total-of-what".to_owned(), Some(1)),
+        ]
+    );
+    assert_eq!(findings_on_disk(&feature, &feature.subject), []);
+}
+
+#[test]
+fn moving_carries_the_findings_and_which_of_them_the_reviewer_dismissed() {
+    let feature = Feature::with_work_in_progress();
+    drop(feature.open());
+    feature.with_findings_of_the_readme_and_the_cart();
+    let mut opened = feature.open();
+    opened
+        .review
+        .dismiss_finding(
+            &guided_review::findings::FindingId::try_from("total-of-what".to_owned()).unwrap(),
+        )
+        .unwrap();
+    drop(opened);
+    let (host, _) = feature.open_a_pr_after_one_more_commit();
+
+    feature
+        .mover_of(feature.subject.local().unwrap())
+        .run(&offer_of(SHOP_7, "Add the cart"), &host)
+        .unwrap();
+
+    assert_eq!(
+        findings_on_disk(&feature, &the_pr())
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>(),
+        ["who-is-the-world", "total-of-what"]
+    );
+    assert_eq!(
+        pr_state(&feature)
+            .finding_decisions()
+            .dismissed()
+            .map(|finding| finding.id.to_string())
+            .collect::<Vec<_>>(),
+        ["total-of-what"]
+    );
+}
+
+#[test]
+fn once_a_local_review_with_findings_moved_the_pr_review_offers_it_no_more() {
+    let feature = Feature::with_work_in_progress();
+    drop(feature.open());
+    feature.with_findings_of_the_readme_and_the_cart();
+    let (host, head) = feature.open_a_pr_after_one_more_commit();
+    let host = host.with_head_branch(SHOP_7, "feature");
+    let opened = feature.open_the_pr(&host, &head);
+    let offer = move_here_offer(&opened.review).unwrap();
+    feature
+        .mover_of(&offer.change_set)
+        .run(&offer.offer, &host)
+        .unwrap();
+    drop(opened);
+
+    let reopened = feature.open_the_pr(&host, &head);
+
+    assert_eq!(move_here_offer(&reopened.review), None);
+}
