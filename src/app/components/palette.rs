@@ -776,7 +776,7 @@ impl Colors {
             subtle_border: rgb(0x292b2f),
             inline_code: rgb(0x34363c),
             text,
-            sidebar_text: rgb(0xdddde0),
+            sidebar_text: rgb(0xe6e6e9),
             muted_text,
             current: rgb(0x272a55),
             current_border: rgb(iris::S800),

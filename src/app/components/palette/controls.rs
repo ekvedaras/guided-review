@@ -22,6 +22,8 @@ pub struct Fills {
     pub selection: Rgba,
     /// The track of a segmented control and the off side of a switch.
     pub track: Rgba,
+    /// The ground of a text field and of the rows the settings show beside fields.
+    pub well: Rgba,
     /// The picked option of a segmented control.
     pub thumb: Rgba,
     /// A raised control's fill under the mouse.
@@ -92,7 +94,7 @@ impl Colors {
     pub fn well_fill(&self) -> Background {
         match self.control_style {
             ControlStyle::Outlined => self.background.into(),
-            ControlStyle::Filled(fills) => fills.track.into(),
+            ControlStyle::Filled(fills) => fills.well.into(),
         }
     }
 

@@ -80,11 +80,11 @@ const AQUA: System = System {
 };
 
 const DARK_AQUA: System = System {
-    text_background: 0x151a24,
-    under_page: 0x1c2230,
-    surface: 0x212837,
+    text_background: 0x11151d,
+    under_page: 0x171c27,
+    surface: 0x1a202c,
     label: 0xffffff,
-    label_alpha: 0.847,
+    label_alpha: 0.92,
     secondary_label_alpha: 0.549,
     quaternary_label_alpha: 0.098,
     separator_alpha: 0.12,
@@ -321,6 +321,11 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let fills = Fills {
         selection: step(0.12),
         track: step(0.07),
+        // A field is a well: darker than its card in the dark, where a lighter slab read as washed out.
+        well: match appearance {
+            Appearance::Light => step(0.07),
+            Appearance::Dark => black(0.28),
+        },
         thumb: match appearance {
             Appearance::Light => surface,
             Appearance::Dark => label_at(0.24),
@@ -346,6 +351,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         &laid(hover),
         &laid(fills.selection),
         &laid(fills.track),
+        &laid(fills.well),
     ]
     .concat();
     let text = reading(label_at(system.label_alpha), &grounds);

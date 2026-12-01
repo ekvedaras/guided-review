@@ -1,0 +1,1 @@
+In dark mode, cards such as the PR description, the sidebar and the page are darker, text is brighter, and text fields such as the comment box are darker than the card they sit in instead of a lighter slab.

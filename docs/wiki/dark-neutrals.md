@@ -8,6 +8,12 @@ Dark greys carried a blue cast (OKLCH chroma about 0.025 to 0.04 at the brand's 
 
 The 30 percent figure is one number from one script run, judged by the maintainer by hand. Another step is a cheap change per role.
 
+## Darker dark grounds (2026-12-01)
+
+The maintainer found the dark Mac theme washed out: the PR description card, the sidebar and the comment box read light and blue-grey against the text. Dark Mac page `#151a24` to `#11151d`, sidebar `#1c2230` to `#171c27`, card `#212837` to `#1a202c` (blue still leads red by at least 0.04); the label alpha 0.847 to 0.92, so text and sidebar text reach about 14:1 on the sidebar. A text field in the dark is `Fills::well`, black at 0.28 over its card, darker than the card, not the label at 0.07 (`well_fill`; the light keeps 0.07). `Own` dark: `sidebar_text` `#dddde0` to `#e6e6e9`; its grounds are untouched. Chosen by eye, not from a script; one constant per role.
+
+Colour space: the palette is sRGB hex (`rgb(0x...)`, mixes in sRGB). gpui has `Rgba` and `Hsla` and no OKLCH type; only its gradient shaders use Oklab to interpolate. OKLCH was the offline yardstick for the 2026-11-12 tuning, not a type in the code.
+
 ## The Ask panel's look (removed)
 
 The Ask panel was removed on 2026-11-27 ([agent-threads.md](agent-threads.md)); `ask_panel.rs` is gone. Two rules from its look still apply to any panel that sits beside the page:
