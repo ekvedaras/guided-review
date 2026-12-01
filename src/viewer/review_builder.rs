@@ -3,12 +3,12 @@ use crate::code_source::CodeSource;
 use crate::config::Config;
 use crate::local_reviews_on_disk::unreadable_local_tours;
 use crate::local_work_tree::LocalWorkTree;
+use crate::open_clock::OpenClock;
 use crate::review_subject::ReviewSubject;
 use crate::tour::Tour;
 
 use super::branch_link::LocalReviewsOfRepo;
 use super::capability::HostCapabilities;
-use super::code_link::WorkingCopy;
 use super::new_commits::PickCodeSource;
 use super::new_commits::catch_up_findings;
 use super::problems::Problem;
@@ -24,6 +24,7 @@ pub struct ReviewBuilder {
     folders: AppFolders,
     subject: ReviewSubject,
     host: HostCapabilities,
+    clock: OpenClock,
 }
 
 impl ReviewBuilder {
@@ -33,7 +34,15 @@ impl ReviewBuilder {
             folders: folders.clone(),
             subject: subject.clone(),
             host,
+            clock: OpenClock::silent(),
         }
+    }
+
+    /// The build is part of an open the reviewer waits for, so each of its phases goes to the log.
+    #[must_use]
+    pub fn timed_by(mut self, clock: &OpenClock) -> Self {
+        self.clock = clock.clone();
+        self
     }
 
     /// Reads the code at the tour's own base and head. Blocks on git; the app runs it off the main
@@ -54,7 +63,7 @@ impl ReviewBuilder {
         {
             eprintln!("could not keep the tour shown for the next open: {error:#}");
         }
-        let working_copy = WorkingCopy::of(source.working_tree_is_at(&pinned.head));
+        self.clock.phase("tour kept for the next open");
         let state_file = ReviewStateFile::for_subject(&self.folders, &self.subject);
         if let Err(error) = catch_up_findings(
             &self.folders,
@@ -66,14 +75,15 @@ impl ReviewBuilder {
         ) {
             eprintln!("could not follow the findings to the review's commits: {error:#}");
         }
+        self.clock.phase("findings followed");
         let mut review = match tour {
             Tour::Basic(tour) => Review::open_basic(tour, source, state_file, self.host)?,
             Tour::Guided(tour) => Review::open(tour, source, state_file, self.host)?,
         };
+        self.clock.phase("files read and cut");
         if let Some(facts) = local_facts {
             review.local_facts_are(facts);
         }
-        review.working_copy_is(working_copy);
         review.read_findings(&self.folders);
         review.display_options_mut().use_config(&config);
         review.read_merge_method_from(&config);
@@ -84,6 +94,7 @@ impl ReviewBuilder {
         if !unreadable.is_empty() {
             review.raise_problem(Problem::LocalToursNotRead(unreadable));
         }
+        self.clock.phase("review set up");
         Ok(review)
     }
 }

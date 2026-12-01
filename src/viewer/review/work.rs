@@ -7,6 +7,7 @@ use crate::viewer::hand_offs::{AgentReplied, HandOffButton, HandOffId};
 use crate::viewer::host_outage::Read;
 use crate::viewer::problems::{Problem, ProblemKind};
 use crate::viewer::related_issues::RelatedIssues;
+use crate::viewer::reviewing_mark::ReviewingMarkRemoval;
 use crate::viewer::tour_agent::{TourAgentState, TourKind};
 use crate::viewer::work_agenda::{
     AGENT_LINK_RECHECK, AGENT_START_RETRY, AfterLanding, Done, Job, WORKING_TREE_RECHECK, Work,
@@ -17,6 +18,9 @@ impl ReviewCore {
     /// The work to start now, each marked as running until its outcome lands. The app runs each
     /// off the UI thread and asks again after every change and when `next_due` comes.
     pub(super) fn due_work(&mut self, now: Instant) -> Vec<Work> {
+        if self.is_set_aside {
+            return Vec::new();
+        }
         let due = self.work.fall_due(now);
         #[expect(
             clippy::needless_collect,
@@ -31,7 +35,27 @@ impl ReviewCore {
 
     /// When work wanted later falls due; `None` when none is.
     pub fn next_due(&self) -> Option<Instant> {
+        if self.is_set_aside {
+            return None;
+        }
         self.work.next_due()
+    }
+
+    /// The review leaves the screen but is kept, to show again at once: like a close, the reviewing mark
+    /// comes off by the job returned, and no new work starts until it is back on screen. Work already
+    /// running still lands, as it may have sent something to the host that must not be sent twice.
+    pub fn set_aside(&mut self) -> Option<ReviewingMarkRemoval> {
+        self.is_set_aside = true;
+        self.close()
+    }
+
+    /// A kept review is on screen again: it reads the host again, as an open does, and the reviewing
+    /// mark goes back on by the open's rule.
+    pub fn back_on_screen(&mut self) {
+        self.is_set_aside = false;
+        let is_marked_done = self.is_marked_done();
+        self.reviewing_mark.reopen(is_marked_done);
+        self.pull_from_host();
     }
 
     /// The window came to the front, or the review opened: the host and the clone are read again,

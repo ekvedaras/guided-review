@@ -146,16 +146,16 @@ impl OpenedPr {
         Ok(repinned)
     }
 
-    /// What an open of the PR's review tidies first: the snapshots of a moved local review that the
-    /// PR's review reads no more.
+    /// What an open of the PR's review tidies: the snapshots of a moved local review that the PR's
+    /// review reads no more. Beside the build, as the review never reads them.
     pub(super) fn before_open(&self) {
-        if let Err(error) = let_go_of_unread_snapshots(&self.folders, &self.pr) {
-            // A ref kept too long only waits for the next open; the review reads the same either way.
-            eprintln!(
-                "could not let go of the snapshots {} no longer reads: {error:#}",
-                self.pr
-            );
-        }
+        let (folders, pr) = (self.folders.clone(), self.pr.clone());
+        std::thread::spawn(move || {
+            if let Err(error) = let_go_of_unread_snapshots(&folders, &pr) {
+                // A ref kept too long only waits for the next open; the review reads the same either way.
+                eprintln!("could not let go of the snapshots {pr} no longer reads: {error:#}");
+            }
+        });
     }
 
     /// The next open of the PR, from the app's own switcher or a restart, looks for a clone from here.

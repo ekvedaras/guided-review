@@ -93,6 +93,7 @@ mod ide;
 mod image_previews;
 mod intents;
 mod jump;
+mod kept_reviews;
 mod keymap;
 mod language_server;
 mod language_server_downloads;

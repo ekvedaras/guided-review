@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -77,6 +78,15 @@ impl CodeSource for InsteadOfClone {
 
     fn diff(&self, base: &Sha, head: &Sha) -> anyhow::Result<Vec<FileDiff>> {
         self.source.diff(base, head)
+    }
+
+    fn diff_of_files(
+        &self,
+        base: &Sha,
+        head: &Sha,
+        paths: &BTreeSet<&FilePath>,
+    ) -> anyhow::Result<Vec<FileDiff>> {
+        self.source.diff_of_files(base, head, paths)
     }
 
     fn merge_base(&self, a: &Sha, b: &Sha) -> anyhow::Result<Sha> {

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -153,9 +153,32 @@ pub struct ChangedFile {
 
 pub fn cut(source: &dyn CodeSource, base: &Sha, head: &Sha) -> anyhow::Result<Vec<ChangedFile>> {
     let diffs = source.diff(base, head)?;
-    source.read_ahead(&files_cut_reads(base, head, &diffs));
+    cut_diffs(source, base, head, &diffs)
+}
+
+/// `cut` of only the files at `paths`, by their path at `head`. A review asks what changed in its own
+/// files since an older head the reviewer read; from a head before a merge of the default branch the
+/// whole diff holds every file that merge brought, often hundreds, which this leaves uncut.
+pub fn cut_only(
+    source: &dyn CodeSource,
+    base: &Sha,
+    head: &Sha,
+    paths: &BTreeSet<&FilePath>,
+) -> anyhow::Result<Vec<ChangedFile>> {
+    let mut diffs = source.diff_of_files(base, head, paths)?;
+    diffs.retain(|diff| diff.file_path().is_some_and(|path| paths.contains(path)));
+    cut_diffs(source, base, head, &diffs)
+}
+
+fn cut_diffs(
+    source: &dyn CodeSource,
+    base: &Sha,
+    head: &Sha,
+    diffs: &[FileDiff],
+) -> anyhow::Result<Vec<ChangedFile>> {
+    source.read_ahead(&files_cut_reads(base, head, diffs));
     let generated = generated_files(source, head);
-    let mut files = cut_each(&diffs, |diff| {
+    let mut files = cut_each(diffs, |diff| {
         let path = diff.file_path().context("a changed file has no path")?;
         let context = CutContext {
             source,

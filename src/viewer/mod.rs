@@ -47,6 +47,7 @@ mod host_outage;
 mod image_preview;
 mod intent;
 mod jump;
+mod kept_reviews;
 mod kept_values;
 mod line_location;
 mod local_row;
@@ -213,6 +214,7 @@ pub use intent::{
 pub use jump::{
     JumpPlace, JumpTarget, PaletteAction, PaletteEntry, PaletteGroup, PaletteGroupKind,
 };
+pub use kept_reviews::{DiskStamp, KeptReviews, REVIEWS_KEPT};
 pub use line_location::{LineLocation, Side};
 pub use local_row::LocalRow;
 #[cfg(feature = "snapshots")]

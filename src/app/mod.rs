@@ -46,7 +46,8 @@ use crate::app_link::{Answer, AppListener, BUILD_WAIT, OpenRequest, Request};
 use crate::findings::FindingId;
 use crate::hc_tour_agent::HcTourAgents;
 use crate::local_reviews_on_disk::clean_snapshot_refs;
-use crate::open_review::{OpenedReview, open_review};
+use crate::open_clock::OpenClock;
+use crate::open_review::{OpenedReview, open_review_timed};
 use crate::opened_subject::EveryHost;
 use crate::platform::{self, Os};
 use crate::review_subject::ReviewSubject;
@@ -54,11 +55,11 @@ use crate::review_worktree::GitReviewWorktrees;
 use crate::tour::{Tour, ToursOnDisk};
 use crate::update::running_build;
 use crate::viewer::{
-    ActivePr, AfterClose, AgentReplied, AppStateFile, AppWindow, BuildTicket, Command, FailedBuild,
-    Finished, HandOffId, KeyScope, Keymap, OpenDecision, OpenOrigin, OpenOutcome, PrSwitcher,
-    PullsOfBranchPort, Relaunched, RelevantPullRequestsPort, RememberedPullRequestsFile,
-    ReviewStateFile, ShowBuilding, ShowReview, ShowSettings, ShowSwitcher, ShowWriting, ToastTone,
-    TourAgentPort, TourAgents, WriteDecision,
+    ActivePr, AfterClose, AgentReplied, AppStateFile, AppWindow, BuildTicket, Command, DiskStamp,
+    FailedBuild, Finished, HandOffId, KeptReviews, KeyScope, Keymap, OpenDecision, OpenOrigin,
+    OpenOutcome, PrSwitcher, PullsOfBranchPort, Relaunched, RelevantPullRequestsPort,
+    RememberedPullRequestsFile, ReviewStateFile, ShowBuilding, ShowReview, ShowSettings,
+    ShowSwitcher, ShowWriting, ToastTone, TourAgentPort, TourAgents, WriteDecision,
 };
 use crate::viewer::{FixReply, WhyReply};
 use components::agent_picker::AgentPicker;
@@ -75,11 +76,12 @@ use components::shortcuts_sheet::ShortcutsSheet;
 use components::text_box;
 use layouts::one_step::{
     AskToOpenPr, CloseWindow, Collaborators, CopySelection, FocusNextChange, FocusPreviousChange,
-    GoBack, GoForward, GoToNextUnread, HistoryBack, HistoryForward, OneStepLayout, OpenIssue,
-    OpenPrOnHost, ReadDown, ReadUp, ShowMoreAbove, ShowMoreBelow, ToggleAutoMerge, ToggleBoxFold,
-    ToggleBoxRead, ToggleCommentsList, ToggleDiffLayout, ToggleDraft, ToggleFilesList,
-    ToggleFindingsList, ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead,
-    ToggleRenderedView, ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines,
+    GoBack, GoForward, GoToNextUnread, HistoryBack, HistoryForward, KeptSession, OneStepLayout,
+    OpenIssue, OpenPrOnHost, ReadDown, ReadUp, ShowMoreAbove, ShowMoreBelow, ToggleAutoMerge,
+    ToggleBoxFold, ToggleBoxRead, ToggleCommentsList, ToggleDiffLayout, ToggleDraft,
+    ToggleFilesList, ToggleFindingsList, ToggleFold, ToggleJump, TogglePieceLabels,
+    TogglePrSwitcher, ToggleRead, ToggleRenderedView, ToggleSettings, ToggleShortcuts,
+    ToggleWhitespace, ToggleWrapLines,
 };
 use review_session::TourWork;
 use settings_window::SettingsWindow;
@@ -303,6 +305,40 @@ type OneWindow = AppWindow<
 struct Screen {
     active: Entity<ActivePr>,
     window: OneWindow,
+    /// Reviews the window showed earlier in this app session, to show again with no build.
+    kept: KeptReviews<KeptSession>,
+}
+
+impl Screen {
+    /// The review the window stops showing is kept, unless it is the one coming back (a reopen builds
+    /// it afresh on purpose) or its tours are gone (dropped, or moved to a PR).
+    fn keep(&mut self, kept: KeptSession, next: &ReviewSubject, folders: &AppFolders, cx: &App) {
+        let subject = kept.subject(cx);
+        if subject == *next || ToursOnDisk::of(folders, &subject) == ToursOnDisk::None {
+            return;
+        }
+        let stamp = DiskStamp::of_review(folders, &subject);
+        self.kept.keep(subject, stamp, kept);
+    }
+
+    /// A command is about to write the review's files, which a kept session would write back stale.
+    fn forget_kept(&mut self, key: &str) {
+        if let Ok(subject) = key.parse::<ReviewSubject>() {
+            self.kept.forget(&subject);
+        }
+    }
+}
+
+/// What the window shows next: a review just built, or one it showed earlier and kept.
+enum Shown {
+    Built(Box<OpenedReview>),
+    Kept(KeptSession),
+}
+
+/// Where the review to show comes from.
+enum Building {
+    Build(Task<anyhow::Result<Box<OpenedReview>>>),
+    Kept(KeptSession),
 }
 
 type SharedScreen = Rc<RefCell<Screen>>;
@@ -323,6 +359,7 @@ async fn answer_requests(
     let screen: SharedScreen = Rc::new(RefCell::new(Screen {
         active,
         window: AppWindow::Closed,
+        kept: KeptReviews::default(),
     }));
     let closed_screen = Rc::clone(&screen);
     cx.update(|cx| {
@@ -404,8 +441,10 @@ async fn answer_requests(
                         continue;
                     }
                 };
+                let clock = OpenClock::start(&pr);
                 claim_terminal(&pr, &open, &folders, cx);
                 let origin = origin_of(&open, &folders, cx).await;
+                clock.phase("asked where the open came from");
                 let active = screen.borrow().active.clone();
                 let on_disk = ToursOnDisk::of(&folders, &pr);
                 let outcome = active.update(cx, |active, cx| {
@@ -439,8 +478,17 @@ async fn answer_requests(
                         }
                     }
                     OpenDecision::Build(ticket) => {
-                        let building = start_build(&pr, &open, &folders, cx);
+                        let stamp = DiskStamp::of_review(&folders, &pr);
+                        let kept = screen.borrow_mut().kept.take(&pr, &stamp);
+                        let building = match kept {
+                            Some(kept) => {
+                                clock.phase("kept review found");
+                                Building::Kept(kept)
+                            }
+                            None => Building::Build(start_build(&pr, &open, &folders, &clock, cx)),
+                        };
                         show_building(&screen, cx);
+                        clock.phase("window raised");
                         // An open that waits is answered when the build ends; any other at once.
                         let waiting = if open.waits_for_build {
                             Some(reply)
@@ -452,17 +500,25 @@ async fn answer_requests(
                                 .ok();
                             None
                         };
+                        let is_kept = matches!(building, Building::Kept(_));
                         let (screen, folders) = (Rc::clone(&screen), folders.clone());
-                        cx.spawn(async move |cx| {
+                        let shown = async move |cx: &mut AsyncApp| {
                             let subject = open.subject.clone();
-                            let answer =
-                                Box::pin(build_and_show(screen, ticket, pr, building, folders, cx))
-                                    .await;
+                            let answer = Box::pin(build_and_show(
+                                screen, ticket, pr, building, folders, clock, cx,
+                            ))
+                            .await;
                             if let Some(waiting) = waiting {
                                 waiting.send(answer.into_answer(subject)).ok();
                             }
-                        })
-                        .detach();
+                        };
+                        // A kept review is shown before the next request is taken, so the veil
+                        // never has a frame to show.
+                        if is_kept {
+                            shown(cx).await;
+                        } else {
+                            cx.spawn(shown).detach();
+                        }
                     }
                 }
             }
@@ -617,10 +673,14 @@ fn reopen_shown(screen: &SharedScreen, folders: &AppFolders, cx: &mut AsyncApp) 
         return;
     };
     let open = open_request_of(folders, &pr);
-    let building = start_build(&pr, &open, folders, cx);
+    let clock = OpenClock::start(&pr);
+    let building = Building::Build(start_build(&pr, &open, folders, &clock, cx));
     let (screen, folders) = (Rc::clone(screen), folders.clone());
     cx.spawn(async move |cx| {
-        Box::pin(build_and_show(screen, ticket, pr, building, folders, cx)).await;
+        Box::pin(build_and_show(
+            screen, ticket, pr, building, folders, clock, cx,
+        ))
+        .await;
     })
     .detach();
 }
@@ -641,6 +701,7 @@ fn mark_replied(
     let is_shown = active.read_with(cx, |active, _| active.shows_key(&pr));
     let window = window.filter(|_| is_shown);
     let Some(window) = window else {
+        screen.borrow_mut().forget_kept(&pr);
         if let Ok(replied_pr) = pr.parse::<ReviewSubject>() {
             active.update(cx, |active, cx| {
                 active.agent_replied(&replied_pr);
@@ -685,6 +746,7 @@ fn take_fix_reply(
     };
     let is_shown = active.read_with(cx, |active, _| active.shows_key(&pr));
     let Some(window) = window.filter(|_| is_shown) else {
+        screen.borrow_mut().forget_kept(&pr);
         return Answer::NotShown { pr };
     };
     let taken = cx.update(|cx| {
@@ -713,6 +775,7 @@ fn take_why_reply(
     };
     let is_shown = active.read_with(cx, |active, _| active.shows_key(&pr));
     let Some(window) = window.filter(|_| is_shown) else {
+        screen.borrow_mut().forget_kept(&pr);
         return Answer::NotShown { pr };
     };
     let taken = cx.update(|cx| {
@@ -734,6 +797,7 @@ async fn read_findings(screen: &SharedScreen, pr: String, cx: &mut AsyncApp) -> 
     };
     let is_shown = active.read_with(cx, |active, _| active.shows_key(&pr));
     let Some(window) = window.filter(|_| is_shown) else {
+        screen.borrow_mut().forget_kept(&pr);
         return Answer::NotShown { pr };
     };
     let catch_up = cx.update(|cx| window.update(cx, |layout, _, cx| layout.findings_catch_up(cx)));
@@ -798,20 +862,23 @@ fn start_build(
     pr: &ReviewSubject,
     open: &OpenRequest,
     folders: &AppFolders,
+    clock: &OpenClock,
     cx: &AsyncApp,
-) -> Task<anyhow::Result<OpenedReview>> {
-    let (pr, folder, at_step, folders) = (
+) -> Task<anyhow::Result<Box<OpenedReview>>> {
+    let (pr, folder, at_step, folders, clock) = (
         pr.clone(),
         open.folder.clone(),
         open.at_step.clone(),
         folders.clone(),
+        clock.clone(),
     );
+    clock.phase("build started");
     cx.background_executor().spawn(async move {
-        open_review(&pr, &folder, &folders).map(|mut opened| {
+        open_review_timed(&pr, &folder, &folders, &clock).map(|mut opened| {
             if let Some(step) = &at_step {
                 opened.review.go_to(step);
             }
-            opened
+            Box::new(opened)
         })
     })
 }
@@ -823,13 +890,18 @@ async fn build_and_show(
     screen: SharedScreen,
     ticket: BuildTicket,
     pr: ReviewSubject,
-    building: Task<anyhow::Result<OpenedReview>>,
+    building: Building,
     disk_folders: AppFolders,
+    clock: OpenClock,
     cx: &mut AsyncApp,
 ) -> BuildEnd {
-    let mut built = building.await;
+    let mut built = match building {
+        Building::Build(task) => task.await.map(Shown::Built),
+        Building::Kept(kept) => Ok(Shown::Kept(kept)),
+    };
+    clock.phase("review ready");
     let active = screen.borrow().active.clone();
-    if let Ok(opened) = &mut built {
+    if let Ok(Shown::Built(opened)) = &mut built {
         let on_disk = ToursOnDisk::of(&disk_folders, &pr);
         let progress =
             active.read_with(cx, |active, _| active.guided_tour_progress_of(&pr, on_disk));
@@ -888,12 +960,15 @@ async fn build_and_show(
             failed
         }
         Finished::Switch(opened) => {
-            let catching_up = opened.catching_up;
+            let catching_up = matches!(&opened, Shown::Built(built) if built.catching_up);
             let shown = cx.update(|cx| {
                 let shown = match window.show_review() {
-                    ShowReview::Switch(window) => {
-                        switch_window(window, opened, cx).map(|()| window)
-                    }
+                    ShowReview::Switch(window) => switch_window(window, opened, cx).map(|left| {
+                        if let Some(left) = left {
+                            screen.borrow_mut().keep(left, &pr, &disk_folders, cx);
+                        }
+                        window
+                    }),
                     ShowReview::TurnIntoReview(window) => turn_into_review(window, opened, cx),
                     ShowReview::TurnSwitcherIntoReview(window) => {
                         turn_switcher_into_review(window, opened, cx)
@@ -909,6 +984,12 @@ async fn build_and_show(
             match shown {
                 Ok(window) => {
                     screen.borrow_mut().window = AppWindow::Review(window);
+                    cx.update(|cx| {
+                        window
+                            .update(cx, |layout, _, cx| layout.timed_by(&clock, cx))
+                            .ok();
+                    });
+                    clock.phase("window swapped");
                     apply_replies_held_for_reopen(&active, window, cx);
                     if catching_up {
                         cx.update(|cx| {
@@ -967,15 +1048,18 @@ fn apply_replies_held_for_reopen(
     }
 }
 
-/// Typing is saved first. The old root, with its session and code source, is dropped by the swap.
+/// Typing is saved first. The old root is dropped by the swap; its session comes back to be kept when
+/// it can be.
 fn switch_window(
     window: WindowHandle<OneStepLayout>,
-    opened: OpenedReview,
+    shown: Shown,
     cx: &mut App,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Option<KeptSession>> {
     window.update(cx, |layout, window, cx| {
         layout.flush_typing(cx);
-        window.replace_root(cx, |window, cx| new_layout(opened, None, window, cx));
+        let left = layout.set_aside(cx);
+        window.replace_root(cx, |window, cx| new_layout(shown, None, window, cx));
+        left
     })
 }
 
@@ -985,6 +1069,7 @@ fn close_dropped(screen: &SharedScreen, subject: &ReviewSubject, cx: &mut AsyncA
         let screen = screen.borrow();
         (screen.active.clone(), screen.window.review())
     };
+    screen.borrow_mut().kept.forget(subject);
     let was_shown = active.update(cx, |active, cx| {
         let was_shown = active.dropped(subject);
         cx.notify();
@@ -1014,7 +1099,7 @@ fn replace_review_with_switcher(
 /// The window that held only Settings becomes the review's, with Settings still open over it.
 fn turn_into_review(
     window: WindowHandle<SettingsWindow>,
-    opened: OpenedReview,
+    opened: Shown,
     cx: &mut App,
 ) -> anyhow::Result<WindowHandle<OneStepLayout>> {
     window.update(cx, |settings_window, window, cx| {
@@ -1074,7 +1159,7 @@ fn replace_switcher_with_writing(
 /// The window that held only the loading screen becomes the review's.
 fn turn_writing_into_review(
     window: WindowHandle<WritingWindow>,
-    opened: OpenedReview,
+    opened: Shown,
     cx: &mut App,
 ) -> anyhow::Result<WindowHandle<OneStepLayout>> {
     window.update(cx, |_, window, cx| {
@@ -1090,7 +1175,7 @@ actions!(app, [Quit]);
 /// The window that held only the switcher becomes the picked PR's review.
 fn turn_switcher_into_review(
     window: WindowHandle<SwitcherWindow>,
-    opened: OpenedReview,
+    opened: Shown,
     cx: &mut App,
 ) -> anyhow::Result<WindowHandle<OneStepLayout>> {
     window.update(cx, |_, window, cx| {
@@ -1203,11 +1288,14 @@ fn key_binding(keys: &str, action: Box<dyn Action>, context: Option<&str>, cx: &
     KeyBinding::load(keys, action, context, false, None, cx).expect("a Chord's keystroke parses")
 }
 
-fn open_window(opened: OpenedReview, cx: &mut App) -> anyhow::Result<WindowHandle<OneStepLayout>> {
-    cx.open_window(window_options(window_title(&opened), cx), |window, cx| {
-        Theme::follow_window(window, cx);
-        cx.new(|cx| new_layout(opened, None, window, cx))
-    })
+fn open_window(opened: Shown, cx: &mut App) -> anyhow::Result<WindowHandle<OneStepLayout>> {
+    cx.open_window(
+        window_options(window_title(&opened, cx), cx),
+        |window, cx| {
+            Theme::follow_window(window, cx);
+            cx.new(|cx| new_layout(opened, None, window, cx))
+        },
+    )
 }
 
 fn open_settings_window(
@@ -1285,8 +1373,11 @@ fn window_options(title: String, cx: &App) -> WindowOptions {
     }
 }
 
-fn window_title(opened: &OpenedReview) -> String {
-    opened.review.window_title()
+fn window_title(shown: &Shown, cx: &App) -> String {
+    match shown {
+        Shown::Built(opened) => opened.review.window_title(),
+        Shown::Kept(kept) => kept.window_title(cx),
+    }
 }
 
 fn marked_with_build(title: String) -> String {
@@ -1294,32 +1385,37 @@ fn marked_with_build(title: String) -> String {
 }
 
 fn new_layout(
-    opened: OpenedReview,
+    shown: Shown,
     carried_settings: Option<Entity<SettingsPanel>>,
     window: &mut Window,
     cx: &mut Context<'_, OneStepLayout>,
 ) -> OneStepLayout {
-    window.set_window_title(&marked_with_build(window_title(&opened)));
-    let collaborators = Collaborators {
-        host: opened.host,
-        ide: opened.ide,
-        tour_work: TourWork {
-            repinner: Arc::new(opened.repinner),
-            refresher: Arc::new(opened.refresher),
-            reloader: Arc::new(opened.reloader),
-            switcher: Arc::new(opened.switcher),
-            tour_agents: opened.tour_agents,
-        },
-    };
+    window.set_window_title(&marked_with_build(window_title(&shown, cx)));
     let keeps_settings_focused = carried_settings.is_some();
-    let layout = OneStepLayout::new(
-        opened.review,
-        opened.source,
-        collaborators,
-        carried_settings,
-        window,
-        cx,
-    );
+    let layout = match shown {
+        Shown::Built(opened) => {
+            let collaborators = Collaborators {
+                host: opened.host,
+                ide: opened.ide,
+                tour_work: TourWork {
+                    repinner: Arc::new(opened.repinner),
+                    refresher: Arc::new(opened.refresher),
+                    reloader: Arc::new(opened.reloader),
+                    switcher: Arc::new(opened.switcher),
+                    tour_agents: opened.tour_agents,
+                },
+            };
+            OneStepLayout::new(
+                opened.review,
+                opened.source,
+                collaborators,
+                carried_settings,
+                window,
+                cx,
+            )
+        }
+        Shown::Kept(kept) => OneStepLayout::showing_kept(kept, carried_settings, window, cx),
+    };
     cx.observe_window_appearance(window, |_, window, cx| {
         Theme::follow_window(window, cx);
         cx.notify();

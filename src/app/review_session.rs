@@ -4,6 +4,7 @@
 use crate::file_path::FilePath;
 use crate::findings::FindingId;
 use crate::navigation::ServerAnswer;
+use crate::open_clock::OpenClock;
 use crate::opened_subject::TourRepinner;
 use crate::viewer::{FixNote, FixReply, FixTiming, Settings, WhyReply, catch_up_findings};
 use std::collections::{HashMap, HashSet};
@@ -149,8 +150,13 @@ pub struct ReviewSession {
     clone_offer: Option<CloneOffer>,
     typing_save: Option<Task<()>>,
     frame_stats: FrameStatsHook,
-    _focus_subscription: Subscription,
+    /// Reads the host again when the window comes to the front; `None` while the session is kept
+    /// off screen.
+    focus_follow: Option<Subscription>,
     open_details: OpenDetails,
+    /// The open that showed this session, until its code is coloured.
+    open_clock: OpenClock,
+    is_coloured: bool,
 }
 
 /// Typing only changes a box's height when its line count changes.
@@ -203,12 +209,7 @@ impl ReviewSession {
             tour_work,
             frame_stats,
         } = wiring;
-        let focus_subscription = cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() {
-                this.review.pull_from_host();
-                this.run_due_work(cx);
-            }
-        });
+        let focus_subscription = Self::follow_window_focus(window, cx);
         let open_details = OpenDetails::default();
         cx.on_app_quit(|this, _| {
             this.save_typing_now();
@@ -272,11 +273,73 @@ impl ReviewSession {
             clone_offer,
             typing_save: None,
             frame_stats,
-            _focus_subscription: focus_subscription,
+            focus_follow: Some(focus_subscription),
             open_details,
+            open_clock: OpenClock::silent(),
+            is_coloured: false,
         };
         session.start_background_work(cx);
         session
+    }
+
+    fn follow_window_focus(window: &mut Window, cx: &mut Context<Self>) -> Subscription {
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.review.pull_from_host();
+                this.run_due_work(cx);
+            }
+        })
+    }
+
+    /// The open the reviewer waits for, whose last phase is the code coloured. A kept session shown
+    /// again has its colours already.
+    pub fn timed_by(&mut self, clock: OpenClock) {
+        if !self.is_coloured {
+            self.open_clock = clock;
+        }
+    }
+
+    pub fn frame_stats(&self) -> FrameStatsHook {
+        self.frame_stats.clone()
+    }
+
+    /// A session is kept off screen only when nothing replaces its review or types into its agent,
+    /// since those land on the session they started from.
+    pub fn can_be_kept(&self) -> bool {
+        !self.review.is_delivering_hand_offs()
+            && ![
+                ReplacingJob::Repin,
+                ReplacingJob::Refresh,
+                ReplacingJob::Reload,
+                ReplacingJob::SwitchToGuided,
+                ReplacingJob::MoveToPr,
+                ReplacingJob::DropReview,
+            ]
+            .into_iter()
+            .any(|job| self.review.job_is_running(job))
+    }
+
+    /// Another review takes the window and this one is kept: what was typed is saved, the reviewing
+    /// mark comes off, and no work, timer or agent follow runs until `back_on_screen`. Work already
+    /// running lands here all the same.
+    pub fn set_aside(&mut self) {
+        self.save_typing_now();
+        let removal = self.review.set_aside();
+        self.run_reviewing_mark_removal(removal, OnClose::LeaveItRunning);
+        self.work_timer = None;
+        self.tour_agent_follow = None;
+        self.ai_review_follow = None;
+        self.show_agent = None;
+        self.focus_follow = None;
+    }
+
+    /// The kept session is on screen again: it reads the host and the clone again and follows its
+    /// agents, as an open does, keeping the code, colours and scroll it had.
+    pub fn back_on_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_follow = Some(Self::follow_window_focus(window, cx));
+        self.follow_tour_agent(cx);
+        self.resume_ai_review(cx);
+        self.change(cx, |review| review.back_on_screen());
     }
 
     pub fn is_details_open(&self, key: &str) -> bool {
@@ -1744,6 +1807,8 @@ impl ReviewSession {
             },
             |this, (files_at_head, highlights), cx| {
                 this.frame_stats.code_arrived();
+                this.is_coloured = true;
+                std::mem::take(&mut this.open_clock).phase("code coloured");
                 this.change(cx, |review| {
                     review.set_files_at_head(files_at_head);
                     review.display_options_mut().set_highlights(highlights);
@@ -2205,7 +2270,16 @@ impl ReviewSession {
     /// The review closes, so the 👀 on the PR comes off. Nobody is left to see a failure, so it is
     /// only logged.
     fn take_reviewing_mark_off(&mut self, on_close: OnClose) {
-        let Some(removal) = self.review.close() else {
+        let removal = self.review.close();
+        self.run_reviewing_mark_removal(removal, on_close);
+    }
+
+    fn run_reviewing_mark_removal(
+        &self,
+        removal: Option<crate::viewer::ReviewingMarkRemoval>,
+        on_close: OnClose,
+    ) {
+        let Some(removal) = removal else {
             return;
         };
         let host = Arc::clone(&self.host);

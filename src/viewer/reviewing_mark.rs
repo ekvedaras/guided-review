@@ -33,6 +33,8 @@ impl ReviewingMarkRemoval {
 #[derive(Debug)]
 pub(super) struct ReviewingMark {
     tour_head: Sha,
+    /// The host shows reactions on a PR, so there is somewhere to put the mark.
+    is_offered: bool,
     authorship: Authorship,
     /// The latest sent review as first read after the review opened: a later one is sent since.
     earlier_review: EarlierReview,
@@ -59,14 +61,26 @@ enum EarlierReview {
 impl ReviewingMark {
     /// A host with no reactions on a PR has nowhere to show the mark, so nothing puts it on.
     pub(super) fn new(tour_head: Sha, host: HostCapabilities) -> Self {
+        let is_offered = host.has(Capability::PullRequestReactions);
         Self {
             tour_head,
+            is_offered,
             authorship: Authorship::Unknown,
             earlier_review: EarlierReview::NotReadYet,
-            is_finished: !host.has(Capability::PullRequestReactions),
+            is_finished: !is_offered,
             is_asked_for: false,
             to_send: None,
         }
+    }
+
+    /// The closed review is on screen again: the mark goes on by the open's rule, from what the host
+    /// says next, unless the reviewer marked the review done.
+    pub(super) fn reopen(&mut self, is_marked_done: bool) {
+        self.authorship = Authorship::Unknown;
+        self.earlier_review = EarlierReview::NotReadYet;
+        self.is_finished = !self.is_offered || is_marked_done;
+        self.is_asked_for = false;
+        self.to_send = None;
     }
 
     pub(super) fn viewer_authorship_is(&mut self, authored: bool) {

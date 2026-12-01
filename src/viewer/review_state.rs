@@ -1165,6 +1165,10 @@ impl ReviewStateFile {
         self.path.exists()
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// For a dropped review; a file never written is already gone.
     /// Under the writers' lock, so a save that began before it ends before the file goes.
     pub fn delete(&self) -> anyhow::Result<()> {

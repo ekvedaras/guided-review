@@ -3,7 +3,7 @@ use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle,
     Focusable, InteractiveElement, IntoElement, ListOffset, ListState, MouseButton,
     NavigationDirection, ParentElement, Pixels, Render, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Subscription, Window, actions, div, list, px,
+    StatefulInteractiveElement, Styled, Subscription, Window, actions, canvas, div, list, px,
 };
 use std::os::unix::process::CommandExt;
 
@@ -61,6 +61,8 @@ use crate::code_source::CodeSource;
 use crate::file_path::FilePath;
 use crate::findings::FindingId;
 use crate::ide::{Ide, NoIde};
+use crate::open_clock::OpenClock;
+use crate::review_subject::ReviewSubject;
 use crate::tour::ToursOnDisk;
 use crate::update::running_build;
 use crate::viewer::Side;
@@ -220,6 +222,25 @@ pub struct OneStepLayout {
     ide: Result<Ide, NoIde>,
     _session_subscriptions: [Subscription; 2],
     _keys_back_to_page: Subscription,
+    /// The open that showed this window, until its first frame is painted.
+    first_frame_clock: Option<OpenClock>,
+}
+
+/// A review the window showed earlier, whole, while another is on screen: its session with the code,
+/// colours, scroll and agents' state it had, and where its code opens.
+pub struct KeptSession {
+    session: Entity<ReviewSession>,
+    ide: Result<Ide, NoIde>,
+}
+
+impl KeptSession {
+    pub fn subject(&self, cx: &App) -> ReviewSubject {
+        self.session.read(cx).review().subject().clone()
+    }
+
+    pub fn window_title(&self, cx: &App) -> String {
+        self.session.read(cx).review().window_title()
+    }
 }
 
 impl OneStepLayout {
@@ -238,7 +259,6 @@ impl OneStepLayout {
             ide,
             tour_work,
         } = collaborators;
-        let focus = cx.focus_handle();
         let frame_stats = FrameStatsHook::from_env();
         let session = cx.new(|cx| {
             ReviewSession::new(
@@ -253,6 +273,53 @@ impl OneStepLayout {
                 cx,
             )
         });
+        Self::around(session, ide, frame_stats, carried_settings, window, cx)
+    }
+
+    /// The window shows a review it showed earlier in this app session, kept whole: no build, and the
+    /// review reads the host again behind its first frame.
+    pub fn showing_kept(
+        kept: KeptSession,
+        carried_settings: Option<Entity<SettingsPanel>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let KeptSession { session, ide } = kept;
+        session.update(cx, |session, cx| session.back_on_screen(window, cx));
+        let frame_stats = session.read(cx).frame_stats();
+        Self::around(session, ide, frame_stats, carried_settings, window, cx)
+    }
+
+    /// What is kept of this review when another takes the window, so switching back shows it at once;
+    /// `None` when its session cannot be kept (see `ReviewSession::can_be_kept`).
+    pub fn set_aside(&mut self, cx: &mut Context<Self>) -> Option<KeptSession> {
+        if !self.session.read(cx).can_be_kept() {
+            return None;
+        }
+        self.flush_typing(cx);
+        self.session.update(cx, |session, _| session.set_aside());
+        Some(KeptSession {
+            session: self.session.clone(),
+            ide: self.ide.clone(),
+        })
+    }
+
+    /// The open the reviewer waits for ends with this window's first painted frame.
+    pub fn timed_by(&mut self, clock: &OpenClock, cx: &mut Context<Self>) {
+        self.first_frame_clock = Some(clock.clone());
+        self.session
+            .update(cx, |session, _| session.timed_by(clock.clone()));
+    }
+
+    fn around(
+        session: Entity<ReviewSession>,
+        ide: Result<Ide, NoIde>,
+        frame_stats: FrameStatsHook,
+        carried_settings: Option<Entity<SettingsPanel>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
         let session_subscriptions = [
             cx.observe(&session, |this, session, cx| {
                 this.screen_travel.arrive(session.read(cx).review());
@@ -435,6 +502,7 @@ impl OneStepLayout {
             ide,
             _session_subscriptions: session_subscriptions,
             _keys_back_to_page: keys_back_to_page,
+            first_frame_clock: None,
         }
     }
 
@@ -1298,6 +1366,14 @@ impl Render for OneStepLayout {
             Self::KEY_CONTEXT.to_owned()
         };
         let frame_painted_marker = self.frame_stats.frame_started();
+        let first_frame_marker = self.first_frame_clock.take().map(|clock| {
+            canvas(
+                |_, _, _| {},
+                move |_, (), _, _| clock.phase("first frame painted"),
+            )
+            .absolute()
+            .size_0()
+        });
         let name_card = self.name_card_layer(window, cx);
         let switching_veil = cx
             .global::<PrSwitching>()
@@ -1638,6 +1714,7 @@ impl Render for OneStepLayout {
             .children(name_card)
             .children(cx.try_global::<Toaster>().map(|toaster| toaster.0.clone()))
             .children(frame_painted_marker)
+            .children(first_frame_marker)
     }
 }
 

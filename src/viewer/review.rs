@@ -347,6 +347,8 @@ pub struct ReviewCore {
     /// Where the reviewer is scrolled on the open screen, as the window last said. Not saved.
     spot: ReadingSpot,
     spot_to_restore: Option<ReadingSpot>,
+    /// Kept while another review is on screen: no new work starts. Not saved.
+    is_set_aside: bool,
 }
 
 impl Review {
@@ -633,13 +635,7 @@ impl ReviewCore {
             )
             .filter(|read_head| **read_head != head)
             .collect();
-        let changes_since = read_heads
-            .into_iter()
-            .filter_map(|read_head| {
-                let files = pieces::cut(source, read_head, &head).ok()?;
-                Some((read_head.clone(), files))
-            })
-            .collect();
+        let changes_since = changes_since_read_heads(source, read_heads, &head, &files);
         let mut display_options = DisplayOptions::for_code(base.clone(), head.clone());
         display_options.cut_markdown(&files);
         let local_heading = Self::heading_of(&subject, None);
@@ -727,6 +723,7 @@ impl ReviewCore {
             spot: ReadingSpot::default(),
             spot_to_restore: None,
             tour_files,
+            is_set_aside: false,
         })
     }
 
@@ -1740,6 +1737,42 @@ fn read_head_of_file<'a>(state: &'a ReviewState, path: &FilePath) -> Option<&'a 
 }
 
 /// The head a step was last read at: its tick, or the tick a re-pin took away.
+/// What changed in the review's own files since each older head the reviewer read at, one head per
+/// thread. A head that cannot be cut only loses its "since you read" labels.
+fn changes_since_read_heads(
+    source: &dyn CodeSource,
+    read_heads: BTreeSet<&Sha>,
+    head: &Sha,
+    files: &[ChangedFile],
+) -> BTreeMap<Sha, Vec<ChangedFile>> {
+    let own_files: BTreeSet<&FilePath> = files
+        .iter()
+        .flat_map(|file| std::iter::once(&file.path).chain(&file.old_path))
+        .collect();
+    std::thread::scope(|scope| {
+        #[expect(
+            clippy::needless_collect,
+            reason = "every head's cut starts before the first is waited for"
+        )]
+        let cuts: Vec<_> = read_heads
+            .into_iter()
+            .map(|read_head| {
+                let own_files = &own_files;
+                scope.spawn(move || {
+                    let files = pieces::cut_only(source, read_head, head, own_files).ok()?;
+                    Some((read_head.clone(), files))
+                })
+            })
+            .collect();
+        cuts.into_iter()
+            .filter_map(|cut| {
+                cut.join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    })
+}
+
 fn read_head_of<'a>(state: &'a ReviewState, step: &StepId) -> Option<&'a Sha> {
     state
         .read_tick(step)

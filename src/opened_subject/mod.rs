@@ -15,6 +15,7 @@ pub use local::OpenedChangeSet;
 use crate::app_folders::AppFolders;
 use crate::code_source::CodeSource;
 use crate::local_git::LocalGit;
+use crate::open_clock::OpenClock;
 use crate::pieces::{self, ChangedFile};
 use crate::pull_request::{ChangeTips, Sha};
 use crate::repin::Repin;
@@ -93,13 +94,21 @@ impl OpenedSubject {
     /// no tour. Slow, so the app runs it off the UI thread. A PR whose clone lacks the shown tour's
     /// commits opens the tour last shown instead (`catching_up`), so no fetch comes before the first screen.
     pub fn open_review(&self) -> anyhow::Result<OpenedCode> {
-        self.make_basic_tour_if_no_tour()?;
+        self.open_review_timed(&OpenClock::silent())
+    }
+
+    /// `open_review` for an open the reviewer waits for: each phase goes to the app's log.
+    pub fn open_review_timed(&self, clock: &OpenClock) -> anyhow::Result<OpenedCode> {
+        if self.make_basic_tour_if_no_tour()? {
+            clock.phase("basic tour made");
+        }
         let subject = self.subject();
         let folders = self.folders();
         if let Adapter::PullRequest(opened) = &self.0 {
             opened.before_open();
         }
         let tour = Tour::load_of(&Tour::shown_path_for(folders, &subject), &subject)?;
+        clock.phase("tour read");
         let first = match &self.0 {
             Adapter::PullRequest(opened) => opened.first_screen_of(tour)?,
             Adapter::Local(opened) => {
@@ -107,11 +116,14 @@ impl OpenedSubject {
                 FirstScreen::of(tour, code, false)
             }
         };
+        clock.phase("code source found");
         let host = HostCapabilities::of(self.host().as_ref());
         let review = ReviewBuilder::new(folders, &subject, host)
+            .timed_by(clock)
             .build(first.tour, first.code.source.as_ref())?;
         if let Adapter::PullRequest(opened) = &self.0 {
             opened.after_open()?;
+            clock.phase("folder remembered");
         }
         Ok(OpenedCode {
             review,
