@@ -112,7 +112,7 @@ fn repin_moves_a_local_tour_and_then_its_snapshot_ref_to_a_new_snapshot_of_the_f
 #[test]
 fn a_local_review_opened_as_the_app_opens_it_offers_no_host_viewed_marks() {
     let repo = feature_with_work_in_progress();
-    let (mut review, _source) = opened(&repo).open_review().unwrap();
+    let mut review = opened(&repo).open_review().unwrap().review;
 
     review.tick_file(&file_path("src/cart.rs")).unwrap();
 

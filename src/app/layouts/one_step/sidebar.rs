@@ -13,9 +13,9 @@ use crate::app::components::button::{
     ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button,
 };
 use crate::app::components::chip::{build_chip, chip};
-use crate::app::components::icon::{Icon, sized_icon};
+use crate::app::components::icon::Icon;
 use crate::app::components::markdown_view::InlineMarkdown;
-use crate::app::components::motion::{glide_to_share, turn_to};
+use crate::app::components::motion::glide_to_share;
 use crate::app::components::palette::{Colors, SIDEBAR_WIDTH, Tone, TrailStage};
 use crate::app::components::safety_net_view::SafetyNetIntro;
 use crate::app::components::selectable_text::SelectableText;
@@ -25,6 +25,7 @@ use crate::app::components::sidebar_row::{
 };
 use crate::app::components::title_bar::{TitleBarArea, TitleBarEdge, title_inset};
 use crate::app::components::tooltip::tooltip;
+use crate::app::components::tree_row::{file_contents, folder_contents};
 use crate::app::components::version_link::version_link;
 use crate::app::review_session::ReviewSession;
 use crate::app::sidebar_rows::{SidebarDiskNews, SidebarMoveOffer};
@@ -353,96 +354,88 @@ impl OneStepLayout {
                 });
             }))
             .child(row_label(if is_basic { "Overview" } else { "Summary" }));
-        let tree_row_elements =
-            tree_rows
-                .iter()
-                .zip(tree_places.into_iter().enumerate())
-                .map(|(row, (offset, place))| {
-                    let index = offset + 1 + sidebar.steps.len();
-                    match &row.kind {
-                        TreeRowKind::Folder {
-                            path,
-                            label,
-                            is_folded,
-                            is_read,
-                        } => {
-                            let folder = path.clone();
-                            self.touching_hover(
-                                sidebar_row(
-                                    &colors,
-                                    SharedString::from(format!("folder-{path}")),
-                                    row.depth,
-                                    place,
-                                    if *is_read {
-                                        RowMark::Read
-                                    } else {
-                                        RowMark::Page
-                                    },
-                                    hovered_touching,
-                                ),
-                                index,
+        let tree_row_elements = tree_rows
+            .iter()
+            .zip(tree_places.into_iter().enumerate())
+            .map(|(row, (offset, place))| {
+                let index = offset + 1 + sidebar.steps.len();
+                match &row.kind {
+                    TreeRowKind::Folder {
+                        path,
+                        label,
+                        is_folded,
+                        ..
+                    } => {
+                        let folder = path.clone();
+                        self.touching_hover(
+                            sidebar_row(
+                                &colors,
+                                SharedString::from(format!("folder-{path}")),
+                                row.depth,
                                 place,
-                                cx,
-                            )
-                            .text_color(colors.muted_text)
-                            .aria_label(format!("Fold or unfold folder {path}"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.change_review(cx, |review| review.toggle_folder(&folder));
-                            }))
-                            .child(div().flex_none().h(px(22.)).flex().items_center().child(
-                                turn_to(
-                                    sized_icon(Icon::ChevronRight, colors.muted_text, px(12.)),
-                                    SharedString::from(format!("folder-chevron-{path}")),
-                                    !is_folded,
-                                    1.,
-                                ),
-                            ))
-                            .child(row_label(SharedString::from(label.clone())))
-                        }
-                        TreeRowKind::File {
-                            path,
+                                RowMark::Bare,
+                                hovered_touching,
+                            ),
+                            index,
+                            place,
+                            cx,
+                        )
+                        .aria_label(format!("Fold or unfold folder {path}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.change_review(cx, |review| review.toggle_folder(&folder));
+                        }))
+                        .child(folder_contents(
+                            &colors,
+                            SharedString::from(format!("folder-chevron-{path}")),
                             label,
-                            is_read,
-                            repin,
-                            ..
-                        } => {
-                            let file = path.clone();
-                            let repin_note = match repin {
-                                Some(RepinStatus::New) => Some("new"),
-                                Some(RepinStatus::Changed) => Some("changed"),
-                                _ => None,
-                            };
-                            self.touching_hover(
-                                sidebar_row(
-                                    &colors,
-                                    SharedString::from(format!("file-{path}")),
-                                    row.depth,
-                                    place,
-                                    if *is_read {
-                                        RowMark::Read
-                                    } else {
-                                        RowMark::Unread
-                                    },
-                                    hovered_touching,
-                                ),
-                                index,
-                                place,
-                                cx,
-                            )
-                            .aria_label(format!("Open file {path}"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.change_review(cx, |review| review.go_to_file(&file));
-                            }))
-                            .child(row_label(SharedString::from(label.clone())))
-                            .children(repin_note.map(|note| {
-                                div()
-                                    .with_text_size(colors.sizes.text.caption)
-                                    .text_color(colors.muted_text)
-                                    .child(note)
-                            }))
-                        }
+                            &[],
+                            *is_folded,
+                        ))
                     }
-                });
+                    TreeRowKind::File {
+                        path,
+                        label,
+                        is_read,
+                        kind,
+                        repin,
+                        ..
+                    } => {
+                        let file = path.clone();
+                        let repin_note = match repin {
+                            Some(RepinStatus::New) => Some("new"),
+                            Some(RepinStatus::Changed) => Some("changed"),
+                            _ => None,
+                        };
+                        self.touching_hover(
+                            sidebar_row(
+                                &colors,
+                                SharedString::from(format!("file-{path}")),
+                                row.depth,
+                                place,
+                                RowMark::Bare,
+                                hovered_touching,
+                            ),
+                            index,
+                            place,
+                            cx,
+                        )
+                        .when(*is_read && place != RowPlace::Current, |row| {
+                            row.text_color(colors.muted_text)
+                        })
+                        .aria_label(format!("Open file {path}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.change_review(cx, |review| review.go_to_file(&file));
+                        }))
+                        .child(file_contents(&colors, *kind, *is_read, label, &[]))
+                        .children(repin_note.map(|note| {
+                            div()
+                                .with_text_size(colors.sizes.text.caption)
+                                .text_color(colors.muted_text)
+                                .child(note)
+                        }))
+                    }
+                }
+            });
         let repin_progress = session.repin_progress();
         let disk_news = sidebar
             .disk_news

@@ -89,12 +89,14 @@ impl Desk {
     }
 }
 
-/// The button the summary screen's toolbar offers.
-fn toolbar_button(review: &Review) -> Option<AiReviewAction> {
-    review.page().rows().iter().find_map(|row| match row {
-        PageRow::Toolbar(toolbar) => Some(toolbar.run_ai_review),
-        _ => None,
-    })?
+/// The summary and overview screens end with no row of buttons: Run AI review is in the sidebar and
+/// the palette.
+fn has_toolbar(review: &Review) -> bool {
+    review
+        .page()
+        .rows()
+        .iter()
+        .any(|row| matches!(row, PageRow::Toolbar(_)))
 }
 
 fn a_nit() -> serde_json::Value {
@@ -277,7 +279,6 @@ fn with_the_agent_link_off_no_run_is_offered() {
         .tour_agent_is(&TourAgentState::LinkOff(AgentLinkOff::HcMissing));
 
     assert_eq!(desk.review.ai_review_stage().action, None);
-    assert_eq!(toolbar_button(&desk.review), None);
     assert!(
         !desk
             .review
@@ -300,7 +301,7 @@ fn the_palette_the_overview_and_the_sidebar_start_the_run_through_the_same_inten
         Intent::from(PaletteAction::RunAiReview),
         Intent::RunAiReview
     );
-    assert_eq!(toolbar_button(&desk.review), Some(AiReviewAction::Run));
+    assert!(!has_toolbar(&desk.review));
     assert_eq!(
         desk.review
             .decide(Intent::RunAiReview, WindowMoment::default()),
@@ -309,7 +310,6 @@ fn the_palette_the_overview_and_the_sidebar_start_the_run_through_the_same_inten
 
     desk.review.ask_to_run_ai_review().unwrap();
 
-    assert_eq!(toolbar_button(&desk.review), None);
     assert!(
         !desk
             .review

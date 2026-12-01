@@ -9,11 +9,11 @@ use gpui::{
 use crate::app::sidebar_rows::{SidebarReviews, SidebarYourReview};
 use crate::viewer::{CLAMPED_BODY_LINES, ReviewerLine, ReviewerStatus, StanceAge};
 
+use super::avatar::avatar_circle;
 use super::icon::{Icon, sized_icon};
 use super::motion::turn_to;
 use super::palette::{Colors, Tone};
 use super::step_notes::list_heading;
-use super::thread_view::avatar_circle;
 use super::tooltip::tooltip;
 
 /// One line of the "Last review" text, so its icon centres on the first line however it wraps.

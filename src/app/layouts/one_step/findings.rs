@@ -272,8 +272,13 @@ impl OneStepLayout {
         cx.notify();
     }
 
-    /// Answer opens the same box under the finding, empty, for what the tour agent asked before fixing.
+    /// Answer opens the same box under the finding, empty, for what the tour agent asked before fixing;
+    /// with the box already open it sends what is typed, like Enter.
     fn open_fix_answer(&mut self, id: &FindingId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.finding_questions.purpose_of(id) == Some(FindingBox::FixAnswer) {
+            self.send_fix_answer(id, window, cx);
+            return;
+        }
         let focus = self
             .finding_questions
             .open(id, "", FindingBox::FixAnswer, cx);

@@ -28,7 +28,7 @@ impl SettingsWindow {
             cx.new(|cx| SettingsPanel::new(folders, focus.clone(), Placement::WholeWindow, cx));
         panel.update(cx, |panel, cx| panel.open(window, cx));
         let panel_events = cx.subscribe_in(&panel, window, |_, _, event, window, _| match event {
-            SettingsEvent::Saved | SettingsEvent::Closed => window.remove_window(),
+            SettingsEvent::Saved(_) | SettingsEvent::Closed => window.remove_window(),
         });
         let appearance = cx.observe_window_appearance(window, |_, window, cx| {
             Theme::follow_window(window, cx);

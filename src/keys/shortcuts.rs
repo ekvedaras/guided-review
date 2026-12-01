@@ -20,7 +20,10 @@ const N: Chord = key('n');
 const M: Chord = key('m');
 /// Shift as a merge is weightier than marking a step read.
 const SHIFT_M: Chord = M.with(Modifier::Shift);
+const X: Chord = key('x');
+const SHIFT_O: Chord = O.with(Modifier::Shift);
 const W: Chord = key('w');
+const V: Chord = key('v');
 const R: Chord = key('r');
 const L: Chord = key('l');
 const O: Chord = key('o');
@@ -135,6 +138,7 @@ pub enum Command {
     ReadUp,
     Jump,
     ToggleRead,
+    ToggleBoxRead,
     CopyCode,
     AddToReview,
     CommentAndAskAgent,
@@ -145,11 +149,13 @@ pub enum Command {
     CloseBox,
     WrapLines,
     HideWhitespace,
+    DiffLayout,
     MoreAbove,
     MoreBelow,
     ToggleRenderedView,
     TogglePieceLabels,
     ToggleFold,
+    ToggleBoxFold,
     Settings,
     Shortcuts,
     OpenOnHost,
@@ -210,7 +216,7 @@ impl Command {
         }
     }
 
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 42] = [
         Self::NextScreen,
         Self::PreviousScreen,
         Self::HistoryBack,
@@ -225,6 +231,7 @@ impl Command {
         Self::ReadUp,
         Self::Jump,
         Self::ToggleRead,
+        Self::ToggleBoxRead,
         Self::CopyCode,
         Self::AddToReview,
         Self::CommentAndAskAgent,
@@ -235,11 +242,13 @@ impl Command {
         Self::CloseBox,
         Self::WrapLines,
         Self::HideWhitespace,
+        Self::DiffLayout,
         Self::MoreAbove,
         Self::MoreBelow,
         Self::ToggleRenderedView,
         Self::TogglePieceLabels,
         Self::ToggleFold,
+        Self::ToggleBoxFold,
         Self::Settings,
         Self::Shortcuts,
         Self::OpenOnHost,
@@ -272,8 +281,10 @@ impl Command {
             Self::ToggleRenderedView => &[R],
             Self::TogglePieceLabels => &[L],
             Self::ToggleFold => &[O],
+            Self::ToggleBoxFold => &[SHIFT_O],
             Self::Jump => &[PRIMARY_K],
             Self::ToggleRead => &[M],
+            Self::ToggleBoxRead => &[X],
             Self::CopyCode => &[PRIMARY_C],
             Self::AddToReview
             | Self::CommentAndAskAgent
@@ -284,6 +295,7 @@ impl Command {
             Self::CloseBox => &[ESCAPE],
             Self::WrapLines => &[W],
             Self::HideWhitespace => &[S],
+            Self::DiffLayout => &[V],
             Self::Settings => &[PRIMARY_COMMA],
             Self::Shortcuts => &[QUESTION],
             Self::OpenOnHost => &[G],
@@ -314,6 +326,7 @@ impl Command {
             Self::ReadUp => "read_up",
             Self::Jump => "jump",
             Self::ToggleRead => "toggle_read",
+            Self::ToggleBoxRead => "toggle_box_read",
             Self::CopyCode => "copy_code",
             Self::AddToReview => "add_to_review",
             Self::CommentAndAskAgent => "comment_and_ask_agent",
@@ -324,11 +337,13 @@ impl Command {
             Self::CloseBox => "close_box",
             Self::WrapLines => "wrap_lines",
             Self::HideWhitespace => "hide_whitespace",
+            Self::DiffLayout => "diff_layout",
             Self::MoreAbove => "more_above",
             Self::MoreBelow => "more_below",
             Self::ToggleRenderedView => "toggle_rendered_view",
             Self::TogglePieceLabels => "toggle_piece_labels",
             Self::ToggleFold => "toggle_fold",
+            Self::ToggleBoxFold => "toggle_box_fold",
             Self::Settings => "settings",
             Self::Shortcuts => "shortcuts",
             Self::OpenOnHost => "open_on_host",
@@ -373,13 +388,16 @@ impl Command {
             | Self::ReadDown
             | Self::ReadUp
             | Self::ToggleRead
+            | Self::ToggleBoxRead
             | Self::WrapLines
             | Self::HideWhitespace
+            | Self::DiffLayout
             | Self::MoreAbove
             | Self::MoreBelow
             | Self::ToggleRenderedView
             | Self::TogglePieceLabels
             | Self::ToggleFold
+            | Self::ToggleBoxFold
             | Self::Shortcuts
             | Self::OpenOnHost
             | Self::OpenIssue
@@ -419,7 +437,7 @@ impl Command {
             | Self::ReadDown
             | Self::ReadUp
             | Self::Jump => ShortcutGroup::Navigate,
-            Self::ToggleRead | Self::CopyCode => ShortcutGroup::Read,
+            Self::ToggleRead | Self::ToggleBoxRead | Self::CopyCode => ShortcutGroup::Read,
             Self::AddToReview
             | Self::CommentAndAskAgent
             | Self::CommentNow
@@ -429,11 +447,13 @@ impl Command {
             | Self::CloseBox => ShortcutGroup::Comment,
             Self::WrapLines
             | Self::HideWhitespace
+            | Self::DiffLayout
             | Self::MoreAbove
             | Self::MoreBelow
             | Self::ToggleRenderedView
             | Self::TogglePieceLabels
-            | Self::ToggleFold => ShortcutGroup::View,
+            | Self::ToggleFold
+            | Self::ToggleBoxFold => ShortcutGroup::View,
             Self::Settings
             | Self::Shortcuts
             | Self::OpenOnHost
@@ -464,6 +484,7 @@ impl Command {
             Self::ReadUp => "Scroll up through the focused change, then focus the previous",
             Self::Jump => "Jump to a step, file, symbol or action",
             Self::ToggleRead => "Mark the step as read, or unread",
+            Self::ToggleBoxRead => "Mark the focused change's file box as read, or unread",
             Self::CopyCode => "Copy the selected code",
             Self::AddToReview => "Add the comment or reply to your review",
             Self::CommentAndAskAgent => "Add it and ask your agent",
@@ -474,11 +495,13 @@ impl Command {
             Self::CloseBox => "Leave the box you are typing in",
             Self::WrapLines => "Wrap long lines",
             Self::HideWhitespace => "Hide whitespace-only changes",
+            Self::DiffLayout => "Show the diff side by side, or in one column",
             Self::MoreAbove => "Show more lines above the focused change",
             Self::MoreBelow => "Show more lines below the focused change",
             Self::ToggleRenderedView => "Show the focused change's file rendered, or as code",
             Self::TogglePieceLabels => "Show or hide the piece labels in the focused change's file",
             Self::ToggleFold => "Open all the pieces of a folded step, or fold them again",
+            Self::ToggleBoxFold => "Open or fold the focused change's file box",
             Self::Settings => "Settings",
             Self::Shortcuts => "This list of shortcuts",
             Self::OpenOnHost => "Open the pull request on its code host",

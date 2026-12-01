@@ -547,6 +547,20 @@ impl PullsOfBranchPort for GitHub {
             None
         })
     }
+
+    /// GitHub has one signed-in user whatever the repo.
+    fn viewer_avatar_url(&self, _repo: &HostedRepo) -> Result<Option<Arc<str>>, HostError> {
+        let user: SignedInUserJson = self
+            .get("user", "application/vnd.github+json")
+            .and_then(|mut response| Ok(response.body_mut().read_json()?))
+            .context("could not read who is signed in to GitHub")?;
+        Ok(user.avatar_url.map(Arc::from))
+    }
+}
+
+#[derive(Deserialize)]
+struct SignedInUserJson {
+    avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1325,7 +1339,7 @@ impl ReviewWritesPort for GitHub {
         let data = self
             .graphql(
                 "query($owner: String!, $name: String!, $number: Int!) {
-                    viewer { login }
+                    viewer { login avatarUrl(size: 64) }
                     repository(owner: $owner, name: $name) { pullRequest(number: $number) {
                         author { login }
                         viewerLatestReview { state body submittedAt commit { oid } }
@@ -1373,6 +1387,7 @@ impl ReviewWritesPort for GitHub {
         }
         .standings();
         Ok(PullRequestReviews {
+            viewer_avatar_url: at(&data, "/viewer/avatarUrl").as_str().map(Arc::from),
             viewer_last: viewer_latest_review(pr, at(pull, "/viewerLatestReview"))?,
             standings,
         })

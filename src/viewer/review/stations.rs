@@ -31,7 +31,6 @@ impl ReviewCore {
         let mut stations = vec![
             self.tour_station(tour_agent),
             self.ai_review_station(),
-            self.fixes_station(),
             self.your_review_station(),
         ];
         if let Some(pr) = self.subject.pull_request() {
@@ -88,7 +87,26 @@ impl ReviewCore {
         }
     }
 
+    /// The AI review and the fixes asked of its findings stand as one station: the fixes come from
+    /// the findings, so what waits in either waits at this station.
     fn ai_review_station(&self) -> Station {
+        let review = self.ai_review_run_station();
+        let fixes = self.fixes_station();
+        if fixes.health == NotStarted {
+            return review;
+        }
+        if review.health == NotStarted {
+            return fixes;
+        }
+        let state = format!("{} · {}", review.state, fixes.state);
+        Station::new(
+            StationKind::AiReview,
+            review.health.min(fixes.health),
+            state,
+        )
+    }
+
+    fn ai_review_run_station(&self) -> Station {
         let station = |health, state: &str| Station::new(StationKind::AiReview, health, state);
         match &self.ai_review_run {
             AiReviewRun::Starting => station(Working, "starting"),
@@ -109,7 +127,7 @@ impl ReviewCore {
     }
 
     fn fixes_station(&self) -> Station {
-        let station = |health, state: String| Station::new(StationKind::Fixes, health, state);
+        let station = |health, state: String| Station::new(StationKind::AiReview, health, state);
         let states: Vec<&FixState> = self.state.fix_requests().latest_states().collect();
         let count =
             |wanted: fn(&FixState) -> bool| states.iter().filter(|state| wanted(state)).count();

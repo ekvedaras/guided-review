@@ -98,10 +98,13 @@ impl Feature {
     /// Runs what the review wants done, as the app does after every change: reads, and hand-offs
     /// typed into the agent.
     fn run_work(&self, opened: &mut OpenedReview) {
+        self.run_work_with(opened, &self.host());
+    }
+
+    fn run_work_with(&self, opened: &mut OpenedReview, host: &FakeHost) {
         let agents = TourAgents::new(Arc::clone(&self.agent) as Arc<dyn TourAgentPort>);
-        let host = self.host();
         let ports = WorkPorts {
-            host: &host,
+            host,
             source: opened.source.as_ref(),
             agents: &agents,
         };
@@ -229,6 +232,34 @@ fn send_now_keeps_a_local_thread_and_hands_the_task_to_the_change_sets_agent_wit
         &HandOffState::Delivered
     );
     assert_eq!(feature.sent.host_calls(), []);
+}
+
+#[test]
+fn the_reviewers_task_in_a_local_review_shows_their_picture_from_the_host_of_the_branchs_origin() {
+    let feature = Feature::with_work_in_progress();
+    let mut opened = open_review(
+        &feature.subject,
+        feature.repo.path(),
+        &feature.repo.folders(),
+    )
+    .unwrap();
+    opened.review.go_to_file(&file_path("README.md"));
+    opened.review.pull_from_host();
+    let host = feature
+        .host()
+        .with_viewer_avatar("https://avatars.example/me");
+    feature.run_work_with(&mut opened, &host);
+
+    send_now(&feature, &mut opened, "world", "Say who the world is");
+
+    let shown = threads(&opened);
+    let pictures: Vec<_> = shown[0]
+        .thread
+        .comments
+        .iter()
+        .map(|comment| comment.avatar_url.as_deref())
+        .collect();
+    assert_eq!(pictures, [Some("https://avatars.example/me")]);
 }
 
 const BUILD: &str = "test-build";

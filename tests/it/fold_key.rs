@@ -23,13 +23,13 @@ fn two_file_pull() -> (FixtureRepo, String, String) {
     (repo, base, head)
 }
 
-/// A skim step with a piece in each file, then a plain step that does not fold.
+/// A read step with a piece in each file, then a plain step that does not fold.
 fn guided() -> (FixtureRepo, Review) {
     let (repo, base, head) = two_file_pull();
     let tour: GuidedTour = serde_json::from_value(json!({
         "pr": PR, "base": base, "head": head, "title": "Two files", "summary": [],
         "steps": [
-            {"id": "skim", "title": "Skim", "why": "because", "skim": true,
+            {"id": "read", "title": "Read", "why": "because",
              "pieces": [{"file": "a.txt"}, {"file": "b.txt"}], "children": []},
             {"id": "plain", "title": "Plain", "why": "because",
              "pieces": [{"file": "a.txt"}], "children": []},
@@ -47,7 +47,8 @@ fn guided() -> (FixtureRepo, Review) {
         crate::support::fake_ports::every_capability(),
     )
     .unwrap();
-    review.go_to(&"skim".into());
+    review.tick(&"read".into()).unwrap();
+    review.go_to(&"read".into());
     (repo, review)
 }
 
@@ -81,8 +82,8 @@ fn basic() -> (FixtureRepo, Review) {
     (repo, review)
 }
 
-fn skim() -> Screen {
-    Screen::Step("skim".into())
+fn read() -> Screen {
+    Screen::Step("read".into())
 }
 
 fn offered(review: &Review) -> Vec<&'static str> {
@@ -109,15 +110,15 @@ fn the_key_is_o_in_the_page_scope_under_its_own_config_name() {
 #[test]
 fn the_key_opens_every_box_of_a_folded_step_and_pressed_again_folds_them() {
     let (_repo, mut review) = guided();
-    assert!(review.is_box_folded(&skim(), &file_path("a.txt")));
+    assert!(review.is_box_folded(&read(), &file_path("a.txt")));
 
     assert!(review.toggle_screen_fold());
-    assert!(!review.is_box_folded(&skim(), &file_path("a.txt")));
-    assert!(!review.is_box_folded(&skim(), &file_path("b.txt")));
+    assert!(!review.is_box_folded(&read(), &file_path("a.txt")));
+    assert!(!review.is_box_folded(&read(), &file_path("b.txt")));
 
     assert!(review.toggle_screen_fold());
-    assert!(review.is_box_folded(&skim(), &file_path("a.txt")));
-    assert!(review.is_box_folded(&skim(), &file_path("b.txt")));
+    assert!(review.is_box_folded(&read(), &file_path("a.txt")));
+    assert!(review.is_box_folded(&read(), &file_path("b.txt")));
 }
 
 #[test]

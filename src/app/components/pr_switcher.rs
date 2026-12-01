@@ -21,6 +21,7 @@ use crate::viewer::{
     TourFact, WhyListed, WritingFact,
 };
 
+use super::avatar::avatar_circle;
 use super::button::{ButtonKind, ButtonSize, icon_label_button};
 use super::chip::{chip, notice_band};
 use super::icon::{Icon, sized_icon};
@@ -37,7 +38,6 @@ use super::scrolled_list::ScrolledRows;
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
 use super::text_input::Lines;
-use super::thread_view::avatar_circle;
 use crate::pull_request::HostSite;
 
 /// The list is read from every host the app reads, so the wait names them all; made once, not per frame.

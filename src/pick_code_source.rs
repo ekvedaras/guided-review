@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -17,6 +18,19 @@ pub fn pick_code_source(
 ) -> anyhow::Result<Box<dyn CodeSource>> {
     let source = pick_uncached_code_source(host, pr, tips, current_dir)?;
     Ok(Box::new(CachedCodeSource::wrapping(source)))
+}
+
+/// The PR's clone when it holds the commits of `tips` already; `None` when reading them needs a fetch or
+/// the host. Never touches the network, so the first screen of a PR can wait for nothing.
+pub fn clone_that_holds(
+    pr: &PullRequestUrl,
+    tips: &ChangeTips,
+    current_dir: &Path,
+) -> anyhow::Result<Option<Box<dyn CodeSource>>> {
+    let clone = LocalGit::find(&pr.hosted_repo(), current_dir)?;
+    Ok(clone
+        .filter(|clone| clone.holds(tips))
+        .map(|clone| Box::new(CachedCodeSource::wrapping(Arc::new(clone))) as Box<dyn CodeSource>))
 }
 
 fn pick_uncached_code_source(
@@ -64,6 +78,15 @@ impl CodeSource for InsteadOfClone {
 
     fn diff(&self, base: &Sha, head: &Sha) -> anyhow::Result<Vec<FileDiff>> {
         self.source.diff(base, head)
+    }
+
+    fn diff_of_files(
+        &self,
+        base: &Sha,
+        head: &Sha,
+        paths: &BTreeSet<&FilePath>,
+    ) -> anyhow::Result<Vec<FileDiff>> {
+        self.source.diff_of_files(base, head, paths)
     }
 
     fn merge_base(&self, a: &Sha, b: &Sha) -> anyhow::Result<Sha> {

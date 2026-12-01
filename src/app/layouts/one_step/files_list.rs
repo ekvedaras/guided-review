@@ -18,8 +18,9 @@ impl OneStepLayout {
         if !self.files_list.read(cx).is_open() {
             return;
         }
-        let list = self.session.read(cx).review().files_list();
+        let session = self.session.read(cx);
+        let (list, source) = (session.review().files_list(), session.code_source());
         self.files_list
-            .update(cx, |sheet, cx| sheet.refresh(&list, cx));
+            .update(cx, |sheet, cx| sheet.refresh(&list, source, cx));
     }
 }

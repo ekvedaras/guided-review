@@ -14,10 +14,10 @@ use crate::tour::Step;
 use crate::viewer::SearchQuery;
 use crate::viewer::finding_threads::WhyMessage;
 use crate::viewer::{
-    AiReviewAction, Capture, CodeLink, CommentPlace, CommentProblem, DiffLine, HiddenLines,
+    Capture, CodeLink, CommentPlace, CommentProblem, DiffLayout, DiffLine, HiddenLines,
     LabelSwitch, LineKind, LineLocation, Markdown, NextScreen, NotesButton, OverviewPage,
-    QueuedComment, ReadSubject, RenderedBlock, Screen, StepId, SummaryStats, ThreadView, TourLead,
-    ViewSwitch,
+    QueuedComment, ReadSubject, RenderedBlock, Screen, Side, StepId, SummaryStats, ThreadView,
+    TourLead, ViewSwitch,
 };
 
 #[derive(Clone)]
@@ -60,6 +60,8 @@ pub enum PageRow {
     RenderedFileWaiting,
     HunkGap(Arc<HunkGapRow>),
     Line(Arc<ShownLine>),
+    /// A line of the side-by-side diff: base on the left, head on the right.
+    LinePair(Arc<ShownPair>),
     /// Under its line inside the piece box, or after the code.
     Thread {
         view: Arc<ThreadView>,
@@ -112,6 +114,8 @@ pub struct FindingRow {
     pub can_answer_fix: bool,
     /// Ask why: the questions and the review agent's answers, oldest first.
     pub thread: Arc<[WhyMessage]>,
+    /// The reviewer's picture on the host, beside their own words in `thread`.
+    pub viewer_picture: Option<Arc<str>>,
     /// Where the latest question is, once one was asked.
     pub asked: Option<Arc<str>>,
     /// False while a question waits for its answer.
@@ -142,8 +146,6 @@ pub struct StepHeading {
 
 /// The controls over a screen's pieces, in one row.
 pub struct Toolbar {
-    /// The button that starts the AI review, on the screens that open a review.
-    pub run_ai_review: Option<AiReviewAction>,
     /// The file a basic tour's screen shows, which the reviewer can comment on as a whole.
     pub comment_on_file: Option<FilePath>,
     pub fold: Option<FoldControl>,
@@ -152,6 +154,8 @@ pub struct Toolbar {
     pub ignores_whitespace: Option<bool>,
     /// `None` where no code is shown.
     pub wraps_lines: Option<bool>,
+    /// `None` where no code is shown.
+    pub diff_layout: Option<DiffLayout>,
     /// Where a local review's change to the shown file comes from; `None` for a PR and off a file screen.
     pub change: Option<LocalChange>,
 }
@@ -235,6 +239,8 @@ pub struct BoxFold {
     pub screen: Screen,
     pub path: FilePath,
     pub is_folded: bool,
+    /// The reviewer marked this box read (a step's box, or the file of a file screen).
+    pub is_read: bool,
 }
 
 pub struct PieceHeading {
@@ -414,6 +420,29 @@ pub struct ShownLine {
     pub wraps: bool,
 }
 
+/// The two halves of a side-by-side row. An unchanged line is on both; a line without a partner has
+/// an empty other side.
+pub struct ShownPair {
+    pub left: Option<Arc<ShownLine>>,
+    pub right: Option<Arc<ShownLine>>,
+}
+
+impl ShownPair {
+    pub fn lines(&self) -> impl Iterator<Item = &Arc<ShownLine>> {
+        self.left.iter().chain(&self.right)
+    }
+
+    /// The line on one half, or with no half the line a drag over the whole row would take: the
+    /// head's, else the removed one.
+    pub fn line_on(&self, half: Option<Side>) -> Option<&Arc<ShownLine>> {
+        match half {
+            Some(Side::Base) => self.left.as_ref(),
+            Some(Side::Head) => self.right.as_ref(),
+            None => self.right.as_ref().or(self.left.as_ref()),
+        }
+    }
+}
+
 impl ShownLine {
     pub(super) fn of(line: &DiffLine, wraps: bool) -> Self {
         let number = line.location.line.to_string();
@@ -426,13 +455,30 @@ impl ShownLine {
                 ' ',
             ),
         };
+        let gutter = format!("{base_number:>5} {head_number:>5} {sign} ");
+        Self::with_gutter(line, wraps, gutter)
+    }
+
+    /// One half of a side-by-side row, whose gutter has the number of its own side only.
+    pub(super) fn on_side(line: &DiffLine, wraps: bool, side: Side) -> Self {
+        let (number, sign) = match (line.kind, side) {
+            (LineKind::Removed, _) => (Some(line.location.line), '-'),
+            (LineKind::Added, _) => (Some(line.location.line), '+'),
+            (LineKind::Context { base_line, .. }, Side::Base) => (base_line, ' '),
+            (LineKind::Context { .. }, Side::Head) => (Some(line.location.line), ' '),
+        };
+        let number = number.map_or_default(|number| number.to_string());
+        Self::with_gutter(line, wraps, format!("{number:>5} {sign} "))
+    }
+
+    fn with_gutter(line: &DiffLine, wraps: bool, gutter: String) -> Self {
         let is_cut_on_chars = |range: &Range<usize>| {
             line.text.is_char_boundary(range.start) && line.text.is_char_boundary(range.end)
         };
         Self {
             location: line.location.clone(),
             kind: line.kind,
-            gutter: format!("{base_number:>5} {head_number:>5} {sign} ").into(),
+            gutter: gutter.into(),
             code: line.text.as_str().into(),
             highlights: line
                 .spans
@@ -484,7 +530,8 @@ impl PageRow {
             | Self::RenderedBlock(_)
             | Self::RenderedFileWaiting
             | Self::HunkGap(_)
-            | Self::Line(_) => BoxPart::Boxed,
+            | Self::Line(_)
+            | Self::LinePair(_) => BoxPart::Boxed,
             Self::Thread {
                 place: ThreadRowPlace::UnderLine,
                 ..

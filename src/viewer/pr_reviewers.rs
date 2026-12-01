@@ -197,6 +197,8 @@ impl ReviewersOnHost {
 /// The PR's reviews as one read of the host gives them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PullRequestReviews {
+    /// The viewer's own picture, for what they said in threads the host does not keep.
+    pub viewer_avatar_url: Option<Arc<str>>,
     /// The viewer's latest sent review, whatever it said.
     pub viewer_last: Option<SubmittedReview>,
     pub standings: Vec<Standing>,

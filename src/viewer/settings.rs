@@ -4,7 +4,9 @@ use anyhow::Context;
 use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
 use crate::app_folders::AppFolders;
+use crate::code_theme::CodeTheme;
 use crate::codebase::Codebase;
+use crate::diff_layout::DiffLayout;
 use crate::home::expand_home;
 use crate::ide::{IdeChoice, IdeTemplate};
 use crate::instructions::{InstructionsChoice, InstructionsKind, SkillName};
@@ -18,6 +20,8 @@ use crate::keys::{KeyChanges, KeyProblem, Keymap, WrittenKeys};
 use crate::keys::{SendAction, SendChoice};
 use crate::merge_method::MergeMethod;
 use crate::more_lines::{MoreLines, MoreLinesEntry};
+
+use super::saved_settings::{SavedChanges, Setting};
 
 /// The reviewer's settings in `config.toml` in the config folder, as the Settings panel shows and edits them.
 /// Save writes only the keys that changed, so the reviewer's comments and key order survive.
@@ -42,6 +46,10 @@ struct Values {
     /// A value that names no method reads as the default, as the app reads it.
     merge_method: MergeMethod,
     language_servers: Vec<LanguageServersRow>,
+    /// A value that names no theme reads as the default, as the app reads it.
+    code_theme: CodeTheme,
+    /// A value that names no layout reads as the default, as the app reads it.
+    diff_layout: DiffLayout,
 }
 
 impl Values {
@@ -73,7 +81,65 @@ impl Values {
                 .and_then(MergeMethod::of_config_text)
                 .unwrap_or_default(),
             language_servers: language_servers_in(document),
+            code_theme: text(CODE_THEME)
+                .as_deref()
+                .and_then(CodeTheme::of_config_text)
+                .unwrap_or_default(),
+            diff_layout: text(DIFF_LAYOUT)
+                .as_deref()
+                .and_then(DiffLayout::of_config_text)
+                .unwrap_or_default(),
         }
+    }
+
+    /// The settings whose values differ from `saved`.
+    fn changes_since(&self, saved: &Self) -> SavedChanges {
+        // Every field is named on both sides, so a new setting does not compile until it is classed.
+        let Self {
+            ide,
+            // Only Settings reads it, and it changes with `ide` or beside it.
+            ide_custom: _,
+            summary_instructions,
+            review_instructions,
+            clones,
+            keys,
+            more_lines,
+            merge_method,
+            language_servers,
+            code_theme,
+            diff_layout,
+        } = self;
+        let was = saved;
+        let changed = [
+            (ide != &was.ide, Setting::Ide),
+            (
+                summary_instructions != &was.summary_instructions,
+                Setting::SummaryInstructions,
+            ),
+            (
+                review_instructions != &was.review_instructions,
+                Setting::ReviewInstructions,
+            ),
+            (clones != &was.clones, Setting::Clones),
+            (keys.entries().ne(was.keys.entries()), Setting::Keys),
+            (
+                keys.send_choice() != was.keys.send_choice(),
+                Setting::CommentActions,
+            ),
+            (more_lines != &was.more_lines, Setting::MoreLines),
+            (merge_method != &was.merge_method, Setting::MergeMethod),
+            (
+                language_servers != &was.language_servers,
+                Setting::LanguageServers,
+            ),
+            (code_theme != &was.code_theme, Setting::CodeTheme),
+            (diff_layout != &was.diff_layout, Setting::DiffLayout),
+        ];
+        SavedChanges::new(
+            changed
+                .into_iter()
+                .filter_map(|(is_changed, setting)| is_changed.then_some(setting)),
+        )
     }
 
     /// What `ide_custom` holds: the custom text, kept only while another choice is active and there is text.
@@ -206,6 +272,8 @@ const CLONES: &str = "clones";
 const KEYS: &str = "keys";
 const MORE_LINES: &str = "more_lines";
 const MERGE_METHOD: &str = "merge_method";
+const CODE_THEME: &str = "code_theme";
+const DIFF_LAYOUT: &str = "diff_layout";
 const LANGUAGE_SERVERS: &str = "language_servers";
 const PRIMARY_COMMENT_ACTION: &str = "primary_comment_action";
 const SECONDARY_COMMENT_ACTION: &str = "secondary_comment_action";
@@ -247,8 +315,9 @@ fn instructions_value(
 #[derive(Debug, PartialEq, Eq)]
 pub enum SaveOutcome {
     NothingChanged,
-    /// The config file was written; the open PR is opened again so the new settings apply.
-    Written,
+    /// The config file was written; the changes say which settings changed, so the open PR is reopened
+    /// only when one of them needs it.
+    Written(SavedChanges),
     /// Nothing was written; each problem goes under its setting.
     Refused(Vec<SettingProblem>),
 }
@@ -530,6 +599,22 @@ impl Settings {
         self.edited.merge_method
     }
 
+    pub fn code_theme(&self) -> CodeTheme {
+        self.edited.code_theme
+    }
+
+    pub fn set_code_theme(&mut self, theme: CodeTheme) {
+        self.edited.code_theme = theme;
+    }
+
+    pub fn diff_layout(&self) -> DiffLayout {
+        self.edited.diff_layout
+    }
+
+    pub fn set_diff_layout(&mut self, layout: DiffLayout) {
+        self.edited.diff_layout = layout;
+    }
+
     pub fn set_merge_method(&mut self, method: MergeMethod) {
         self.edited.merge_method = method;
     }
@@ -569,7 +654,7 @@ impl Settings {
             SaveOutcome::Refused(problems) => {
                 anyhow::bail!("config.toml has settings that must be fixed first: {problems:?}")
             }
-            SaveOutcome::NothingChanged | SaveOutcome::Written => Ok(()),
+            SaveOutcome::NothingChanged | SaveOutcome::Written(_) => Ok(()),
         }
     }
 
@@ -585,6 +670,7 @@ impl Settings {
         if !problems.is_empty() {
             return Ok(SaveOutcome::Refused(problems));
         }
+        let changes = self.edited.changes_since(&self.saved);
         let root = self.document.as_table_mut();
         let (saved, edited) = (&self.saved, &self.edited);
         if saved.ide != edited.ide {
@@ -640,12 +726,28 @@ impl Settings {
                 (method != MergeMethod::default()).then(|| method.config_text()),
             );
         }
+        if saved.code_theme != edited.code_theme {
+            let theme = edited.code_theme;
+            set_text(
+                root,
+                CODE_THEME,
+                (theme != CodeTheme::default()).then(|| theme.config_text()),
+            );
+        }
+        if saved.diff_layout != edited.diff_layout {
+            let layout = edited.diff_layout;
+            set_text(
+                root,
+                DIFF_LAYOUT,
+                (layout != DiffLayout::default()).then(|| layout.config_text()),
+            );
+        }
         if saved.language_servers != edited.language_servers {
             write_language_servers(root, &saved.language_servers, &edited.language_servers)?;
         }
         self.write()?;
         self.saved = self.edited.clone();
-        Ok(SaveOutcome::Written)
+        Ok(SaveOutcome::Written(changes))
     }
 
     fn write(&self) -> anyhow::Result<()> {

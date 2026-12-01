@@ -15,6 +15,7 @@ pub use local::OpenedChangeSet;
 use crate::app_folders::AppFolders;
 use crate::code_source::CodeSource;
 use crate::local_git::LocalGit;
+use crate::open_clock::OpenClock;
 use crate::pieces::{self, ChangedFile};
 use crate::pull_request::{ChangeTips, Sha};
 use crate::repin::Repin;
@@ -90,26 +91,45 @@ impl OpenedSubject {
     }
 
     /// The app's open: the review of the shown tour at the code its pin names, made first when there is
-    /// no tour. Slow, so the app runs it off the UI thread.
-    pub fn open_review(&self) -> anyhow::Result<(Review, Box<dyn CodeSource>)> {
-        self.make_basic_tour_if_no_tour()?;
+    /// no tour. Slow, so the app runs it off the UI thread. A PR whose clone lacks the shown tour's
+    /// commits opens the tour last shown instead (`catching_up`), so no fetch comes before the first screen.
+    pub fn open_review(&self) -> anyhow::Result<OpenedCode> {
+        self.open_review_timed(&OpenClock::silent())
+    }
+
+    /// `open_review` for an open the reviewer waits for: each phase goes to the app's log.
+    pub fn open_review_timed(&self, clock: &OpenClock) -> anyhow::Result<OpenedCode> {
+        if self.make_basic_tour_if_no_tour()? {
+            clock.phase("basic tour made");
+        }
         let subject = self.subject();
         let folders = self.folders();
         if let Adapter::PullRequest(opened) = &self.0 {
             opened.before_open();
         }
         let tour = Tour::load_of(&Tour::shown_path_for(folders, &subject), &subject)?;
-        let code = match &self.0 {
-            Adapter::PullRequest(opened) => opened.code_at(tour.pin())?,
-            Adapter::Local(opened) => opened.code_of_shown(tour.pin())?,
+        clock.phase("tour read");
+        let first = match &self.0 {
+            Adapter::PullRequest(opened) => opened.first_screen_of(tour)?,
+            Adapter::Local(opened) => {
+                let code = opened.code_of_shown(tour.pin())?;
+                FirstScreen::of(tour, code, false)
+            }
         };
+        clock.phase("code source found");
         let host = HostCapabilities::of(self.host().as_ref());
-        let review =
-            ReviewBuilder::new(folders, &subject, host).build(tour, code.source.as_ref())?;
+        let review = ReviewBuilder::new(folders, &subject, host)
+            .timed_by(clock)
+            .build(first.tour, first.code.source.as_ref())?;
         if let Adapter::PullRequest(opened) = &self.0 {
             opened.after_open()?;
+            clock.phase("folder remembered");
         }
-        Ok((review, code.source))
+        Ok(OpenedCode {
+            review,
+            source: first.code.source,
+            catching_up: first.catching_up,
+        })
     }
 
     /// Picks the code source again for any tips, as the app does when the tour moves: a PR's clone or
@@ -211,6 +231,30 @@ fn with_repo_of_its_clone(subject: &ReviewSubject) -> ReviewSubject {
                 .with_origin(LocalGit::origin_of(change_set.folder().as_path())),
         ),
         _ => subject.clone(),
+    }
+}
+
+/// What the app's open built.
+pub struct OpenedCode {
+    pub review: Review,
+    pub source: Box<dyn CodeSource>,
+    /// The review shows the tour last shown, not the one on disk.
+    pub catching_up: bool,
+}
+
+struct FirstScreen {
+    tour: Tour,
+    code: CodeAtTips,
+    catching_up: bool,
+}
+
+impl FirstScreen {
+    const fn of(tour: Tour, code: CodeAtTips, catching_up: bool) -> Self {
+        Self {
+            tour,
+            code,
+            catching_up,
+        }
     }
 }
 

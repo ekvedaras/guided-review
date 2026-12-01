@@ -14,16 +14,20 @@ mod capability;
 mod carried;
 mod clone_offer;
 mod code_link;
+mod code_sample;
 mod comment_desk;
 mod comment_send;
 mod comments;
 mod comments_list;
 mod diff_display;
 mod diff_fence;
+mod diff_layout;
 mod diff_line;
 mod disk_news;
 mod display_options;
 mod file_block;
+mod file_code;
+mod file_kind;
 mod file_tree;
 mod files_list;
 mod finding_decisions;
@@ -43,6 +47,7 @@ mod host_outage;
 mod image_preview;
 mod intent;
 mod jump;
+mod kept_reviews;
 mod kept_values;
 mod line_location;
 mod local_row;
@@ -93,6 +98,7 @@ mod review_state;
 mod review_thread;
 mod reviewing_mark;
 mod row_selection;
+mod saved_settings;
 mod saved_state;
 mod screen;
 mod screen_fold;
@@ -118,6 +124,8 @@ mod word_diff;
 mod work_agenda;
 mod written_on;
 
+pub use crate::code_theme::{CodeScheme, CodeTheme};
+pub use crate::diff_layout::DiffLayout;
 pub use crate::keys::{Chord, Key, KeyCap, Modifier, Modifiers};
 pub use crate::keys::{Command, KeyScope, ShortcutGroup, in_group};
 pub use crate::keys::{KeyChanges, KeyProblem, Keymap, PlannedSend, ResolvedKeymap, WrittenKeys};
@@ -144,6 +152,7 @@ pub use clone_offer::{CloneJob, CloneOffer, CloneOfferState};
 pub use code_link::{
     CodeLink, CodeOnWeb, CodeOpener, Destination, IdeCaveat, NotInIde, Opened, WorkingCopy,
 };
+pub use code_sample::{SampleKind, SampleLine, code_sample};
 pub use comment_desk::{BoxState, CommentBox, CommentGesture, TextBox, land_elsewhere};
 pub use comment_send::{CommentOutcome, CommentRequest};
 pub use comments::Audience;
@@ -164,6 +173,8 @@ pub use disk_news::{DiskNews, DiskOffer};
 pub use display_options::DisplayOptions;
 pub use display_options::Focus;
 pub use file_block::FileBlock;
+pub use file_code::{FILE_LINES_AT_MOST, FileCode, FileCodeRequest};
+pub use file_kind::FileKind;
 pub use file_tree::{FileTree, FolderPath, TreeRow, TreeRowKind};
 pub use files_list::{FilePlace, FilesList, FilesListRow, FilesListRowKind, ListedFile};
 pub use finding_decisions::{Fate, FindingDecision, FindingDecisions};
@@ -203,6 +214,7 @@ pub use intent::{
 pub use jump::{
     JumpPlace, JumpTarget, PaletteAction, PaletteEntry, PaletteGroup, PaletteGroupKind,
 };
+pub use kept_reviews::{DiskStamp, KeptReviews, REVIEWS_KEPT};
 pub use line_location::{LineLocation, Side};
 pub use local_row::LocalRow;
 #[cfg(feature = "snapshots")]
@@ -231,9 +243,9 @@ pub use overview::{OverviewFile, OverviewPage, OverviewStats};
 pub use page::{
     BinaryFileRow, BoxEdges, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl,
     FullDiffControl, HunkGapRow, Page, PageRow, PieceHeading, PieceLabel, PieceMarks, PinnedHeader,
-    ReviewerSummaryRow, RouteStopRow, ScreenFooter, SelectedRows, ShownLine, StepHeading,
-    StepIntro, StepNotes, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, line_count,
-    pluralised,
+    ReviewerSummaryRow, RouteStopRow, ScreenFooter, SelectedRows, ShownLine, ShownPair,
+    StepHeading, StepIntro, StepNotes, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar,
+    line_count, pluralised,
 };
 pub use piece_diff::PieceDiff;
 pub use piece_labels::{LabelSwitch, PieceLabels, TINY_PIECE_LINES};
@@ -287,6 +299,7 @@ pub use review_state::{ReadTick, RepinRecord, ReviewState, ReviewStateFile};
 pub use review_thread::{CommentId, ReviewThread, ThreadComment, ThreadId};
 pub use reviewing_mark::ReviewingMarkRemoval;
 pub use row_selection::{RowSelection, SelectedLines};
+pub use saved_settings::{Applies, SavedChanges, Setting};
 pub use saved_state::RepinRunning;
 pub use screen::{NextScreen, ReadSubject, Screen};
 pub use screen_fold::ScreenFold;
@@ -295,7 +308,7 @@ pub use scrolled_list::{HoveredLine, ListCursor, ScrolledLine, ScrolledList};
 pub use settings::{
     CloneRow, CloneRowProblem, LanguageServersRow, SaveOutcome, SettingProblem, Settings,
 };
-pub use settings_page::SettingsPage;
+pub use settings_page::{SettingsPage, SettingsPlace};
 pub use stations::{Station, StationHealth, StationKind, Stations, waited};
 pub use step_page::{FilePage, SafetyNetPage, SinceRead, StepPage};
 pub use switch_to_guided::TourSwitcher;
@@ -304,7 +317,7 @@ pub use thread_actions::{
     ThreadAction, ThreadActionOutcome, ThreadActionRequest, ThreadActionResult,
 };
 pub use threads::ThreadView;
-pub use toasts::{Toast, ToastId, ToastTone, Toasts};
+pub use toasts::{Note, ReviewToasts, Toast, ToastId, ToastTone, Toasts};
 pub use toolbar_fit::{ActionForm, ActionWidths, fit_actions};
 pub use tour_agent::OpenOrigin;
 pub use tour_agent::{

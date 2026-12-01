@@ -1,5 +1,6 @@
 use crate::support::folders_in;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -257,6 +258,25 @@ fn cutting_pieces_reads_both_sides_of_every_changed_file_and_the_git_attributes_
         assert_eq!(source.reads_of("base", path), 1);
         assert_eq!(source.reads_of("head", path), 1);
     }
+}
+
+#[test]
+fn cutting_pieces_keeps_the_files_in_the_order_of_the_diff_when_it_cuts_them_at_the_same_time() {
+    let names: Vec<String> = (1..=20).map(|n| format!("docs/note-{n:02}.txt")).collect();
+    let patch = names.iter().fold(String::new(), |mut patch, name| {
+        write!(
+            patch,
+            "diff --git a/{name} b/{name}\nindex 1111111..2222222 100644\n--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-v1\n+v2\n"
+        )
+        .unwrap();
+        patch
+    });
+    let source = Arc::new(CountingSource::default().with_patch(&patch));
+
+    let files = pieces::cut(&cached(&source), &Sha::new("base"), &Sha::new("head")).unwrap();
+
+    let cut: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(cut, names);
 }
 
 const TWO_NOTES_CHANGED: &str = "\

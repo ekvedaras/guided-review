@@ -1,7 +1,8 @@
 use gpui::{FontWeight, px};
 use guided_review::app::components::palette::{
-    Appearance, ButtonSize, ListKind, MacAccent, OnOffLook, Theme, ToolbarLook,
+    Appearance, ButtonSize, ControlStyle, ListKind, MacAccent, OnOffLook, Theme, ToolbarLook,
 };
+use guided_review::oklch::Oklch;
 use guided_review::platform::{OmarchyPalette, Os, ThemeColor};
 
 const DESKTOP: OmarchyPalette = OmarchyPalette {
@@ -519,5 +520,68 @@ fn the_other_themes_keep_their_list_headings_in_the_caption_size() {
     for theme in other_themes() {
         let text = theme.colors().sizes.text;
         assert_eq!(rem_16(text.list_heading), rem_16(text.caption), "{theme:?}");
+    }
+}
+
+#[test]
+fn the_dark_mac_theme_s_cards_and_sidebar_are_deep_and_its_text_bright() {
+    let colors = Theme::Mac(Appearance::Dark, MacAccent::Blue).colors();
+    assert!(lightness(colors.surface) < 0.14, "a card");
+    assert!(lightness(colors.sidebar.start) < 0.125, "the sidebar");
+    let contrast = relative_luminance_contrast(colors.sidebar_text, colors.sidebar.start);
+    assert!(contrast >= 14., "sidebar text on the sidebar: {contrast}");
+}
+
+/// A field is a well: in the dark it is darker than the card it sits in, not a lighter slab.
+#[test]
+fn the_dark_mac_theme_s_text_field_is_darker_than_the_card_it_sits_in() {
+    let colors = Theme::Mac(Appearance::Dark, MacAccent::Blue).colors();
+    let ControlStyle::Filled(fills) = colors.control_style else {
+        panic!("the Mac theme fills its controls");
+    };
+    assert!(lightness(over(fills.well, colors.surface)) < lightness(colors.surface));
+}
+
+#[test]
+fn the_app_s_own_dark_theme_reads_its_sidebar_text_brighter() {
+    let colors = Theme::Own(Appearance::Dark).colors();
+    assert!(lightness(colors.sidebar_text) > 0.89);
+}
+
+fn relative_luminance_contrast(a: gpui::Rgba, b: gpui::Rgba) -> f32 {
+    let linear = |c: f32| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let luminance =
+        |c: gpui::Rgba| 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b);
+    let (high, low) = (
+        luminance(a).max(luminance(b)),
+        luminance(a).min(luminance(b)),
+    );
+    (high + 0.05) / (low + 0.05)
+}
+
+/// A tint of green over the slate page leaned teal and one of red magenta, and both were greys that hinted at
+/// a colour. The grounds of added and removed lines keep their colour's own hue and a clear chroma.
+#[test]
+fn the_mac_theme_s_added_and_removed_grounds_are_green_and_red_and_not_greys_that_lean() {
+    for theme in mac_themes() {
+        let colors = theme.colors();
+        for (name, ground, hues) in [
+            ("added gutter", colors.added_gutter, 135.0..160.0),
+            ("removed gutter", colors.removed_gutter, 15.0..40.0),
+        ] {
+            let ground = Oklch::of_rgba(ground);
+            assert!(
+                hues.contains(&ground.h) && ground.c >= 0.05,
+                "{theme:?} {name}: hue {}, chroma {}",
+                ground.h,
+                ground.c
+            );
+        }
     }
 }

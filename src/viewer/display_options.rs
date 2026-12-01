@@ -11,6 +11,9 @@ use super::image_preview::ImagePreview;
 use super::piece_diff::PieceDiff;
 use super::piece_labels::{FileLabels, PieceLabels};
 use super::rendered_view::{FileView, FileViews, RenderedBlock, Rendering};
+use super::saved_settings::{SavedChanges, Setting};
+use crate::config::Config;
+use crate::diff_layout::DiffLayout;
 use crate::more_lines::MoreLines;
 use crate::pieces::ChangedFile;
 use std::sync::Arc;
@@ -27,6 +30,7 @@ pub struct DisplayOptions {
     more_lines: MoreLines,
     ignores_whitespace: bool,
     wraps_lines: bool,
+    diff_layout: DiffLayout,
     image_previews: HashMap<FilePath, ImagePreview>,
     file_views: FileViews,
     piece_labels: FileLabels,
@@ -44,6 +48,7 @@ impl DisplayOptions {
             more_lines: MoreLines::default(),
             ignores_whitespace: false,
             wraps_lines: false,
+            diff_layout: DiffLayout::default(),
             image_previews: HashMap::new(),
             file_views: FileViews::default(),
             piece_labels: FileLabels::default(),
@@ -123,6 +128,31 @@ impl DisplayOptions {
         self.wraps_lines.toggle();
     }
 
+    pub fn diff_layout(&self) -> DiffLayout {
+        self.diff_layout
+    }
+
+    /// What the config says a review opens with.
+    pub fn use_config(&mut self, config: &Config) {
+        self.more_lines = config.more_lines();
+        self.diff_layout = config.diff_layout();
+    }
+
+    /// What the reviewer just saved in Settings, for a review that is already open: only what changed, so
+    /// a count the reviewer set since the review opened survives an unrelated save.
+    pub fn use_saved(&mut self, config: &Config, changes: &SavedChanges) {
+        if changes.has(Setting::DiffLayout) {
+            self.diff_layout = config.diff_layout();
+        }
+        if changes.has(Setting::MoreLines) {
+            self.more_lines = config.more_lines();
+        }
+    }
+
+    pub fn toggle_diff_layout(&mut self) {
+        self.diff_layout = self.diff_layout.toggled();
+    }
+
     pub fn image_preview(&self, path: &FilePath) -> Option<&ImagePreview> {
         self.image_previews.get(path)
     }
@@ -178,8 +208,8 @@ impl DisplayOptions {
     }
 }
 
-/// What has the focus: a changed hunk, or a file box shown rendered, which has no hunks but must
-/// keep the focus so the key that rendered it can switch it back.
+/// What has the focus: a changed hunk, or a file box shown rendered or folded, which has no hunks
+/// but must keep the focus so the key that rendered or folded it can switch it back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Focus {
     /// The `part`-th of the page changes that hold `id`. Lines shown that join the parts again
@@ -188,5 +218,5 @@ pub enum Focus {
         id: ChangeId,
         part: usize,
     },
-    RenderedFile(FilePath),
+    WholeBox(FilePath),
 }

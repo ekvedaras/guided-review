@@ -7,7 +7,8 @@ use crate::config::Config;
 use crate::hc_tour_agent::HcTourAgents;
 use crate::ide::{Ide, NoIde};
 use crate::instructions::TourWriter;
-use crate::opened_subject::{OpenedChangeSet, OpenedSubject, TourRepinner, adapter_of};
+use crate::open_clock::OpenClock;
+use crate::opened_subject::{OpenedChangeSet, OpenedCode, OpenedSubject, TourRepinner, adapter_of};
 use crate::review_subject::{LocalChangeSet, ReviewSubject};
 use crate::tour::Tour;
 use crate::viewer::{
@@ -19,6 +20,9 @@ use crate::viewer::{
 /// this frees them.
 pub struct OpenedReview {
     pub review: Review,
+    /// The review shows the tour as it was last shown because the clone lacks the commits of the tour
+    /// on disk; the app reads the tour again at once, which fetches them.
+    pub catching_up: bool,
     pub source: Arc<dyn CodeSource>,
     pub ide: Result<Ide, NoIde>,
     pub host: Arc<dyn CodeHost>,
@@ -36,10 +40,24 @@ pub fn open_review(
     clones_from: &Path,
     folders: &AppFolders,
 ) -> anyhow::Result<OpenedReview> {
+    open_review_timed(subject, clones_from, folders, &OpenClock::silent())
+}
+
+/// `open_review` for an open the reviewer waits for: each phase goes to the app's log.
+pub fn open_review_timed(
+    subject: &ReviewSubject,
+    clones_from: &Path,
+    folders: &AppFolders,
+    clock: &OpenClock,
+) -> anyhow::Result<OpenedReview> {
     let opened = OpenedSubject::in_folders(subject, folders, clones_from);
     // A local change set keeps the repo its clone names for every review rebuilt after this open.
     let subject = &opened.subject();
-    let (review, source) = opened.open_review()?;
+    let OpenedCode {
+        review,
+        source,
+        catching_up,
+    } = opened.open_review_timed(clock)?;
     let pick_code_source = opened.code_source_picker();
     let host = opened.host();
     let capabilities = HostCapabilities::of(host.as_ref());
@@ -77,8 +95,10 @@ pub fn open_review(
         pick_code_source,
         host: capabilities,
     };
+    clock.phase("agents and IDE set up");
     Ok(OpenedReview {
         review,
+        catching_up,
         source: source.into(),
         ide: Ide::for_clone(clone, config.ide_template()),
         host,

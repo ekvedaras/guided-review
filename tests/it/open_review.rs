@@ -43,6 +43,83 @@ fn a_dropped_review_frees_its_code_source() {
     assert!(source.upgrade().is_none());
 }
 
+/// What a push moves the tour to when the clone cannot give the new commits at once.
+fn move_the_tour_to_a_head_the_clone_lacks(repo: &FixtureRepo) {
+    repo.git(&[
+        "config",
+        "url./nowhere/shop.insteadOf",
+        "git@github.com:acme/shop.git",
+    ]);
+    let path = Tour::path_for(&repo.folders(), &pr());
+    let moved = std::fs::read_to_string(&path).unwrap().replace(
+        &repo.git(&["rev-parse", "HEAD"]),
+        "0123456789012345678901234567890123456789",
+    );
+    std::fs::write(path, moved).unwrap();
+}
+
+#[test]
+fn a_clone_that_lacks_the_tours_commits_opens_the_tour_as_it_was_last_shown() {
+    let repo = shop_with_a_tour();
+    let shown_head = open_review(&pr(), repo.path(), &repo.folders())
+        .unwrap()
+        .review
+        .head()
+        .clone();
+    move_the_tour_to_a_head_the_clone_lacks(&repo);
+
+    let opened = open_review(&pr(), repo.path(), &repo.folders()).unwrap();
+
+    assert_eq!(opened.review.head(), &shown_head);
+    assert!(opened.catching_up);
+}
+
+#[test]
+fn a_re_pin_to_the_head_the_clone_lacks_labels_nothing_on_the_tour_last_shown() {
+    let repo = shop_with_a_tour();
+    let mut first = open_review(&pr(), repo.path(), &repo.folders())
+        .unwrap()
+        .review;
+    first.go_to(&"readme".into());
+    let piece = first.current_step().unwrap().pieces[0].id.to_string();
+    let shown_head = first.head().to_string();
+    drop(first);
+    move_the_tour_to_a_head_the_clone_lacks(&repo);
+    let state_path = repo
+        .home()
+        .join(".local/state/guided-review/state/acme/shop/7.json");
+    let mut state: serde_json::Value = std::fs::read_to_string(&state_path)
+        .map_or_else(|_| json!({}), |text| serde_json::from_str(&text).unwrap());
+    state["last_repin"] = json!({
+        "from_base": shown_head,
+        "from_head": shown_head,
+        "to_base": shown_head,
+        "to_head": "0123456789012345678901234567890123456789",
+        "pieces": {piece: "changed"},
+        "gone_by_step": {},
+    });
+    std::fs::create_dir_all(state_path.parent().unwrap()).unwrap();
+    std::fs::write(&state_path, state.to_string()).unwrap();
+
+    let mut review = open_review(&pr(), repo.path(), &repo.folders())
+        .unwrap()
+        .review;
+
+    review.go_to(&"readme".into());
+    let page = review.current_step().unwrap();
+    assert_eq!(page.pieces[0].repin_status, None);
+    assert!(!page.text_may_be_old);
+}
+
+#[test]
+fn a_clone_that_has_the_tours_commits_opens_the_tour_as_it_is() {
+    let repo = shop_with_a_tour();
+
+    let opened = open_review(&pr(), repo.path(), &repo.folders()).unwrap();
+
+    assert!(!opened.catching_up);
+}
+
 #[test]
 fn the_reloader_reads_the_tour_file_again() {
     let repo = shop_with_a_tour();

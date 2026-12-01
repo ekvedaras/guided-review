@@ -111,10 +111,6 @@ fn asking_to_write_starts_a_writing_and_a_second_ask_is_refused_with_the_reason(
         review.ask_to_write_guided_tour(),
         Err(GuidedTourRefusal::AlreadyWriting)
     );
-    assert_eq!(
-        review.overview_page().write_guided_tour_refusal,
-        Some(GuidedTourRefusal::AlreadyWriting)
-    );
     assert!(review.guided_tour_stage().is_some());
     assert!(
         !review
@@ -135,10 +131,6 @@ fn with_the_agent_link_off_writing_is_refused_and_nothing_starts() {
     );
 
     assert_eq!(review.guided_tour_progress(), &GuidedTourProgress::NotAsked);
-    assert_eq!(
-        review.overview_page().write_guided_tour_refusal,
-        Some(GuidedTourRefusal::AgentLinkOff)
-    );
 }
 
 fn writing_with(status: AgentStatus, screen: &[&str]) -> GuidedTourProgress {

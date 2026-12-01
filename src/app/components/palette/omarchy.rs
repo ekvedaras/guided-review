@@ -3,11 +3,12 @@
 
 use std::ops::RangeInclusive;
 
-use gpui::{Hsla, Rgba, rgb};
+use gpui::{Hsla, Rgba};
 
 use super::ladder::{BLACK, WHITE};
 use super::mixing::{BODY_TEXT, contrast, gradient, luminance, mix, moved, over};
 use super::{Appearance, CodeColors, Colors};
+use crate::oklch::rgb;
 use crate::platform::OmarchyPalette;
 
 pub(super) fn appearance_of(palette: OmarchyPalette) -> Appearance {
@@ -124,6 +125,8 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
 
     Colors {
         background: page,
+        code_ground: page,
+        code_line_number: muted_text,
         sidebar,
         surface,
         surface_sheen,

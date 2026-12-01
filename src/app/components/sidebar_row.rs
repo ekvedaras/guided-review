@@ -34,6 +34,8 @@ pub enum RowMark {
     Gone,
     /// The summary and the safety net are not ticked.
     Page,
+    /// A file tree row: its own icon says what was read, so the row has no mark slot.
+    Bare,
 }
 
 /// The look every clickable row of the sidebar shares: a mark, then the caller's label. The current row squares
@@ -68,7 +70,7 @@ pub fn sidebar_row(
         .text_color(match mark {
             _ if is_current => selected.text.unwrap_or(colors.text),
             RowMark::Read | RowMark::Gone => colors.muted_text,
-            RowMark::Unread | RowMark::Page => colors.sidebar_text,
+            RowMark::Unread | RowMark::Page | RowMark::Bare => colors.sidebar_text,
         })
         .map(|row| {
             if is_current {
@@ -97,7 +99,9 @@ pub fn sidebar_row(
             }
         })
         .children((1..=depth).map(|level| guide_line(colors, level)))
-        .child(mark_element(colors, mark, is_current))
+        .when(mark != RowMark::Bare, |row| {
+            row.child(mark_element(colors, mark, is_current))
+        })
 }
 
 /// A nested step hangs off a thin line under its parent's mark, one per level, so the tree reads
@@ -196,7 +200,7 @@ fn mark_element(colors: &Colors, mark: RowMark, is_current: bool) -> AnyElement 
             RowMark::Gone => {
                 Some(sized_icon(Icon::Minus, colors.muted_text, px(MARK_SIZE)).into_any_element())
             }
-            RowMark::Read | RowMark::Page => None,
+            RowMark::Read | RowMark::Page | RowMark::Bare => None,
         }
     };
     slot.children(under).child(check).into_any_element()

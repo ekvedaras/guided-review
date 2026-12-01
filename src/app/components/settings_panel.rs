@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, PathPromptOptions, Render, ScrollHandle, SharedString,
+    Context, EventEmitter, FocusHandle, FontWeight, Global, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, PathPromptOptions, Render, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, Window, div, px, relative,
 };
 
@@ -17,8 +17,8 @@ use crate::app::code_links::open_file_in_ide;
 use crate::ide::{IdeChoice, IdeTemplate};
 use crate::instructions::{InstructionsChoice, InstructionsKind, SkillName};
 use crate::viewer::{
-    CloneRowProblem, MoreLines, Motion, Presence, SaveOutcome, SettingProblem, Settings,
-    SettingsPage,
+    CloneRowProblem, MoreLines, Motion, Presence, SaveOutcome, SavedChanges, SettingProblem,
+    Settings, SettingsPage, SettingsPlace,
 };
 #[cfg(feature = "snapshots")]
 use crate::viewer::{Command, SendAction};
@@ -50,8 +50,9 @@ const COLUMN_WIDTH: f32 = 780.;
 /// What the panel tells the layout. The panel writes the config; what the new settings do to the PR on
 /// screen is the layout's to decide.
 pub enum SettingsEvent {
-    /// The config file was written, so everything that read it before is out of date.
-    Saved,
+    /// The config file was written; the changes say which settings now differ from what the open review
+    /// was built with.
+    Saved(SavedChanges),
     Closed,
 }
 
@@ -296,6 +297,11 @@ pub struct SettingsPanel {
     running_binary: SharedString,
 }
 
+/// Where Settings were last closed, for every window and review of this app session.
+struct LeftAt(SettingsPlace);
+
+impl Global for LeftAt {}
+
 impl SettingsPanel {
     pub const KEY_CONTEXT: &str = "SettingsPanel";
 
@@ -352,13 +358,18 @@ impl SettingsPanel {
             Ok(editing) => Loaded::Ready(Box::new(editing)),
             Err(error) => Loaded::Failed(format!("{error:#}").into()),
         });
-        self.page = match &self.loaded {
+        let left = cx
+            .try_global::<LeftAt>()
+            .map_or_else(SettingsPlace::default, |left| left.0);
+        let place = match &self.loaded {
             Some(Loaded::Ready(editing)) => {
-                SettingsPage::Agents.after_refusal(&editing.settings.problems_on_open())
+                left.reopened_with(&editing.settings.problems_on_open())
             }
-            _ => SettingsPage::Agents,
+            _ => left,
         };
-        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
+        self.page = place.page();
+        self.scroll
+            .set_offset(gpui::point(px(0.), px(place.scrolled())));
         self.presence.open(Instant::now());
         self.recording = None;
         self.clone_focus.clear();
@@ -393,6 +404,8 @@ impl SettingsPanel {
         if !self.presence.is_open() {
             return;
         }
+        let scrolled = f32::from(self.scroll.offset().y);
+        cx.set_global(LeftAt(SettingsPlace::left_at(self.page, scrolled)));
         self.recording = None;
         match self.placement {
             Placement::SheetOverReview => close_presence(self, cx, |this| &mut this.presence),
@@ -436,15 +449,19 @@ impl SettingsPanel {
                 self.close(window, cx);
                 return;
             }
-            Ok(SaveOutcome::Written) => {
+            Ok(SaveOutcome::Written(changes)) => {
                 crate::app::apply_keymap(editing.settings.keymap(), cx);
+                crate::app::components::palette::Theme::use_code_theme(
+                    editing.settings.code_theme(),
+                    cx,
+                );
                 crate::app::language_servers::answers_saved(
                     editing.settings.language_servers(),
                     cx,
                 );
                 editing.problems.clear();
                 editing.note = None;
-                cx.emit(SettingsEvent::Saved);
+                cx.emit(SettingsEvent::Saved(changes));
             }
             Ok(SaveOutcome::Refused(problems)) => {
                 editing.note = None;
@@ -769,6 +786,20 @@ impl SettingsPanel {
                 .into_any_element(),
                 Self::section(
                     colors,
+                    "Code colours",
+                    "The colours of code and of added and removed lines. Light or dark follows the window.",
+                    Self::code_theme(editing, colors, cx),
+                )
+                .into_any_element(),
+                Self::section(
+                    colors,
+                    "Diffs",
+                    "How reviews open their changes. V switches the open review for the session.",
+                    Self::diff_layout(editing, colors, cx),
+                )
+                .into_any_element(),
+                Self::section(
+                    colors,
                     "More lines",
                     "How many lines the arrows on a gap and the [ and ] keys show at a time.",
                     self.more_lines(editing, colors, cx),
@@ -1024,6 +1055,13 @@ impl SettingsPanel {
         self.start_recording(Command::ToggleRead, cx);
     }
 
+    /// Forgets where Settings were last closed, so a scene opens them on the first page at the top
+    /// whatever scene came before.
+    #[cfg(feature = "snapshots")]
+    pub fn forget_where_left(cx: &mut gpui::App) {
+        cx.set_global(LeftAt(SettingsPlace::default()));
+    }
+
     /// Shows one page, for the pictures.
     #[cfg(feature = "snapshots")]
     pub fn stage_page(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
@@ -1040,6 +1078,20 @@ impl SettingsPanel {
             editing
                 .settings
                 .set_secondary_comment_action(SendAction::SuggestChange);
+        });
+    }
+
+    /// Picks a code theme and the side-by-side layout, for the pictures.
+    #[cfg(feature = "snapshots")]
+    pub fn stage_code_look(&mut self, cx: &mut Context<Self>) {
+        self.scroll.set_offset(gpui::point(px(0.), px(-330.)));
+        self.edit(cx, |editing| {
+            editing
+                .settings
+                .set_code_theme(crate::viewer::CodeTheme::Catppuccin);
+            editing
+                .settings
+                .set_diff_layout(crate::viewer::DiffLayout::SideBySide);
         });
     }
 

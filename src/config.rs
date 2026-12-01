@@ -5,7 +5,9 @@ use anyhow::Context;
 use serde::Deserialize;
 
 use crate::app_folders::AppFolders;
+use crate::code_theme::CodeTheme;
 use crate::codebase::Codebase;
+use crate::diff_layout::DiffLayout;
 use crate::home::expand_home;
 use crate::ide::IdeTemplate;
 use crate::instructions::{Agent, Instructions, InstructionsChoice, InstructionsKind};
@@ -52,6 +54,12 @@ pub struct Config {
     /// The send action with Cmd+Shift+Enter, one other than the primary.
     #[serde(default)]
     secondary_comment_action: Option<String>,
+    /// `"github"`, `"one"`, `"solarized"`, `"gruvbox"`, `"catppuccin"` or `"tokyo_night"`: the colours of code and diffs.
+    #[serde(default)]
+    code_theme: Option<String>,
+    /// `"unified"` or `"side_by_side"`: how diffs open; `V` flips it for the session.
+    #[serde(default)]
+    diff_layout: Option<String>,
 }
 
 impl Config {
@@ -125,6 +133,24 @@ impl Config {
             .find(|(name, _)| name.parse::<Codebase>().is_ok_and(|key| key == *codebase))
             .and_then(|(_, answer)| answer.as_bool())
             .map(ServerAnswer::of)
+    }
+
+    /// The theme the config names, else the app's own colours. A value that names no theme is passed
+    /// over, so a typo cannot stop the app opening.
+    pub fn code_theme(&self) -> CodeTheme {
+        self.code_theme
+            .as_deref()
+            .and_then(CodeTheme::of_config_text)
+            .unwrap_or_default()
+    }
+
+    /// The layout the config names, else unified. A value that names no layout is passed over, so a
+    /// typo cannot stop the app opening.
+    pub fn diff_layout(&self) -> DiffLayout {
+        self.diff_layout
+            .as_deref()
+            .and_then(DiffLayout::of_config_text)
+            .unwrap_or_default()
     }
 
     pub fn send_choice(&self) -> SendChoice {

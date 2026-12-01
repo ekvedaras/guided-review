@@ -5,7 +5,7 @@ use crate::app_folders::AppFolders;
 use crate::code_source::CodeSource;
 use crate::local_git::LocalGit;
 use crate::make_basic_tour::make_basic_tour;
-use crate::pick_code_source::pick_code_source;
+use crate::pick_code_source::{clone_that_holds, pick_code_source};
 use crate::pull_request::{ChangeTips, PullRequestUrl};
 use crate::repin::Repin;
 use crate::review_subject::ReviewSubject;
@@ -15,8 +15,8 @@ use crate::viewer::{
     repin_tour,
 };
 
-use super::CodeAtTips;
 use super::hosts::adapter_of;
+use super::{CodeAtTips, FirstScreen};
 
 /// The PR adapter: the PR's host holds its tips and title, and its code is read from a clone found
 /// from `current_dir`, else from the host.
@@ -91,6 +91,31 @@ impl OpenedPr {
         self.at(pin.pinned_tips())
     }
 
+    /// The code for the first screen of the shown `tour`. A clone that lacks the tour's commits would
+    /// fetch them first, so while the clone holds the commits of the tour last shown, that tour is shown
+    /// and the caller reads the tour on disk again once the screen is up.
+    pub(super) fn first_screen_of(&self, tour: Tour) -> anyhow::Result<FirstScreen> {
+        let tips = tour.pin().pinned_tips();
+        if let Some(source) = clone_that_holds(&self.pr, &tips, &self.current_dir)? {
+            return Ok(FirstScreen::of(tour, CodeAtTips { tips, source }, false));
+        }
+        if let Some((last, source)) = self.last_shown_in_the_clone() {
+            let tips = last.pin().pinned_tips();
+            return Ok(FirstScreen::of(last, CodeAtTips { tips, source }, true));
+        }
+        let code = self.code_at(tour.pin())?;
+        Ok(FirstScreen::of(tour, code, false))
+    }
+
+    /// Unreadable copies and clones are the plain open's to report, so they only mean there is none.
+    fn last_shown_in_the_clone(&self) -> Option<(Tour, Box<dyn CodeSource>)> {
+        let path = Tour::last_shown_path_for(&self.folders, &self.subject());
+        let last = Tour::load_of(&path, &self.subject()).ok()?;
+        let tips = last.pin().pinned_tips();
+        let source = clone_that_holds(&self.pr, &tips, &self.current_dir).ok()??;
+        Some((last, source))
+    }
+
     fn at(&self, tips: ChangeTips) -> anyhow::Result<CodeAtTips> {
         let source = pick_code_source(self.host.as_ref(), &self.pr, &tips, &self.current_dir)?;
         Ok(CodeAtTips { tips, source })
@@ -121,16 +146,16 @@ impl OpenedPr {
         Ok(repinned)
     }
 
-    /// What an open of the PR's review tidies first: the snapshots of a moved local review that the
-    /// PR's review reads no more.
+    /// What an open of the PR's review tidies: the snapshots of a moved local review that the PR's
+    /// review reads no more. Beside the build, as the review never reads them.
     pub(super) fn before_open(&self) {
-        if let Err(error) = let_go_of_unread_snapshots(&self.folders, &self.pr) {
-            // A ref kept too long only waits for the next open; the review reads the same either way.
-            eprintln!(
-                "could not let go of the snapshots {} no longer reads: {error:#}",
-                self.pr
-            );
-        }
+        let (folders, pr) = (self.folders.clone(), self.pr.clone());
+        std::thread::spawn(move || {
+            if let Err(error) = let_go_of_unread_snapshots(&folders, &pr) {
+                // A ref kept too long only waits for the next open; the review reads the same either way.
+                eprintln!("could not let go of the snapshots {pr} no longer reads: {error:#}");
+            }
+        });
     }
 
     /// The next open of the PR, from the app's own switcher or a restart, looks for a clone from here.

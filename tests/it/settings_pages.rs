@@ -1,5 +1,5 @@
 use guided_review::instructions::InstructionsKind;
-use guided_review::viewer::{SettingProblem, SettingsPage};
+use guided_review::viewer::{SettingProblem, SettingsPage, SettingsPlace};
 use std::path::PathBuf;
 
 #[test]
@@ -57,4 +57,22 @@ fn a_refused_save_moves_to_the_first_page_with_a_problem_when_the_shown_one_has_
 #[test]
 fn with_no_problems_the_page_stays() {
     assert_eq!(SettingsPage::Keys.after_refusal(&[]), SettingsPage::Keys);
+}
+
+#[test]
+fn settings_open_again_on_the_page_and_scroll_they_were_left_at() {
+    let left = SettingsPlace::left_at(SettingsPage::Keys, -420.);
+
+    let reopened = left.reopened_with(&[]);
+
+    assert_eq!(reopened, left);
+}
+
+#[test]
+fn settings_left_on_a_page_without_problems_open_from_the_top_of_the_page_with_one() {
+    let left = SettingsPlace::left_at(SettingsPage::Keys, -420.);
+
+    let reopened = left.reopened_with(&[SettingProblem::IdeTemplateBlank]);
+
+    assert_eq!(reopened, SettingsPlace::left_at(SettingsPage::Code, 0.));
 }

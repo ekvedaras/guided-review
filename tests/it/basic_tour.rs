@@ -3,8 +3,8 @@ use guided_review::local_git::LocalGit;
 use guided_review::pull_request::Sha;
 use guided_review::tour::{BasicTour, TourPin};
 use guided_review::viewer::{
-    FolderPath, JumpPlace, NextScreen, OverviewStats, PageRow, ReadingPlace, Review, ReviewChange,
-    ReviewStateFile, Screen, TreeRow, TreeRowKind,
+    FileKind, FolderPath, JumpPlace, NextScreen, OverviewStats, PageRow, ReadingPlace, Review,
+    ReviewChange, ReviewStateFile, Screen, TreeRow, TreeRowKind,
 };
 use std::sync::Arc;
 
@@ -129,6 +129,32 @@ fn a_basic_review_has_no_safety_net() {
 }
 
 #[test]
+fn the_sidebar_s_file_rows_carry_their_kind_for_the_icon() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    let review = open_basic(&repo, &TREE_FILES);
+
+    let kinds: Vec<(String, FileKind)> = review
+        .basic_sidebar()
+        .iter()
+        .filter_map(|row| match &row.kind {
+            TreeRowKind::File { label, kind, .. } => Some((label.clone(), *kind)),
+            TreeRowKind::Folder { .. } => None,
+        })
+        .collect();
+
+    assert_eq!(
+        kinds,
+        vec![
+            ("intro.md".to_owned(), FileKind::Markdown),
+            ("a.rs".to_owned(), FileKind::Code),
+            ("b.rs".to_owned(), FileKind::Code),
+            ("main.rs".to_owned(), FileKind::Code),
+            ("README.md".to_owned(), FileKind::Markdown),
+        ]
+    );
+}
+
+#[test]
 fn the_sidebar_is_a_tree_with_folders_first_and_single_child_folders_joined() {
     let repo = FixtureRepo::cloned_from("acme/shop");
     let review = open_basic(&repo, &TREE_FILES);
@@ -216,7 +242,7 @@ fn guided_only_questions_get_empty_answers_on_every_screen_of_a_basic_review() {
 }
 
 #[test]
-fn the_overview_page_gives_title_counts_files_and_an_offered_write_guided_tour() {
+fn the_overview_page_gives_title_counts_and_files_and_ends_with_no_buttons() {
     let repo = FixtureRepo::cloned_from("acme/shop");
     let mut review = open_basic(&repo, &["src/a.rs", "b.txt"]);
     review
@@ -246,7 +272,13 @@ fn the_overview_page_gives_title_counts_files_and_an_offered_write_guided_tour()
     );
     assert_eq!(overview.description, review.pr_description());
     assert!(overview.description.is_some());
-    assert_eq!(overview.write_guided_tour_refusal, None);
+    assert!(
+        !page
+            .rows()
+            .iter()
+            .any(|row| matches!(row, PageRow::Toolbar(_))),
+        "the overview has no Write guided tour or Run AI review buttons: the sidebar offers them"
+    );
 }
 
 #[test]

@@ -55,6 +55,13 @@ impl PullsOfBranchPort for NoHost {
             None => refused(),
         }
     }
+
+    fn viewer_avatar_url(&self, repo: &HostedRepo) -> Result<Option<Arc<str>>, HostError> {
+        match &self.branch_lookups {
+            Some(lookups) => lookups.viewer_avatar_url(repo),
+            None => refused(),
+        }
+    }
 }
 
 fn refused<T>() -> Result<T, HostError> {

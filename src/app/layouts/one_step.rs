@@ -3,7 +3,7 @@ use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle,
     Focusable, InteractiveElement, IntoElement, ListOffset, ListState, MouseButton,
     NavigationDirection, ParentElement, Pixels, Render, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Subscription, Window, actions, div, list, px,
+    StatefulInteractiveElement, Styled, Subscription, Window, actions, canvas, div, list, px,
 };
 use std::os::unix::process::CommandExt;
 
@@ -17,10 +17,11 @@ use crate::app::active_session::use_active_session;
 use crate::app::code_links::{
     open_code, open_code_hint, open_code_icon, open_code_label, open_link, use_code_opener,
 };
-use crate::app::code_selection::{CodeSelection, TextSpot};
+use crate::app::code_selection::{CodeScope, CodeSelection, TextSpot};
 use crate::app::components::agent_picker::AgentPicker;
 use crate::app::components::button::{ButtonKind, ButtonSize, button_keys, icon_label_button};
 use crate::app::components::chip::{dropping_in, notice_band};
+use crate::app::components::code_pane::CodePaneScroll;
 use crate::app::components::comment_composer::CommentComposer;
 use crate::app::components::comments_sheet::CommentsSheet;
 use crate::app::components::diagram::{DiagramSet, Diagrams};
@@ -60,18 +61,21 @@ use crate::code_source::CodeSource;
 use crate::file_path::FilePath;
 use crate::findings::FindingId;
 use crate::ide::{Ide, NoIde};
+use crate::open_clock::OpenClock;
+use crate::review_subject::ReviewSubject;
 use crate::tour::ToursOnDisk;
 use crate::update::running_build;
+use crate::viewer::Side;
 use crate::viewer::{
     AgentReplied, AiReviewAction, CodeHost, CodeLink, Command, CommentGesture, Departure, Effect,
     FileToggle, FileView, HandOffId, InFlight, Intent, LabelSwitch, LineLocation, Overlay,
     PieceLabels, PressStep, Refusal, Reopen, ReopenAfterSave, Reopening, RestartArgs, RestartGuard,
-    RestartStep, Review, Screen, ScreenTravel, SettingsSheet, ToastTone, Travel, ViewSwitch,
-    WindowMoment,
+    RestartStep, Review, SavedChanges, Screen, ScreenTravel, SettingsSheet, ToastTone, Travel,
+    ViewSwitch, WindowMoment,
 };
 use crate::viewer::{FixReply, IssueDetails, NameHover, StationKind, WhyReply};
 use issue_card::IssueHover;
-use name_card_hover::{CodePaneDrags, NameCardPlace};
+use name_card_hover::NameCardPlace;
 
 mod agent_picker;
 mod comments;
@@ -102,6 +106,7 @@ actions!(
         CopySelection,
         ToggleWrapLines,
         ToggleWhitespace,
+        ToggleDiffLayout,
         ToggleSettings,
         GoToNextUnread,
         FocusNextChange,
@@ -113,6 +118,8 @@ actions!(
         ToggleRenderedView,
         TogglePieceLabels,
         ToggleFold,
+        ToggleBoxFold,
+        ToggleBoxRead,
         ToggleDraft,
         ToggleAutoMerge,
         ToggleRead,
@@ -130,7 +137,8 @@ actions!(
 
 use crate::app::Quit;
 
-type OnTextSpot = Rc<dyn Fn(CodeGesture, TextSpot, &mut Window, &mut App)>;
+/// A gesture on code, on the half of a side-by-side row it is on (`None` on a whole row).
+type OnTextSpot = Rc<dyn Fn(CodeGesture, Option<Side>, TextSpot, &mut Window, &mut App)>;
 
 /// What the layout talks to outside the window.
 pub struct Collaborators {
@@ -180,8 +188,7 @@ pub struct OneStepLayout {
     /// The row of the open card the code pane follows; `None` shows the first definition's.
     name_card_row: Option<crate::viewer::CardRow>,
     /// How far the open card's code pane is scrolled; back to the top left for each new pane.
-    name_card_code_scroll: gpui::ScrollHandle,
-    name_card_code_drags: CodePaneDrags,
+    name_card_code: CodePaneScroll,
     /// Counts the asks to open the finish-review form; the form opens when it sees a new one.
     finish_form_request: u32,
     /// Which way the reader went to the screen on show, so its content comes in from that side.
@@ -215,6 +222,25 @@ pub struct OneStepLayout {
     ide: Result<Ide, NoIde>,
     _session_subscriptions: [Subscription; 2],
     _keys_back_to_page: Subscription,
+    /// The open that showed this window, until its first frame is painted.
+    first_frame_clock: Option<OpenClock>,
+}
+
+/// A review the window showed earlier, whole, while another is on screen: its session with the code,
+/// colours, scroll and agents' state it had, and where its code opens.
+pub struct KeptSession {
+    session: Entity<ReviewSession>,
+    ide: Result<Ide, NoIde>,
+}
+
+impl KeptSession {
+    pub fn subject(&self, cx: &App) -> ReviewSubject {
+        self.session.read(cx).review().subject().clone()
+    }
+
+    pub fn window_title(&self, cx: &App) -> String {
+        self.session.read(cx).review().window_title()
+    }
 }
 
 impl OneStepLayout {
@@ -233,7 +259,6 @@ impl OneStepLayout {
             ide,
             tour_work,
         } = collaborators;
-        let focus = cx.focus_handle();
         let frame_stats = FrameStatsHook::from_env();
         let session = cx.new(|cx| {
             ReviewSession::new(
@@ -248,6 +273,53 @@ impl OneStepLayout {
                 cx,
             )
         });
+        Self::around(session, ide, frame_stats, carried_settings, window, cx)
+    }
+
+    /// The window shows a review it showed earlier in this app session, kept whole: no build, and the
+    /// review reads the host again behind its first frame.
+    pub fn showing_kept(
+        kept: KeptSession,
+        carried_settings: Option<Entity<SettingsPanel>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let KeptSession { session, ide } = kept;
+        session.update(cx, |session, cx| session.back_on_screen(window, cx));
+        let frame_stats = session.read(cx).frame_stats();
+        Self::around(session, ide, frame_stats, carried_settings, window, cx)
+    }
+
+    /// What is kept of this review when another takes the window, so switching back shows it at once;
+    /// `None` when its session cannot be kept (see `ReviewSession::can_be_kept`).
+    pub fn set_aside(&mut self, cx: &mut Context<Self>) -> Option<KeptSession> {
+        if !self.session.read(cx).can_be_kept() {
+            return None;
+        }
+        self.flush_typing(cx);
+        self.session.update(cx, |session, _| session.set_aside());
+        Some(KeptSession {
+            session: self.session.clone(),
+            ide: self.ide.clone(),
+        })
+    }
+
+    /// The open the reviewer waits for ends with this window's first painted frame.
+    pub fn timed_by(&mut self, clock: &OpenClock, cx: &mut Context<Self>) {
+        self.first_frame_clock = Some(clock.clone());
+        self.session
+            .update(cx, |session, _| session.timed_by(clock.clone()));
+    }
+
+    fn around(
+        session: Entity<ReviewSession>,
+        ide: Result<Ide, NoIde>,
+        frame_stats: FrameStatsHook,
+        carried_settings: Option<Entity<SettingsPanel>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
         let session_subscriptions = [
             cx.observe(&session, |this, session, cx| {
                 this.screen_travel.arrive(session.read(cx).review());
@@ -289,7 +361,7 @@ impl OneStepLayout {
             &settings,
             window,
             |this, _, event, window, cx| match event {
-                SettingsEvent::Saved => this.settings_saved(window, cx),
+                SettingsEvent::Saved(changes) => this.settings_saved(changes, window, cx),
                 SettingsEvent::Closed => {}
             },
         )
@@ -354,13 +426,13 @@ impl OneStepLayout {
                 .ok();
         });
         let layout_handle = cx.weak_entity();
-        let on_code_gesture: OnTextSpot = Rc::new(move |gesture, at, window, cx| {
+        let on_code_gesture: OnTextSpot = Rc::new(move |gesture, half, at, window, cx| {
             layout_handle
                 .update(cx, |this, cx| {
                     if gesture != CodeGesture::Over {
                         window.focus(&this.focus, cx);
                     }
-                    this.on_code_gesture(gesture, at, cx);
+                    this.on_code_gesture(gesture, half, at, cx);
                 })
                 .ok();
         });
@@ -407,8 +479,7 @@ impl OneStepLayout {
             name_card_waits_at: gpui::Bounds::default(),
             name_card_place: None,
             name_card_row: None,
-            name_card_code_scroll: gpui::ScrollHandle::new(),
-            name_card_code_drags: CodePaneDrags::default(),
+            name_card_code: CodePaneScroll::default(),
             selection_notice: None,
             page_drag: ScrollbarDrag::default(),
             issue_card_drag: ScrollbarDrag::default(),
@@ -431,6 +502,7 @@ impl OneStepLayout {
             ide,
             _session_subscriptions: session_subscriptions,
             _keys_back_to_page: keys_back_to_page,
+            first_frame_clock: None,
         }
     }
 
@@ -575,25 +647,36 @@ impl OneStepLayout {
         });
     }
 
-    fn on_code_gesture(&mut self, gesture: CodeGesture, at: TextSpot, cx: &mut Context<Self>) {
+    fn on_code_gesture(
+        &mut self,
+        gesture: CodeGesture,
+        half: Option<Side>,
+        at: TextSpot,
+        cx: &mut Context<Self>,
+    ) {
         if gesture != CodeGesture::Over {
             self.dismiss_name_card(cx);
         }
+        let session = self.session.read(cx);
+        let scope = CodeScope {
+            screen: session.review().screen().clone(),
+            half,
+        };
         match gesture {
             CodeGesture::Press => {
-                let screen = self.session.read(cx).review().screen().clone();
-                self.code_selection = Some(CodeSelection::start(screen, at));
+                self.code_selection = Some(CodeSelection::start(scope, at));
             }
             CodeGesture::PressTwice => {
-                let session = self.session.read(cx);
-                let screen = session.review().screen().clone();
                 self.code_selection = session
                     .rows()
-                    .line(at.row)
-                    .and_then(|line| CodeSelection::word(screen, at, &line.code));
+                    .line_on(at.row, half)
+                    .and_then(|line| CodeSelection::word(scope, at, &line.code));
             }
+            // A drag stays on the half it started on: the other half's bytes are of another text.
             CodeGesture::Over => match &mut self.code_selection {
-                Some(selection) if selection.is_dragging() => selection.drag_to(at),
+                Some(selection) if selection.is_dragging() && selection.is_on(&scope) => {
+                    selection.drag_to(at);
+                }
                 _ => return,
             },
         }
@@ -610,12 +693,13 @@ impl OneStepLayout {
         let Some(selection) = self
             .code_selection
             .as_ref()
-            .filter(|selection| selection.is_on(session.review().screen()))
+            .filter(|selection| selection.scope().screen == *session.review().screen())
         else {
             return;
         };
         let rows = session.rows();
-        let text = selection.text(|row| rows.line(row).map(|line| line.code.as_ref()));
+        let half = selection.scope().half;
+        let text = selection.text(|row| rows.line_on(row, half).map(|line| line.code.as_ref()));
         let lines = text.lines().count();
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         post_toast(
@@ -892,15 +976,25 @@ impl OneStepLayout {
         self.act(Intent::ShowPrSwitcher, window, cx);
     }
 
-    /// The one place that reacts to Save having written `config.toml`. The PR on screen was built with the
-    /// old settings, so it opens again, once no Ask answers and no hand-off is being typed; the panel
-    /// closes either way and the wait shows in the window (see `waiting_for_reopen`).
-    fn settings_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The one place that reacts to Save having written `config.toml`. A setting the open review reads at
+    /// once is applied to it; only a setting the built review baked in opens the PR again, once no
+    /// hand-off is being typed. The panel closes either way and the wait shows in the window (see
+    /// `waiting_for_reopen`).
+    fn settings_saved(
+        &mut self,
+        changes: &SavedChanges,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings
             .update(cx, |settings, cx| settings.close(window, cx));
         post_toast(cx, ToastTone::Success, "Settings saved");
+        let folders = cx.global::<PrSwitching>().folders.clone();
+        if let Ok(config) = crate::config::Config::load_from(&folders) {
+            self.change_review(cx, |review| review.use_saved_settings(&config, changes));
+        }
         let in_flight = self.in_flight(cx);
-        let reopen = self.reopen_after_save.saved(in_flight);
+        let reopen = self.reopen_after_save.saved(changes, in_flight);
         self.reopen_if_due(reopen, cx);
         cx.notify();
     }
@@ -1014,6 +1108,13 @@ impl OneStepLayout {
             Effect::ToggleFocusedFile(FileToggle::PieceLabels) => {
                 self.change_review(cx, Review::toggle_focused_piece_labels);
             }
+            Effect::ToggleFocusedFile(FileToggle::BoxFold) => {
+                self.change_review(cx, Review::toggle_focused_box_fold);
+            }
+            Effect::ToggleFocusedFile(FileToggle::BoxRead) => {
+                // A failed save is one of the review's problems, which the sidebar shows.
+                self.change_review(cx, Review::toggle_focused_box_read).ok();
+            }
             Effect::ToggleScreenFold => {
                 self.change_review(cx, Review::toggle_screen_fold);
             }
@@ -1055,9 +1156,10 @@ impl OneStepLayout {
                     .update(cx, |sheet, cx| sheet.toggle(list, window, cx));
             }
             Effect::Toggle(Overlay::Files) => {
-                let list = self.session.read(cx).review().files_list();
+                let session = self.session.read(cx);
+                let (list, source) = (session.review().files_list(), session.code_source());
                 self.files_list
-                    .update(cx, |sheet, cx| sheet.toggle(list, window, cx));
+                    .update(cx, |sheet, cx| sheet.toggle(list, source, window, cx));
             }
             Effect::OpenSettings => self
                 .settings
@@ -1264,6 +1366,14 @@ impl Render for OneStepLayout {
             Self::KEY_CONTEXT.to_owned()
         };
         let frame_painted_marker = self.frame_stats.frame_started();
+        let first_frame_marker = self.first_frame_clock.take().map(|clock| {
+            canvas(
+                |_, _, _| {},
+                move |_, (), _, _| clock.phase("first frame painted"),
+            )
+            .absolute()
+            .size_0()
+        });
         let name_card = self.name_card_layer(window, cx);
         let switching_veil = cx
             .global::<PrSwitching>()
@@ -1437,6 +1547,12 @@ impl Render for OneStepLayout {
             .on_action(cx.listener(|this, _: &ToggleFold, window, cx| {
                 this.act(Intent::ToggleFold, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ToggleBoxFold, window, cx| {
+                this.act(Intent::ToggleBoxFold, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleBoxRead, window, cx| {
+                this.act(Intent::ToggleBoxRead, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &ToggleWrapLines, window, cx| {
                 this.act(Intent::ToggleWrapLines, window, cx);
             }))
@@ -1444,6 +1560,9 @@ impl Render for OneStepLayout {
                 if this.session.read(cx).rows().offers_hiding_whitespace() {
                     this.act(Intent::ToggleWhitespace, window, cx);
                 }
+            }))
+            .on_action(cx.listener(|this, _: &ToggleDiffLayout, window, cx| {
+                this.act(Intent::ToggleDiffLayout, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleJump, window, cx| {
                 this.act(Intent::ToggleJump, window, cx);
@@ -1595,6 +1714,7 @@ impl Render for OneStepLayout {
             .children(name_card)
             .children(cx.try_global::<Toaster>().map(|toaster| toaster.0.clone()))
             .children(frame_painted_marker)
+            .children(first_frame_marker)
     }
 }
 

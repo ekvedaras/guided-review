@@ -135,7 +135,7 @@ impl OneStepLayout {
     pub(super) fn is_dragging_a_scrollbar(&self) -> bool {
         self.page_drag.is_dragging()
             || self.issue_card_drag.is_dragging()
-            || self.name_card_code_drags.is_dragging()
+            || self.name_card_code.is_dragging()
     }
 
     /// `pointer` is in window pixels.
@@ -147,8 +147,7 @@ impl OneStepLayout {
         self.page_drag.drag_to(&self.screen_list, pointer);
         self.issue_card_drag
             .drag_to(&self.issue_card_scroll, pointer);
-        self.name_card_code_drags
-            .drag_to(&self.name_card_code_scroll, pointer);
+        self.name_card_code.drag_to(pointer);
         cx.notify();
     }
 
@@ -164,10 +163,7 @@ impl OneStepLayout {
         {
             self.issue_hover.card = None;
         }
-        if self
-            .name_card_code_drags
-            .release(&self.name_card_code_scroll)
-        {
+        if self.name_card_code.release() {
             self.name_card_let_go(cx);
         }
         cx.notify();

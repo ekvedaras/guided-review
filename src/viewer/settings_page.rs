@@ -1,13 +1,48 @@
 use super::SettingProblem;
 
 /// One page of Settings, picked in the list on its left.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SettingsPage {
+    #[default]
     Agents,
     Code,
     PullRequests,
     Keys,
     About,
+}
+
+/// Where Settings were left: the page and how far it was scrolled, in pixels from its top. Opening
+/// them again shows the same place, for as long as the app runs.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SettingsPlace {
+    page: SettingsPage,
+    scrolled: f32,
+}
+
+impl SettingsPlace {
+    pub const fn left_at(page: SettingsPage, scrolled: f32) -> Self {
+        Self { page, scrolled }
+    }
+
+    pub const fn page(self) -> SettingsPage {
+        self.page
+    }
+
+    pub const fn scrolled(self) -> f32 {
+        self.scrolled
+    }
+
+    /// Opening again shows the place left, unless the config read now has a problem on another page
+    /// and none on it: then that page shows, from its top, as after a refused Save.
+    #[must_use]
+    pub fn reopened_with(self, problems: &[SettingProblem]) -> Self {
+        let page = self.page.after_refusal(problems);
+        if page == self.page {
+            self
+        } else {
+            Self::left_at(page, 0.)
+        }
+    }
 }
 
 impl SettingsPage {

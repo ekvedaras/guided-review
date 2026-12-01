@@ -5,12 +5,13 @@ use crate::pr_status::Pull;
 use crate::support::FixtureRepo;
 use crate::support::fake_ports::every_capability;
 use guided_review::build::Build;
+use guided_review::config::Config;
 use guided_review::local_work_tree::LocalWorkTree;
 use guided_review::open_review::open_review;
 use guided_review::review_subject::ReviewSubject;
 use guided_review::viewer::{
     Capability, Checks, Command, HostCapabilities, MergeMethod, OpenPrStatus, PaletteAction,
-    PrStatus, PressStep, Readiness, Review,
+    PrStatus, PressStep, Readiness, Review, SavedChanges, Setting,
 };
 
 /// A ready PR the viewer may turn into a draft and turn auto-merge on for, so both keys ask.
@@ -168,4 +169,30 @@ fn a_reopened_pr_review_merges_with_the_method_the_config_names_now_and_asks_aga
         matches!(&step, PressStep::Ask(note) if note.contains("squash")),
         "{step:?}"
     );
+}
+
+#[test]
+fn a_saved_merge_method_reaches_the_review_that_is_open() {
+    let mut review = Pull::new().open();
+    assert_eq!(review.merge_method(), MergeMethod::Merge);
+
+    review.use_saved_settings(
+        &Config::from_text("merge_method = \"squash\"").unwrap(),
+        &SavedChanges::new([Setting::MergeMethod]),
+    );
+
+    assert_eq!(review.merge_method(), MergeMethod::Squash);
+}
+
+#[test]
+fn a_save_that_left_the_merge_method_alone_keeps_the_one_picked_with_shift_m() {
+    let mut review = Pull::new().open();
+    review.prefer_merge_method(MergeMethod::Rebase);
+
+    review.use_saved_settings(
+        &Config::from_text("merge_method = \"squash\"\ndiff_layout = \"side_by_side\"").unwrap(),
+        &SavedChanges::new([Setting::DiffLayout]),
+    );
+
+    assert_eq!(review.merge_method(), MergeMethod::Rebase);
 }

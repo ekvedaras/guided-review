@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
@@ -17,6 +18,22 @@ pub trait CodeSource: Send + Sync {
     /// What a file is at `sha`, without reading it: the blob id names its content, so equal ids are equal bytes.
     fn blob_info_at(&self, sha: &Sha, path: &FilePath) -> anyhow::Result<BlobInfo>;
     fn diff(&self, base: &Sha, head: &Sha) -> anyhow::Result<Vec<FileDiff>>;
+    /// `diff` of the files at `paths` alone, on either side.
+    fn diff_of_files(
+        &self,
+        base: &Sha,
+        head: &Sha,
+        paths: &BTreeSet<&FilePath>,
+    ) -> anyhow::Result<Vec<FileDiff>> {
+        let mut diffs = self.diff(base, head)?;
+        diffs.retain(|diff| {
+            [&diff.old_path, &diff.new_path]
+                .into_iter()
+                .flatten()
+                .any(|path| paths.contains(path))
+        });
+        Ok(diffs)
+    }
     fn merge_base(&self, a: &Sha, b: &Sha) -> anyhow::Result<Sha>;
     /// True when the checked-out files are exactly `head`, so they can be opened in an IDE.
     fn working_tree_is_at(&self, head: &Sha) -> bool;

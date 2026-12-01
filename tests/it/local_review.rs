@@ -427,6 +427,7 @@ fn a_local_review_reads_and_sends_nothing_on_github_whatever_the_reviewer_does()
         [
             WorkKind::CheckWorkingTree,
             WorkKind::LookUpPullOfBranch,
+            WorkKind::LookUpViewerPicture,
             WorkKind::PullThreads
         ]
     );
@@ -435,6 +436,7 @@ fn a_local_review_reads_and_sends_nothing_on_github_whatever_the_reviewer_does()
         [
             WorkKind::CheckWorkingTree,
             WorkKind::LookUpPullOfBranch,
+            WorkKind::LookUpViewerPicture,
             WorkKind::PullThreads
         ]
     );
@@ -619,6 +621,13 @@ fn the_app_opens_a_local_review_with_its_facts_title_and_the_clone_to_open_code_
         ]
     );
     let mut review = opened.review;
+    review.pull_from_host();
+    drive_without_agents(
+        &mut review,
+        opened.host.as_ref(),
+        opened.source.as_ref(),
+        Instant::now(),
+    );
     let opener = review.code_opener(feature.ide());
     assert_eq!(
         line_destination(&mut review, &opener, "README.md", Side::Head),

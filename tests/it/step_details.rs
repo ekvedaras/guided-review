@@ -257,18 +257,18 @@ fn a_binary_file_is_one_row_with_a_link_to_it_on_github() {
 }
 
 #[test]
-fn a_skim_step_shows_folded_until_i_unfold_it() {
+fn a_skim_step_shows_open_until_i_fold_it() {
     let mut review = Shop::with_pull().open(vec![
         json!({"id": "callers", "title": "Callers", "why": "pass a flag", "skim": true, "pieces": [{"file": "README.md"}]}),
         step("order", json!([{"file": "app/Order.php"}])),
     ]);
 
     review.go_forward();
-    assert!(review.current_step().unwrap().is_folded);
-    review.toggle_fold(&"callers".into());
     assert!(!review.current_step().unwrap().is_folded);
     review.toggle_fold(&"callers".into());
     assert!(review.current_step().unwrap().is_folded);
+    review.toggle_fold(&"callers".into());
+    assert!(!review.current_step().unwrap().is_folded);
 
     review.go_forward();
     assert!(!review.current_step().unwrap().is_folded);

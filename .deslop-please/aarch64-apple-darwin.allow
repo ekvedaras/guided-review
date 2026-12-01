@@ -35,7 +35,6 @@ field-leak guided_review::viewer::clone_offer::CloneOffer::state
 field-leak guided_review::viewer::comment_desk::CommentDesk::selection
 field-leak guided_review::viewer::display_options::DisplayOptions::files_at_head
 field-leak guided_review::viewer::display_options::DisplayOptions::focused_change
-field-leak guided_review::viewer::display_options::DisplayOptions::more_lines
 field-leak guided_review::viewer::file_block::FileBlock::path
 field-leak guided_review::viewer::file_block::FileBlock::pieces
 field-leak guided_review::viewer::focused_change::PageChange::labels
@@ -60,7 +59,6 @@ field-leak guided_review::viewer::review::ReviewCore::pr_origin
 field-leak guided_review::viewer::review::ReviewCore::screen
 field-leak guided_review::viewer::review::ReviewCore::steps_started_read
 field-leak guided_review::viewer::review::ReviewCore::subject
-field-leak guided_review::viewer::review::ReviewCore::working_copy
 field-leak guided_review::viewer::review_state::ReviewState::typed
 field-leak guided_review::viewer::saved_state::SavedState::file
 field-leak guided_review::viewer::saved_state::SavedState::state

@@ -1,4 +1,4 @@
-//! The stations of a review: the work around reading it (the tour, the AI review, the fixes, the
+//! The stations of a review: the work around reading it (the tour, the AI review with its fixes, the
 //! reviewer's own review, the host), each with how it stands, for the sidebar's stepper.
 
 use std::time::Duration;
@@ -9,8 +9,8 @@ use crate::pull_request::HostSite;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationKind {
     Tour,
+    /// The AI review and the fixes asked of its findings.
     AiReview,
-    Fixes,
     YourReview,
     Host,
 }
@@ -20,7 +20,6 @@ impl StationKind {
         match self {
             Self::Tour => "Tour",
             Self::AiReview => "AI review",
-            Self::Fixes => "Fixes",
             Self::YourReview => "Your review",
             Self::Host => "Code host",
         }
@@ -104,7 +103,7 @@ impl Stations {
     }
 
     /// The station whose card is open: the one the reviewer picked, else the first that failed, then
-    /// the first that waits, then the first at work, else the AI review.
+    /// the first that waits, then the first at work. With nothing to look at, the tour while none is written, else the AI review with its fixes.
     pub fn open(&self, picked: Option<StationKind>) -> StationKind {
         if let Some(picked) = picked.filter(|picked| self.get(*picked).is_some()) {
             return picked;
@@ -113,7 +112,19 @@ impl Stations {
             .iter()
             .filter(|station| station.health <= StationHealth::Working)
             .min_by_key(|station| station.health)
-            .map_or(StationKind::AiReview, |station| station.kind)
+            .map_or_else(
+                || {
+                    let tour_unwritten = self
+                        .get(StationKind::Tour)
+                        .is_some_and(|tour| tour.health == StationHealth::NotStarted);
+                    if tour_unwritten {
+                        StationKind::Tour
+                    } else {
+                        StationKind::AiReview
+                    }
+                },
+                |station| station.kind,
+            )
     }
 
     /// The stations besides the open one that failed or wait, so none hides behind its icon.

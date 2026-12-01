@@ -23,6 +23,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::code_source::CodeSource;
+use crate::config::Config;
 use crate::coverage::{self, PiecePart};
 use crate::local_facts::{LocalChange, LocalFacts};
 use crate::local_work_tree::OnDisk;
@@ -64,7 +65,7 @@ use super::move_offer::MoveFrom;
 use super::name_desk::NameDesk;
 use super::outdated_lines::FollowedLines;
 use super::overview::{OverviewFile, OverviewPage, OverviewStats};
-use super::piece_diff::PieceDiff;
+use super::piece_diff::{PieceDiff, pieces_changed_since};
 use super::ports::HostError;
 use super::pr_controls::PrControls;
 use super::pr_notes::PrNotes;
@@ -79,6 +80,7 @@ use super::review_state::{RepinRecord, ReviewState, ReviewStateFile};
 use super::review_thread::{ReviewThread, ThreadId};
 use super::reviewing_mark::ReviewingMark;
 use super::row_selection::{RowSelection, SelectedLines};
+use super::saved_settings::{SavedChanges, Setting};
 use super::saved_state::SavedState;
 use super::step_page::{FilePage, SafetyNetPage, SinceRead, StepPage};
 use super::thread_actions::TourFreshness;
@@ -88,6 +90,7 @@ use super::viewed_sync::ViewedSync;
 use super::work_agenda::WorkAgenda;
 use crate::app_folders::AppFolders;
 use crate::build::Build;
+use crate::diff_layout::DiffLayout;
 use crate::file_path::FilePath;
 use crate::findings::{Finding, FindingId};
 use crate::ide::{Ide, NoIde};
@@ -271,6 +274,8 @@ pub struct ReviewCore {
     last_review: Option<SubmittedReview>,
     /// Where each reviewer stands, as last read.
     standings: Vec<Standing>,
+    /// The viewer's picture as the host last gave it; unknown for a local review.
+    viewer_avatar_url: Option<Arc<str>>,
     /// `None` for a local review, which has no PR to change.
     pr_controls: Option<PrControls>,
     /// The merge method Settings names for this PR's repo. Not carried to a rebuilt review: the
@@ -342,6 +347,8 @@ pub struct ReviewCore {
     /// Where the reviewer is scrolled on the open screen, as the window last said. Not saved.
     spot: ReadingSpot,
     spot_to_restore: Option<ReadingSpot>,
+    /// Kept while another review is on screen: no new work starts. Not saved.
+    is_set_aside: bool,
 }
 
 impl Review {
@@ -628,13 +635,7 @@ impl ReviewCore {
             )
             .filter(|read_head| **read_head != head)
             .collect();
-        let changes_since = read_heads
-            .into_iter()
-            .filter_map(|read_head| {
-                let files = pieces::cut(source, read_head, &head).ok()?;
-                Some((read_head.clone(), files))
-            })
-            .collect();
+        let changes_since = changes_since_read_heads(source, read_heads, &head, &files);
         let mut display_options = DisplayOptions::for_code(base.clone(), head.clone());
         display_options.cut_markdown(&files);
         let local_heading = Self::heading_of(&subject, None);
@@ -667,6 +668,7 @@ impl ReviewCore {
             on_disk: None,
             last_review: None,
             standings: Vec::new(),
+            viewer_avatar_url: None,
             pr_controls,
             merge_method: MergeMethod::default(),
             files,
@@ -721,6 +723,7 @@ impl ReviewCore {
             spot: ReadingSpot::default(),
             spot_to_restore: None,
             tour_files,
+            is_set_aside: false,
         })
     }
 
@@ -756,6 +759,17 @@ impl ReviewCore {
     /// Nothing of it is saved, so it changes freely, even while a re-pin runs.
     pub fn display_options_mut(&mut self) -> &mut DisplayOptions {
         &mut self.display_options
+    }
+
+    /// Applies what a Save changed to this open review, for the settings that need no reopen.
+    /// Only what changed is applied: a review keeps the merge method its reviewer picked since it opened
+    /// until Settings names another. The other in-place settings (keys, code colours, language servers,
+    /// review instructions) are not the review's, and the rest reopen the PR.
+    pub fn use_saved_settings(&mut self, config: &Config, changes: &SavedChanges) {
+        self.display_options.use_saved(config, changes);
+        if changes.has(Setting::MergeMethod) {
+            self.read_merge_method_from(config);
+        }
     }
 
     pub fn screen(&self) -> &Screen {
@@ -1027,7 +1041,6 @@ impl ReviewCore {
                 open_threads: stats.open_threads,
             },
             files,
-            write_guided_tour_refusal: self.write_guided_tour_refusal(),
             local: self.local_facts.clone(),
         }
     }
@@ -1064,7 +1077,7 @@ impl ReviewCore {
             self.display_options.files_at_head(),
             &self.thread_work(),
             &self.agent_of_threads(),
-            FindingsOfThreads::of(&self.state),
+            FindingsOfThreads::of(&self.state, self.viewer_avatar_url.as_ref()),
         );
         self.mark_repin_status(&mut page.pieces);
         if let Some((read_head, since_files)) = self.changes_since_file_read(path) {
@@ -1097,6 +1110,7 @@ impl ReviewCore {
                 self.mark_repin_status(&mut page.pieces);
             }
         }
+        self.unlabel_what_was_read(&mut page.pieces, read_head_of_file(&self.state, path));
         Some(page)
     }
 
@@ -1196,7 +1210,7 @@ impl ReviewCore {
             self.display_options.files_at_head(),
             &self.thread_work(),
             &self.agent_of_threads(),
-            FindingsOfThreads::of(&self.state),
+            FindingsOfThreads::of(&self.state, self.viewer_avatar_url.as_ref()),
         );
         if let Some(record) = self.repin_record() {
             self.mark_repin_status(&mut page.pieces);
@@ -1237,6 +1251,7 @@ impl ReviewCore {
                 self.mark_repin_status(&mut page.pieces);
             }
         }
+        self.unlabel_what_was_read(&mut page.pieces, read_head_of(&self.state, id));
         Some(page)
     }
 
@@ -1285,6 +1300,37 @@ impl ReviewCore {
         if let Some(record) = self.repin_record() {
             for piece in pieces {
                 piece.repin_status = record.status_of(&piece.id);
+            }
+        }
+    }
+
+    /// A re-pin record counts from the first head of the re-pins it joins, which may be older than
+    /// the read, so a piece read since it changed would still say changed.
+    fn unlabel_what_was_read(&self, pieces: &mut [PieceDiff], read_head: Option<&Sha>) {
+        let Some(read_head) = read_head else {
+            return;
+        };
+        let since_files = if *read_head == self.head {
+            &[][..]
+        } else if let Some(files) = self.changes_since.get(read_head) {
+            files.as_slice()
+        } else {
+            return;
+        };
+        for diff in pieces {
+            let piece = self
+                .files
+                .iter()
+                .flat_map(|file| &file.pieces)
+                .find(|piece| piece.id == diff.id);
+            let changed_since_read = piece.is_none_or(|piece| {
+                since_files
+                    .iter()
+                    .find(|file| file.path == *piece.id.path())
+                    .is_some_and(|file| !pieces_changed_since(piece, file).is_empty())
+            });
+            if !changed_since_read {
+                diff.repin_status = None;
             }
         }
     }
@@ -1390,7 +1436,7 @@ impl ReviewCore {
                 self.display_options.files_at_head(),
                 &self.thread_work(),
                 &self.agent_of_threads(),
-                FindingsOfThreads::of(&self.state),
+                FindingsOfThreads::of(&self.state, self.viewer_avatar_url.as_ref()),
             );
             page
         })
@@ -1413,7 +1459,29 @@ impl ReviewCore {
     }
 
     /// Placed by the rows a step shows, which depend on the files read at head, so again when those arrive.
+    /// The viewer's words in threads the host does not keep (tasks for their agent) come without a picture;
+    /// they get the one the host has for the viewer.
+    fn picture_the_viewers_words(&mut self) {
+        let Some(url) = &self.viewer_avatar_url else {
+            return;
+        };
+        for comment in self
+            .pulled_threads
+            .iter_mut()
+            .flat_map(|thread| &mut thread.comments)
+            .filter(|comment| comment.by_viewer && comment.avatar_url.is_none())
+        {
+            comment.avatar_url = Some(url.to_string());
+        }
+    }
+
+    /// The reviewer's picture on the host, once the host gave it.
+    pub(in crate::viewer) fn viewer_picture(&self) -> Option<Arc<str>> {
+        self.viewer_avatar_url.clone()
+    }
+
     fn place_threads(&mut self) {
+        self.picture_the_viewers_words();
         let links = self.links();
         let display = DiffDisplay {
             highlights: &Highlights::default(),
@@ -1568,6 +1636,10 @@ impl ReviewCore {
         } else {
             PaletteAction::HideWhitespace
         };
+        let diff_layout = match self.display_options.diff_layout() {
+            DiffLayout::Unified => PaletteAction::SideBySide,
+            DiffLayout::SideBySide => PaletteAction::UnifiedDiff,
+        };
         let next_unread = (self.first_unread_step().is_some()
             || self.first_unread_file().is_some())
         .then_some(PaletteAction::NextUnreadStep);
@@ -1598,7 +1670,7 @@ impl ReviewCore {
                     .is_none()
                     .then_some(PaletteAction::RunAiReview),
             )
-            .chain([wrap, whitespace])
+            .chain([wrap, whitespace, diff_layout])
             .chain(page_toggles)
             .chain(finish)
             .chain(
@@ -1665,6 +1737,42 @@ fn read_head_of_file<'a>(state: &'a ReviewState, path: &FilePath) -> Option<&'a 
 }
 
 /// The head a step was last read at: its tick, or the tick a re-pin took away.
+/// What changed in the review's own files since each older head the reviewer read at, one head per
+/// thread. A head that cannot be cut only loses its "since you read" labels.
+fn changes_since_read_heads(
+    source: &dyn CodeSource,
+    read_heads: BTreeSet<&Sha>,
+    head: &Sha,
+    files: &[ChangedFile],
+) -> BTreeMap<Sha, Vec<ChangedFile>> {
+    let own_files: BTreeSet<&FilePath> = files
+        .iter()
+        .flat_map(|file| std::iter::once(&file.path).chain(&file.old_path))
+        .collect();
+    std::thread::scope(|scope| {
+        #[expect(
+            clippy::needless_collect,
+            reason = "every head's cut starts before the first is waited for"
+        )]
+        let cuts: Vec<_> = read_heads
+            .into_iter()
+            .map(|read_head| {
+                let own_files = &own_files;
+                scope.spawn(move || {
+                    let files = pieces::cut_only(source, read_head, head, own_files).ok()?;
+                    Some((read_head.clone(), files))
+                })
+            })
+            .collect();
+        cuts.into_iter()
+            .filter_map(|cut| {
+                cut.join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    })
+}
+
 fn read_head_of<'a>(state: &'a ReviewState, step: &StepId) -> Option<&'a Sha> {
     state
         .read_tick(step)

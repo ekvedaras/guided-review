@@ -4,6 +4,7 @@
 use crate::file_path::FilePath;
 use crate::findings::FindingId;
 use crate::navigation::ServerAnswer;
+use crate::open_clock::OpenClock;
 use crate::opened_subject::TourRepinner;
 use crate::viewer::{FixNote, FixReply, FixTiming, Settings, WhyReply, catch_up_findings};
 use std::collections::{HashMap, HashSet};
@@ -36,9 +37,9 @@ use crate::viewer::{
     CommentId, CommentOutcome, CommentPlace, CommentRequest, CommentResult, FindingRefusal,
     FinishResult, HandOffButton, HandOffId, HoveredName, ImageCache, JobOutcome, JobProgress,
     LineLocation, NoteSubject, OldHead, Problem, RefreshBrief, RepinnedTour, ReplacingJob, Review,
-    ReviewChange, ReviewVerdict, Screen, SendMode, StartedJob, TerminalId, TextBox, ThreadAction,
-    ThreadActionResult, ToastTone, TourAgentState, TourAgents, TourRefresher, TourReloader,
-    TourSwitcher, WhyAsked, WorkPorts, announcements, land_elsewhere, line_count,
+    ReviewChange, ReviewToasts, ReviewVerdict, Screen, SendMode, StartedJob, TerminalId, TextBox,
+    ThreadAction, ThreadActionResult, ToastTone, TourAgentState, TourAgents, TourRefresher,
+    TourReloader, TourSwitcher, WhyAsked, WorkPorts, announcements, land_elsewhere, line_count,
 };
 
 const TYPING_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -87,6 +88,7 @@ pub enum SessionEvent {
 /// screen's list which rows changed. Frames only draw from those. A change notifies the session's observers.
 pub struct ReviewSession {
     review: Review,
+    toasts: ReviewToasts,
     rows: PageRows,
     sidebar: SidebarRows,
     tour_agent: TourAgentState,
@@ -149,8 +151,13 @@ pub struct ReviewSession {
     clone_offer: Option<CloneOffer>,
     typing_save: Option<Task<()>>,
     frame_stats: FrameStatsHook,
-    _focus_subscription: Subscription,
+    /// Reads the host again when the window comes to the front; `None` while the session is kept
+    /// off screen.
+    focus_follow: Option<Subscription>,
     open_details: OpenDetails,
+    /// The open that showed this session, until its code is coloured.
+    open_clock: OpenClock,
+    is_coloured: bool,
 }
 
 /// Typing only changes a box's height when its line count changes.
@@ -203,12 +210,7 @@ impl ReviewSession {
             tour_work,
             frame_stats,
         } = wiring;
-        let focus_subscription = cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() {
-                this.review.pull_from_host();
-                this.run_due_work(cx);
-            }
-        });
+        let focus_subscription = Self::follow_window_focus(window, cx);
         let open_details = OpenDetails::default();
         cx.on_app_quit(|this, _| {
             this.save_typing_now();
@@ -272,11 +274,85 @@ impl ReviewSession {
             clone_offer,
             typing_save: None,
             frame_stats,
-            _focus_subscription: focus_subscription,
+            focus_follow: Some(focus_subscription),
+            toasts: ReviewToasts::default(),
             open_details,
+            open_clock: OpenClock::silent(),
+            is_coloured: false,
         };
         session.start_background_work(cx);
         session
+    }
+
+    fn follow_window_focus(window: &mut Window, cx: &mut Context<Self>) -> Subscription {
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.review.pull_from_host();
+                this.run_due_work(cx);
+            }
+        })
+    }
+
+    /// The open the reviewer waits for, whose last phase is the code coloured. A kept session shown
+    /// again has its colours already.
+    pub fn timed_by(&mut self, clock: OpenClock) {
+        if !self.is_coloured {
+            self.open_clock = clock;
+        }
+    }
+
+    pub fn frame_stats(&self) -> FrameStatsHook {
+        self.frame_stats.clone()
+    }
+
+    /// A session is kept off screen only when nothing replaces its review or types into its agent,
+    /// since those land on the session they started from.
+    pub fn can_be_kept(&self) -> bool {
+        !self.review.is_delivering_hand_offs()
+            && ![
+                ReplacingJob::Repin,
+                ReplacingJob::Refresh,
+                ReplacingJob::Reload,
+                ReplacingJob::SwitchToGuided,
+                ReplacingJob::MoveToPr,
+                ReplacingJob::DropReview,
+            ]
+            .into_iter()
+            .any(|job| self.review.job_is_running(job))
+    }
+
+    /// Another review takes the window and this one is kept: what was typed is saved, the reviewing
+    /// mark comes off, and no work, timer or agent follow runs until `back_on_screen`. Work already
+    /// running lands here all the same.
+    pub fn set_aside(&mut self) {
+        self.toasts.set_aside();
+        self.save_typing_now();
+        let removal = self.review.set_aside();
+        self.run_reviewing_mark_removal(removal, OnClose::LeaveItRunning);
+        self.work_timer = None;
+        self.tour_agent_follow = None;
+        self.ai_review_follow = None;
+        self.show_agent = None;
+        self.focus_follow = None;
+    }
+
+    /// The kept session is on screen again: it reads the host and the clone again and follows its
+    /// agents, as an open does, keeping the code, colours and scroll it had.
+    pub fn back_on_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_follow = Some(Self::follow_window_focus(window, cx));
+        self.follow_tour_agent(cx);
+        self.resume_ai_review(cx);
+        self.change(cx, |review| review.back_on_screen());
+        for (tone, text) in self.toasts.back_on_screen() {
+            post_toast(cx, tone, text);
+        }
+    }
+
+    /// A toast about this review: shown at once while the review is on screen, else when it is again.
+    fn toast(&mut self, cx: &mut App, tone: ToastTone, text: impl Into<String>) {
+        if let Some((tone, text)) = self.toasts.route(tone, text) {
+            post_toast(cx, tone, text);
+        }
     }
 
     pub fn is_details_open(&self, key: &str) -> bool {
@@ -286,6 +362,11 @@ impl ReviewSession {
     pub fn toggle_details(&mut self, key: &str, cx: &mut Context<Self>) {
         self.open_details.toggle(key);
         self.rebuild_rows(cx);
+    }
+
+    /// What the code pane of the Files list reads files from.
+    pub fn code_source(&self) -> Arc<dyn CodeSource> {
+        Arc::clone(&self.source)
     }
 
     pub fn review(&self) -> &Review {
@@ -643,7 +724,7 @@ impl ReviewSession {
     ) {
         let result = self.change(cx, |review| review.apply_comment(outcome));
         if matches!(result, Ok(CommentResult::Sent)) {
-            post_toast(cx, ToastTone::Success, sent_note("Comment", mode, audience));
+            self.toast(cx, ToastTone::Success, sent_note("Comment", mode, audience));
         }
         if self.review.composing() == Some(place) {
             cx.emit(SessionEvent::CommentBoxTakesKeysAgain);
@@ -666,7 +747,7 @@ impl ReviewSession {
             move |this, outcome, cx| {
                 let result = this.change(cx, |review| review.apply_thread_action(outcome));
                 if let (ThreadActionResult::Done, Some(note)) = (&result, note) {
-                    post_toast(cx, ToastTone::Success, note);
+                    this.toast(cx, ToastTone::Success, note);
                 }
                 on_done(&result, cx);
             },
@@ -680,14 +761,14 @@ impl ReviewSession {
         match self.change(cx, |review| review.send_tasks()) {
             Ok(()) if queued > 0 => {
                 let tasks = if queued == 1 { "task" } else { "tasks" };
-                post_toast(
+                self.toast(
                     cx,
                     ToastTone::Success,
                     format!("{queued} {tasks} handed to your agent"),
                 );
             }
             Ok(()) => {}
-            Err(error) => post_toast(
+            Err(error) => self.toast(
                 cx,
                 ToastTone::Danger,
                 format!("Could not send the tasks: {error:#}"),
@@ -702,9 +783,9 @@ impl ReviewSession {
         self.run_off_thread(
             cx,
             move || agents.ask_to_open_pr(&subject),
-            |_, outcome, cx| {
+            |this, outcome, cx| {
                 let (tone, line) = outcome.open_pr_toast();
-                post_toast(cx, tone, line);
+                this.toast(cx, tone, line);
             },
         )
         .detach();
@@ -729,7 +810,7 @@ impl ReviewSession {
             move |this, outcome, cx| {
                 let result = this.change(cx, |review| review.apply_finish(outcome));
                 if result == FinishResult::Sent {
-                    post_toast(cx, ToastTone::Success, finish_note(verdict));
+                    this.toast(cx, ToastTone::Success, finish_note(verdict));
                 }
                 on_done(&result, cx);
             },
@@ -890,7 +971,7 @@ impl ReviewSession {
         let switching = cx.global::<PrSwitching>().clone();
         match self.change(cx, |review| review.land_job(outcome)) {
             AfterJob::Nothing | AfterJob::Stays { toast: None } => {}
-            AfterJob::Stays { toast: Some(toast) } => post_toast(cx, ToastTone::Danger, toast),
+            AfterJob::Stays { toast: Some(toast) } => self.toast(cx, ToastTone::Danger, toast),
             AfterJob::Reopen {
                 replacement,
                 screen,
@@ -977,7 +1058,7 @@ impl ReviewSession {
         };
         let folders = cx.global::<PrSwitching>().folders.clone();
         if let Err(error) = Settings::remember_language_servers(&folders, &codebase, answer) {
-            post_toast(
+            self.toast(
                 cx,
                 ToastTone::Danger,
                 format!("Could not keep your answer in config.toml: {error:#}"),
@@ -1704,7 +1785,7 @@ impl ReviewSession {
             .map(|shown| shown.problem.clone())
             .collect();
         for announcement in announcements(&before, &after) {
-            post_toast(cx, announcement.tone, announcement.text);
+            self.toast(cx, announcement.tone, announcement.text);
         }
         self.sidebar = sidebar;
     }
@@ -1739,6 +1820,8 @@ impl ReviewSession {
             },
             |this, (files_at_head, highlights), cx| {
                 this.frame_stats.code_arrived();
+                this.is_coloured = true;
+                std::mem::take(&mut this.open_clock).phase("code coloured");
                 this.change(cx, |review| {
                     review.set_files_at_head(files_at_head);
                     review.display_options_mut().set_highlights(highlights);
@@ -1885,7 +1968,7 @@ impl ReviewSession {
             move || agents.claim(&subject, &terminal),
             |this, claimed, cx| match claimed {
                 Ok(()) => this.resume_ai_review(cx),
-                Err(error) => post_toast(
+                Err(error) => this.toast(
                     cx,
                     ToastTone::Danger,
                     format!("Could not use that agent: {error:#}"),
@@ -1961,8 +2044,8 @@ impl ReviewSession {
     /// Someone else's comment goes to the tour agent; a refusal says why in a toast.
     pub fn hand_to_agent(&mut self, comment: &CommentId, cx: &mut Context<Self>) {
         match self.change(cx, |review| review.hand_to_agent(comment)) {
-            Ok(()) => post_toast(cx, ToastTone::Success, "Handed to your agent"),
-            Err(refused) => post_toast(cx, ToastTone::Danger, refused.to_string()),
+            Ok(()) => self.toast(cx, ToastTone::Success, "Handed to your agent"),
+            Err(refused) => self.toast(cx, ToastTone::Danger, refused.to_string()),
         }
     }
 
@@ -1997,9 +2080,9 @@ impl ReviewSession {
         self.run_off_thread(
             cx,
             move || agents.show_terminal(&terminal),
-            |_, shown, cx| {
+            |this, shown, cx| {
                 if let Err(error) = shown {
-                    post_toast(
+                    this.toast(
                         cx,
                         ToastTone::Danger,
                         format!("Could not show the terminal: {error:#}"),
@@ -2085,7 +2168,7 @@ impl ReviewSession {
     ) -> anyhow::Result<()> {
         let taken = self.change(cx, |review| review.fix_replied(finding, reply));
         if taken.is_ok() && matches!(reply, FixReply::Question { .. }) {
-            post_toast(
+            self.toast(
                 cx,
                 ToastTone::Neutral,
                 format!("The tour agent asks you something about finding {finding}"),
@@ -2200,7 +2283,16 @@ impl ReviewSession {
     /// The review closes, so the 👀 on the PR comes off. Nobody is left to see a failure, so it is
     /// only logged.
     fn take_reviewing_mark_off(&mut self, on_close: OnClose) {
-        let Some(removal) = self.review.close() else {
+        let removal = self.review.close();
+        self.run_reviewing_mark_removal(removal, on_close);
+    }
+
+    fn run_reviewing_mark_removal(
+        &self,
+        removal: Option<crate::viewer::ReviewingMarkRemoval>,
+        on_close: OnClose,
+    ) {
+        let Some(removal) = removal else {
             return;
         };
         let host = Arc::clone(&self.host);

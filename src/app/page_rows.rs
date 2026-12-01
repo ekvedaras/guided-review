@@ -19,7 +19,7 @@ use crate::app::components::markdown_view::{OpenDetails, PreparedMarkdown};
 use crate::findings::FindingId;
 use crate::viewer::{
     BoxEdges, HiddenText, JumpTarget, LineKind, Page, PageRow, PinnedHeader, Review, RowSelection,
-    SelectedRows, ShownLine, StepHeading, line_count,
+    SelectedRows, ShownLine, Side, StepHeading, line_count,
 };
 use crate::viewer::{CommentPlace, ThreadId};
 
@@ -125,8 +125,8 @@ impl PageRows {
             .map_or_default(|page| page.edges(index))
     }
 
-    pub fn line(&self, index: usize) -> Option<&ShownLine> {
-        self.page.as_deref()?.line(index)
+    pub fn line_on(&self, index: usize, half: Option<Side>) -> Option<&ShownLine> {
+        self.page.as_deref()?.line_on(index, half)
     }
 
     pub fn diagram(&self) -> Option<&str> {
@@ -326,12 +326,12 @@ fn key(row: &PageRow, open_details: &OpenDetails) -> RowKey {
             columns.description.hash(&mut hasher);
         }
         PageRow::Toolbar(toolbar) => {
-            toolbar.run_ai_review.hash(&mut hasher);
             toolbar.comment_on_file.hash(&mut hasher);
             toolbar.fold.hash(&mut hasher);
             toolbar.full_diff.hash(&mut hasher);
             toolbar.ignores_whitespace.hash(&mut hasher);
             toolbar.wraps_lines.hash(&mut hasher);
+            toolbar.diff_layout.hash(&mut hasher);
             toolbar.change.hash(&mut hasher);
         }
         PageRow::ScreenFooter(footer) => footer.hash(&mut hasher),
@@ -385,6 +385,13 @@ fn key(row: &PageRow, open_details: &OpenDetails) -> RowKey {
             line.location.line.hash(&mut hasher);
             matches!(line.kind, LineKind::Context { .. }).hash(&mut hasher);
             line.wraps.hash(&mut hasher);
+        }
+        PageRow::LinePair(pair) => {
+            for line in pair.lines() {
+                line.location.hash(&mut hasher);
+                matches!(line.kind, LineKind::Context { .. }).hash(&mut hasher);
+                line.wraps.hash(&mut hasher);
+            }
         }
         PageRow::Thread {
             view,

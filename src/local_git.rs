@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -122,6 +123,11 @@ impl LocalGit {
         Ok(())
     }
 
+    /// True when both commits of `tips` are in the clone, so reading them needs no fetch.
+    pub fn holds(&self, tips: &ChangeTips) -> bool {
+        self.has_commit(&tips.base_branch_tip) && self.has_commit(&tips.head)
+    }
+
     fn has_commit(&self, sha: &Sha) -> bool {
         self.git(&["cat-file", "-e", &format!("{sha}^{{commit}}")])
             .is_ok()
@@ -187,6 +193,37 @@ impl LocalGit {
     }
 }
 
+impl LocalGit {
+    /// `paths` limits the diff to those files, by their literal names; none means every file.
+    fn diff_limited(
+        &self,
+        base: &Sha,
+        head: &Sha,
+        paths: &[&str],
+    ) -> anyhow::Result<Vec<FileDiff>> {
+        let mut args = vec![
+            "-c",
+            "core.quotePath=false",
+            "--literal-pathspecs",
+            "diff",
+            "-U0",
+            "-M",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            base.as_str(),
+            head.as_str(),
+        ];
+        if !paths.is_empty() {
+            args.push("--");
+            args.extend_from_slice(paths);
+        }
+        parse_unified_diff(&self.git(&args)?)
+    }
+}
+
 impl CodeSource for LocalGit {
     fn local_clone(&self) -> Option<&Path> {
         Some(&self.repo)
@@ -221,21 +258,20 @@ impl CodeSource for LocalGit {
     }
 
     fn diff(&self, base: &Sha, head: &Sha) -> anyhow::Result<Vec<FileDiff>> {
-        let patch = self.git(&[
-            "-c",
-            "core.quotePath=false",
-            "diff",
-            "-U0",
-            "-M",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-            base.as_str(),
-            head.as_str(),
-        ])?;
-        parse_unified_diff(&patch)
+        self.diff_limited(base, head, &[])
+    }
+
+    fn diff_of_files(
+        &self,
+        base: &Sha,
+        head: &Sha,
+        paths: &BTreeSet<&FilePath>,
+    ) -> anyhow::Result<Vec<FileDiff>> {
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let paths: Vec<&str> = paths.iter().map(|path| path.as_str()).collect();
+        self.diff_limited(base, head, &paths)
     }
 
     fn merge_base(&self, a: &Sha, b: &Sha) -> anyhow::Result<Sha> {

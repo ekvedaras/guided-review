@@ -19,8 +19,8 @@ use crate::file_path::FilePath;
 #[derive(Debug, Clone)]
 pub struct PageChange {
     path: FilePath,
-    /// A rendered file box is one change with no changed hunk of its own.
-    is_rendered_file: bool,
+    /// A rendered or folded file box is one change with no changed hunk of its own.
+    is_whole_box: bool,
     view: Option<ViewSwitch>,
     labels: Option<LabelSwitch>,
     pub(super) ids: Vec<ChangeId>,
@@ -46,7 +46,7 @@ impl PageChange {
                 .count()
         });
         Self {
-            is_rendered_file: ids.is_empty(),
+            is_whole_box: ids.is_empty(),
             path: file.path,
             view: file.view,
             labels: file.labels,
@@ -80,7 +80,7 @@ impl PageChange {
     fn holds(&self, focus: &Focus) -> bool {
         match focus {
             Focus::Change { id, .. } => self.ids.contains(id),
-            Focus::RenderedFile(path) => self.is_rendered_file && self.path == *path,
+            Focus::WholeBox(path) => self.is_whole_box && self.path == *path,
         }
     }
 
@@ -90,7 +90,7 @@ impl PageChange {
                 id: id.clone(),
                 part: self.part,
             },
-            None => Focus::RenderedFile(self.path.clone()),
+            None => Focus::WholeBox(self.path.clone()),
         }
     }
 
@@ -154,6 +154,21 @@ enum Way {
 }
 
 impl Review {
+    /// The file whose box holds the focused change.
+    pub(super) fn focused_file(&self) -> Option<FilePath> {
+        self.page()
+            .focused_change()
+            .map(|change| change.path.clone())
+    }
+
+    /// Focuses the first change in the file's box, which is the whole box when it is folded.
+    pub(super) fn focus_box(&mut self, path: &FilePath) {
+        let page = Arc::clone(self.page());
+        if let Some(change) = page.changes().iter().find(|change| change.path == *path) {
+            self.focus(change);
+        }
+    }
+
     /// Moves the focus to the next change of the screen, the first when none has it and from the
     /// last back to the first. Returns the row the window shows it at; `None` on a screen with no code.
     pub fn focus_next_change(&mut self) -> Option<usize> {
@@ -349,7 +364,7 @@ pub(super) fn index_of_focus(focus: &Focus, changes: &[PageChange]) -> Option<us
         .collect();
     let part = match focus {
         Focus::Change { part, .. } => *part,
-        Focus::RenderedFile(_) => 0,
+        Focus::WholeBox(_) => 0,
     };
     holding.get(part).or_else(|| holding.last()).copied()
 }

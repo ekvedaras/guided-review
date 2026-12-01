@@ -6,13 +6,13 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement,
-    IntoElement, ListOffset, ParentElement, Pixels, SharedString, Stateful,
+    AnyElement, App, ClickEvent, Context, DefiniteLength, Div, ElementId, Entity, FontWeight,
+    InteractiveElement, IntoElement, ListOffset, ParentElement, Pixels, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use super::{OneStepLayout, ai_review_icon};
-use crate::app::code_selection::TextSpot;
+use super::OneStepLayout;
+use crate::app::code_selection::{CodeScope, TextSpot};
 use crate::app::components::button::{
     ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button, joined,
 };
@@ -28,6 +28,7 @@ use crate::app::components::finding_view::{FindingBoxKeys, finding_card};
 use crate::app::components::fold_toggle::FoldToggle;
 use crate::app::components::hidden_text_notice::hidden_text_notice;
 use crate::app::components::icon::{Icon, sized_icon};
+use crate::app::components::line_counts::{line_counts, line_counts_in_columns};
 use crate::app::components::markdown_view::{
     InlineMarkdown, MarkdownView, PreparedMarkdown, UnderPicture, bullet, parsed_markdown,
 };
@@ -41,10 +42,11 @@ use crate::app::page_rows::DESCRIPTION_KEY;
 use crate::app::review_session::ReviewSession;
 use crate::local_facts::{LocalChange, LocalFacts};
 use crate::viewer::{
-    BoxEdges, BoxFold, Command, CommentGesture, FinishAction, Intent, NextScreen, NoteSubject,
-    NotesButton, OverviewPage, OverviewStats, PageRow, ReadSubject, ReadUnit, ReviewChange,
-    ReviewerSummaryRow, RouteStopRow, Screen, ScreenFooter, SelectedRows, StepHeading, StepId,
-    StepIntro, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, TourLead, pluralised,
+    BoxEdges, BoxFold, Command, CommentGesture, DiffLayout, FinishAction, Intent, NextScreen,
+    NoteSubject, NotesButton, OverviewPage, OverviewStats, PageRow, ReadSubject, ReadUnit,
+    ReviewChange, ReviewerSummaryRow, RouteStopRow, Screen, ScreenFooter, SelectedRows, ShownLine,
+    Side, StepHeading, StepId, StepIntro, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar,
+    TourLead, pluralised,
 };
 
 impl OneStepLayout {
@@ -228,36 +230,39 @@ impl OneStepLayout {
             .into_any_element(),
             PageRow::Line(line) => {
                 let is_selected = selected.is_some_and(|rows| rows.contains(index, &line.location));
-                let code_selection = self
-                    .code_selection
-                    .as_ref()
-                    .filter(|selection| selection.is_on(self.session.read(cx).review().screen()))
-                    .and_then(|selection| selection.range_on(index, line.code.len()));
-                let on_code_gesture = Rc::clone(&self.on_code_gesture);
-                let path = line.location.path.clone();
-                let scroll_x = self
-                    .code_scroll_x
-                    .of(self.session.read(cx).review().screen(), &path);
-                let layout_handle = cx.weak_entity();
-                let on_scroll_x: OnScrollX = Rc::new(move |delta, window, cx| {
-                    layout_handle
-                        .update(cx, |this, cx| {
-                            this.scroll_code_sideways(&path, delta, window, cx);
-                        })
-                        .ok();
-                });
-                DiffRow::new(line)
-                    .with_edges(edges)
-                    .scrolled_sideways(scroll_x, on_scroll_x)
-                    .selected(is_selected)
-                    .with_code_selection(CodeSelectionHooks {
-                        selected: code_selection,
-                        on_gesture: Rc::new(move |gesture, byte, window, cx| {
-                            on_code_gesture(gesture, TextSpot { row: index, byte }, window, cx);
-                        }),
-                    })
-                    .with_gestures(Rc::clone(&self.on_row_gesture))
-                    .with_name_pointer(Rc::clone(&self.on_name_pointer))
+                self.diff_row(line, index, edges, is_selected, RowPlace::Whole, cx)
+                    .into_any_element()
+            }
+            PageRow::LinePair(pair) => {
+                let divider = colors.card_outline(colors.subtle_border);
+                let half = |line: &Option<Arc<ShownLine>>, place: RowPlace| {
+                    let element = match line {
+                        Some(line) => {
+                            let is_selected =
+                                selected.is_some_and(|rows| rows.contains(index, &line.location));
+                            self.diff_row(
+                                Arc::clone(line),
+                                index,
+                                BoxEdges::default(),
+                                is_selected,
+                                place,
+                                cx,
+                            )
+                            .into_any_element()
+                        }
+                        None => div().flex_1().min_w_0().into_any_element(),
+                    };
+                    div().flex_1().min_w_0().flex().child(element)
+                };
+                box_row(&colors, edges)
+                    .flex()
+                    .overflow_hidden()
+                    .child(half(&pair.left, RowPlace::BaseHalf))
+                    .child(
+                        half(&pair.right, RowPlace::HeadHalf)
+                            .border_l_1()
+                            .border_color(divider),
+                    )
                     .into_any_element()
             }
             PageRow::Thread { view, place, .. } => {
@@ -283,7 +288,7 @@ impl OneStepLayout {
                         on_cancel: Self::give_up_why_question,
                     },
                 );
-                let card = finding_card(&colors, &finding, question, actions);
+                let card = finding_card(&colors, &finding, question, actions, cx);
                 match finding.place {
                     ThreadRowPlace::UnderLine => hung_row().child(card).into_any_element(),
                     ThreadRowPlace::AfterCode => div()
@@ -466,39 +471,22 @@ impl OneStepLayout {
                         }))
                         .child(div().min_w_0().truncate().child(name.to_owned())),
                 )
-                .children(file.change.map(|change| change_chip(&colors, change)))
-                .child(line_counts(&colors, file.added_lines, file.removed_lines))
-        });
-        let write_guided_tour = Some(overview.write_guided_tour_refusal).map(|refusal| {
-            let button = icon_label_button(
-                &colors,
-                "write-guided-tour",
-                ButtonKind::Secondary,
-                ButtonSize::Regular,
-                Icon::Sparkles,
-                "Write guided tour",
-            );
-            div()
-                .pt(colors.sizes.space.s6)
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(colors.sizes.space.s2)
-                .child(if refusal.is_none() {
-                    button
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.act(Intent::WriteGuidedTour, window, cx);
-                        }))
-                        .into_any_element()
-                } else {
-                    button.opacity(0.5).cursor_not_allowed().into_any_element()
-                })
-                .children(refusal.map(|refusal| {
+                .children(file.change.map(|change| {
                     div()
-                        .with_text_size(colors.sizes.text.caption)
-                        .text_color(colors.muted_text)
-                        .child(refusal.reason())
+                        .flex_none()
+                        .w(DefiniteLength::from(
+                            colors.sizes.text.caption.times(CHANGE_COLUMN),
+                        ))
+                        .flex()
+                        .justify_end()
+                        .child(change_chip(&colors, change))
                 }))
+                .child(line_counts_in_columns(
+                    &colors,
+                    file.added_lines,
+                    file.removed_lines,
+                    colors.sizes.text.body,
+                ))
         });
         div()
             .pb(colors.sizes.space.s8)
@@ -545,7 +533,6 @@ impl OneStepLayout {
                             .children(files),
                     ),
             )
-            .children(write_guided_tour)
     }
 
     /// The PR description's card, with a warning under it when the description hides text.
@@ -668,21 +655,28 @@ impl OneStepLayout {
                 });
             }))
         });
-        let toggles: Vec<Stateful<Div>> = whitespace.into_iter().chain(wrap).collect();
-        let toggles = (!toggles.is_empty()).then(|| joined(&colors, toggles));
-        let run_ai_review = toolbar.run_ai_review.map(|action| {
-            icon_label_button(
+        let side_by_side = toolbar.diff_layout.map(|layout| {
+            toolbar_toggle(
                 &colors,
-                "run-ai-review",
-                ButtonKind::Secondary,
-                ButtonSize::Small,
-                ai_review_icon(action),
-                action.label(),
+                "side-by-side",
+                layout == DiffLayout::SideBySide,
+                Icon::Columns2,
+                "Side by side",
+                Command::DiffLayout,
+                cx,
             )
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.act(Intent::RunAiReview, window, cx);
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.change_review(cx, |review| {
+                    review.display_options_mut().toggle_diff_layout();
+                });
             }))
         });
+        let toggles: Vec<Stateful<Div>> = whitespace
+            .into_iter()
+            .chain(wrap)
+            .chain(side_by_side)
+            .collect();
+        let toggles = (!toggles.is_empty()).then(|| joined(&colors, toggles));
         let comment_on_file = toolbar.comment_on_file.as_ref().map(|path| {
             let comment_path = path.clone();
             icon_label_button(
@@ -708,7 +702,6 @@ impl OneStepLayout {
             .children(fold)
             .children(full_diff)
             .child(div().flex_1())
-            .children(run_ai_review)
             .children(comment_on_file)
             .children(toggles)
     }
@@ -796,7 +789,7 @@ impl OneStepLayout {
         div()
             .id(SharedString::from(format!("{id}-{}", fold.path)))
             .flex_none()
-            .w(px(14.))
+            .min_w(px(14.))
             .h(px(14.))
             .flex()
             .items_center()
@@ -811,6 +804,10 @@ impl OneStepLayout {
                 !fold.is_folded,
                 1.,
             ))
+            .children(
+                fold.is_read
+                    .then(|| sized_icon(Icon::Check, colors.mark(Tone::Success), px(12.))),
+            )
             .role(gpui::Role::Button)
             .aria_label(format!("Fold {}", fold.path))
             .aria_expanded(!fold.is_folded)
@@ -1226,6 +1223,10 @@ fn summary_stats(colors: &Colors, stats: &SummaryStatsRow, clicks: StatClicks) -
         }))
 }
 
+/// The room, in caption ems, for the longest chip of `change_chip` ("uncommitted"), so the chips of a list
+/// end under each other.
+const CHANGE_COLUMN: f32 = 7.5;
+
 /// Where a file's change in a local review comes from, as a chip.
 fn change_chip(colors: &Colors, change: LocalChange) -> impl IntoElement {
     chip(
@@ -1349,7 +1350,12 @@ fn overview_stats(colors: &Colors, stats: OverviewStats, clicks: StatClicks) -> 
             clicks.files,
         ))
         .child(dot())
-        .child(line_counts(colors, stats.added_lines, stats.removed_lines))
+        .child(line_counts(
+            colors,
+            stats.added_lines,
+            stats.removed_lines,
+            colors.sizes.text.body,
+        ))
         .children((stats.open_threads > 0).then(|| {
             div()
                 .flex()
@@ -1364,22 +1370,6 @@ fn overview_stats(colors: &Colors, stats: OverviewStats, clicks: StatClicks) -> 
                     clicks.threads,
                 ))
         }))
-}
-
-/// Added lines in green, removed in red.
-fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElement {
-    div()
-        .flex_none()
-        .flex()
-        .gap(colors.sizes.space.s2)
-        .with_text_size(colors.sizes.text.body)
-        .font_family(colors.fonts.code)
-        .child(div().text_color(colors.success).child(format!("+{added}")))
-        .child(
-            div()
-                .text_color(colors.danger)
-                .child(format!("\u{2212}{removed}")),
-        )
 }
 
 /// One top-level step on the route: its number on the route line, its title and why, and whether
@@ -1859,4 +1849,73 @@ fn notes_button(
         .text_color(colors.muted_text)
         .child(shown)
         .children(failure)
+}
+
+/// Where a line is drawn: a row of its own, or one half of a side-by-side row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowPlace {
+    Whole,
+    BaseHalf,
+    HeadHalf,
+}
+
+impl RowPlace {
+    const fn half(self) -> Option<Side> {
+        match self {
+            Self::Whole => None,
+            Self::BaseHalf => Some(Side::Base),
+            Self::HeadHalf => Some(Side::Head),
+        }
+    }
+}
+
+impl OneStepLayout {
+    /// A line as a row of the page, or as a half of a side-by-side row. A drag selects text on the half
+    /// it starts on, since the selection counts rows and bytes of one text each.
+    fn diff_row(
+        &self,
+        line: Arc<ShownLine>,
+        index: usize,
+        edges: BoxEdges,
+        is_selected: bool,
+        place: RowPlace,
+        cx: &Context<Self>,
+    ) -> DiffRow {
+        let half = place.half();
+        let scope = CodeScope {
+            screen: self.session.read(cx).review().screen().clone(),
+            half,
+        };
+        let code_selection = self
+            .code_selection
+            .as_ref()
+            .filter(|selection| selection.is_on(&scope))
+            .and_then(|selection| selection.range_on(index, line.code.len()));
+        let on_code_gesture = Rc::clone(&self.on_code_gesture);
+        let path = line.location.path.clone();
+        let scroll_x = self
+            .code_scroll_x
+            .of(self.session.read(cx).review().screen(), &path);
+        let layout_handle = cx.weak_entity();
+        let on_scroll_x: OnScrollX = Rc::new(move |delta, window, cx| {
+            layout_handle
+                .update(cx, |this, cx| {
+                    this.scroll_code_sideways(&path, delta, window, cx);
+                })
+                .ok();
+        });
+        DiffRow::new(line)
+            .with_edges(edges)
+            .in_side_by_side(place != RowPlace::Whole)
+            .scrolled_sideways(scroll_x, on_scroll_x)
+            .selected(is_selected)
+            .with_gestures(Rc::clone(&self.on_row_gesture))
+            .with_name_pointer(Rc::clone(&self.on_name_pointer))
+            .with_code_selection(CodeSelectionHooks {
+                selected: code_selection,
+                on_gesture: Rc::new(move |gesture, byte, window, cx| {
+                    on_code_gesture(gesture, half, TextSpot { row: index, byte }, window, cx);
+                }),
+            })
+    }
 }

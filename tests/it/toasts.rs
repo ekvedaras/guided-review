@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use guided_review::viewer::{ToastTone, Toasts};
+use guided_review::viewer::{ReviewToasts, ToastTone, Toasts};
 
 fn texts(toasts: &Toasts) -> Vec<&str> {
     toasts.shown().map(|toast| toast.text.as_str()).collect()
@@ -69,4 +69,40 @@ fn the_next_expiry_says_when_to_look_again() {
     );
     toasts.pause(start + Duration::from_secs(1));
     assert_eq!(toasts.next_expiry(start + Duration::from_secs(2)), None);
+}
+
+#[test]
+fn a_review_on_screen_shows_its_notes_at_once() {
+    let mut review = ReviewToasts::default();
+
+    assert_eq!(
+        review.route(ToastTone::Success, "Comment sent"),
+        Some((ToastTone::Success, "Comment sent".to_owned()))
+    );
+}
+
+#[test]
+fn a_review_set_aside_shows_no_note_over_the_one_on_screen() {
+    let mut review = ReviewToasts::default();
+    review.set_aside();
+
+    assert_eq!(review.route(ToastTone::Success, "Comment sent"), None);
+}
+
+#[test]
+fn a_review_shown_again_gives_the_notes_it_kept_oldest_first_once() {
+    let mut review = ReviewToasts::default();
+    review.set_aside();
+    review.route(ToastTone::Success, "Comment sent");
+    review.route(ToastTone::Danger, "Could not send the tasks");
+
+    assert_eq!(
+        review.back_on_screen(),
+        [
+            (ToastTone::Success, "Comment sent".to_owned()),
+            (ToastTone::Danger, "Could not send the tasks".to_owned())
+        ]
+    );
+    assert_eq!(review.back_on_screen(), Vec::new());
+    assert!(review.route(ToastTone::Neutral, "Copied").is_some());
 }

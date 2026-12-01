@@ -2,11 +2,13 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::support::fake_app::{CliEnded, answering_one_request};
 use crate::support::fake_checkouts::FakeCheckouts;
 use crate::support::fake_ports::{FakeHost, SentLog};
 use crate::support::fake_tour_agent::{FakeTourAgent, TRIAL_BUILD, TourAgentCall};
+use crate::support::work::drive_without_agents;
 use crate::support::{FakeGitHub, FixtureRepo, GuidedReview, Run, folders_in};
 use guided_review::findings::FindingId;
 use guided_review::open_review::open_review;
@@ -198,6 +200,32 @@ fn finding_row(review: &Review, finding: &str) -> Arc<FindingRow> {
             _ => None,
         })
         .unwrap()
+}
+
+#[test]
+fn the_finding_shows_the_reviewers_host_picture_by_their_own_words() {
+    let shop = Shop::with_findings(&[on_line("f1", 2, "B is shouted.")]);
+    let mut opened = open_review(&pr(), shop.repo.path(), &shop.repo.folders()).unwrap();
+    opened.review.go_forward();
+    let host = FakeHost::with_pull("main-tip", "head", &SentLog::default())
+        .with_viewer_avatar("https://avatars.example/me");
+    opened.review.pull_from_host();
+    drive_without_agents(
+        &mut opened.review,
+        &host,
+        opened.source.as_ref(),
+        Instant::now(),
+    );
+    let mut review = opened.review;
+    idle_review_agent(&mut review);
+
+    ask_why(&mut review, "f1", "Why is that wrong?");
+
+    let row = finding_row(&review, "f1");
+    assert_eq!(
+        row.viewer_picture.as_deref(),
+        Some("https://avatars.example/me")
+    );
 }
 
 #[test]

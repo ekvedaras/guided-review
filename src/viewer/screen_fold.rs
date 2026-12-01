@@ -72,6 +72,61 @@ impl Page {
 }
 
 impl Review {
+    /// `Shift+O`: opens or folds the file box of the focused change. The focus stays in the box, so
+    /// the next press acts on it again. Says whether it did: not with no focused change.
+    pub fn toggle_focused_box_fold(&mut self) -> bool {
+        let Some((screen, path)) = self.focused_box() else {
+            return false;
+        };
+        self.toggle_box_fold(&screen, &path);
+        self.focus_box(&path);
+        true
+    }
+
+    /// `X`: marks the focused change's file box read, or unread. On a file screen the box is the
+    /// file, so it ticks the file. Says whether it did.
+    pub fn toggle_focused_box_read(&mut self) -> anyhow::Result<bool> {
+        let Some((screen, path)) = self.focused_box() else {
+            return Ok(false);
+        };
+        match screen {
+            Screen::Step(step) => self.toggle_section_read(&step, &path)?,
+            Screen::File(file) => {
+                if self.is_file_ticked(&file) {
+                    self.untick_file(&file)?;
+                } else {
+                    self.tick_file(&file)?;
+                }
+            }
+            Screen::Summary | Screen::Overview | Screen::SafetyNet => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// The file box the reader is at: the focused change's, else the last box whose header is at or
+    /// above the top of the view.
+    fn focused_box(&self) -> Option<(Screen, FilePath)> {
+        let focused = self.focused_file();
+        let page = self.page();
+        let boxes: Vec<(usize, &FilePath)> = page
+            .rows()
+            .iter()
+            .enumerate()
+            .filter_map(|(at, row)| match row {
+                PageRow::PieceHeader(header) => header.fold.as_ref().map(|fold| (at, &fold.path)),
+                _ => None,
+            })
+            .collect();
+        let path = if let Some(focused) = focused {
+            boxes.iter().find(|(_, path)| **path == focused)?.1
+        } else {
+            let top = self.spot_row();
+            let at_top = boxes.iter().rev().find(|(at, _)| *at <= top);
+            at_top.or_else(|| boxes.first())?.1
+        };
+        Some((self.screen().clone(), path.clone()))
+    }
+
     /// The palette's entry for it, offered only where the screen has the toggle.
     pub(super) fn screen_fold_action(&self) -> Option<PaletteAction> {
         self.page().screen_fold().as_ref().map(ScreenFold::action)

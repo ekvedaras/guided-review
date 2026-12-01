@@ -7,12 +7,13 @@ use std::sync::Arc;
 use super::rows::{
     BinaryFileRow, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl, FullDiffControl,
     HunkGapRow, PageRow, PieceHeading, PieceLabel, ReviewerSummaryRow, RouteStopRow, ScreenFooter,
-    ShownLine, StepHeading, StepIntro, StepNotes, SummaryColumns, SummaryStatsRow, ThreadRowPlace,
-    Toolbar, line_count,
+    ShownLine, ShownPair, StepHeading, StepIntro, StepNotes, SummaryColumns, SummaryStatsRow,
+    ThreadRowPlace, Toolbar, line_count,
 };
 use crate::file_path::FilePath;
 use crate::pieces::PieceId;
 use crate::repin::RepinStatus;
+use crate::viewer::diff_layout::{RowUnit, row_units};
 use crate::viewer::finding_placement::FindingView;
 use crate::viewer::fix_requests::FixState;
 use crate::viewer::focused_change::ChangeFile;
@@ -155,47 +156,30 @@ impl<'a> Builder<'a> {
                 description: review.pr_description().map(Arc::new),
             })));
         self.finding_rows_of_the_whole_change();
-        self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: review.ai_review_stage().action,
-            comment_on_file: None,
-            fold: None,
-            full_diff: None,
-            ignores_whitespace: None,
-            wraps_lines: None,
-            change: None,
-        })));
     }
 
     /// What the AI review found about the change as a whole, under the first screen's text.
     fn finding_rows_of_the_whole_change(&mut self) {
         let findings = self.review.findings_here().to_vec();
-        self.rows.extend(
-            findings
-                .into_iter()
-                .map(|view| finding_row(view, ThreadRowPlace::AfterCode)),
-        );
+        self.rows.extend(findings.into_iter().map(|view| {
+            finding_row(
+                view,
+                ThreadRowPlace::AfterCode,
+                self.review.viewer_picture(),
+            )
+        }));
     }
 
     fn overview_rows(&mut self) {
         self.rows
             .push(PageRow::Overview(Arc::new(self.review.overview_page())));
         self.finding_rows_of_the_whole_change();
-        self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: self.review.ai_review_stage().action,
-            comment_on_file: None,
-            fold: None,
-            full_diff: None,
-            ignores_whitespace: None,
-            wraps_lines: None,
-            change: None,
-        })));
     }
 
     /// A file screen is a step page with no text: its toolbar, the file's boxes, the way on.
     fn file_rows(&mut self, path: &FilePath, page: FilePage) {
         let review = self.review;
         self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: None,
             // A picture has its own button for it.
             comment_on_file: (!page.pieces.iter().any(|piece| piece.is_image))
                 .then(|| path.clone()),
@@ -206,6 +190,7 @@ impl<'a> Builder<'a> {
             }),
             ignores_whitespace: Some(review.display_options().ignores_whitespace()),
             wraps_lines: Some(review.display_options().wraps_lines()),
+            diff_layout: Some(review.display_options().diff_layout()),
             change: page.change,
         })));
         let shown = if page
@@ -226,6 +211,7 @@ impl<'a> Builder<'a> {
             let screen = review.screen().clone();
             let fold = BoxFold {
                 is_folded: review.is_box_folded(&screen, &block.path),
+                is_read: review.is_file_ticked(&block.path),
                 screen,
                 path: block.path.clone(),
             };
@@ -283,7 +269,6 @@ impl<'a> Builder<'a> {
         let has_code = !page.pieces.is_empty();
         let folds = page.is_folded || step.skim || page.is_ticked;
         self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: None,
             comment_on_file: None,
             fold: (folds && has_code).then(|| FoldControl {
                 step: id.clone(),
@@ -296,6 +281,7 @@ impl<'a> Builder<'a> {
             }),
             ignores_whitespace: has_code.then(|| review.display_options().ignores_whitespace()),
             wraps_lines: has_code.then(|| review.display_options().wraps_lines()),
+            diff_layout: has_code.then(|| review.display_options().diff_layout()),
             change: None,
         })));
         let footer = screen_footer(
@@ -316,6 +302,7 @@ impl<'a> Builder<'a> {
             let screen = Screen::Step(id.clone());
             let fold = BoxFold {
                 is_folded: review.is_box_folded(&screen, &block.path),
+                is_read: review.is_section_read(&id, &block.path),
                 screen,
                 path: block.path.clone(),
             };
@@ -330,12 +317,12 @@ impl<'a> Builder<'a> {
         let review = self.review;
         self.rows.push(PageRow::SafetyNetIntro);
         self.rows.push(PageRow::Toolbar(Arc::new(Toolbar {
-            run_ai_review: None,
             comment_on_file: None,
             fold: None,
             full_diff: None,
             ignores_whitespace: Some(review.display_options().ignores_whitespace()),
             wraps_lines: Some(review.display_options().wraps_lines()),
+            diff_layout: Some(review.display_options().diff_layout()),
             change: None,
         })));
         let after_code = self.hang_threads_and_comments(page.threads);
@@ -385,7 +372,11 @@ impl<'a> Builder<'a> {
                 .map_or_else(Vec::new, |place| {
                     self.under_lines.take_comments(&Hangs::of_comment(&place))
                 });
-            self.rows.push(finding_row(view, ThreadRowPlace::AfterCode));
+            self.rows.push(finding_row(
+                view,
+                ThreadRowPlace::AfterCode,
+                self.review.viewer_picture(),
+            ));
             self.hang(comments);
         }
     }
@@ -411,6 +402,7 @@ impl<'a> Builder<'a> {
                 && piece.binary_file.is_none()
         };
         let wraps = self.review.display_options().wraps_lines();
+        let layout = self.review.display_options().diff_layout();
         let labels = self.label_switch(&block);
         let shows_labels = labels
             .as_ref()
@@ -475,9 +467,11 @@ impl<'a> Builder<'a> {
                 ))));
             }
             let first_row = self.rows.len();
-            for line in &hunk.rows {
+            for unit in row_units(&hunk.rows, layout) {
                 if shows_markers
-                    && let Some((piece, is_resumed)) = block.piece_starting_at(&line.location)
+                    && let Some((piece, is_resumed)) = unit
+                        .lines()
+                        .find_map(|line| block.piece_starting_at(&line.location))
                 {
                     // A piece that starts again after one inside it keeps its buttons on its first label only.
                     let marker = if is_resumed {
@@ -490,9 +484,19 @@ impl<'a> Builder<'a> {
                     };
                     self.rows.push(PageRow::PieceMarker(Arc::new(marker)));
                 }
-                let here = self.under_lines.take_at(&line.location);
-                self.rows
-                    .push(PageRow::Line(Arc::new(ShownLine::of(line, wraps))));
+                let here = unit
+                    .lines()
+                    .flat_map(|line| self.under_lines.take_at(&line.location))
+                    .collect();
+                self.rows.push(match unit {
+                    RowUnit::Single(line) => PageRow::Line(Arc::new(ShownLine::of(line, wraps))),
+                    RowUnit::Pair { left, right } => PageRow::LinePair(Arc::new(ShownPair {
+                        left: left
+                            .map(|line| Arc::new(ShownLine::on_side(line, wraps, Side::Base))),
+                        right: right
+                            .map(|line| Arc::new(ShownLine::on_side(line, wraps, Side::Head))),
+                    })),
+                });
                 self.hang(here);
             }
             self.changes.push(PageChange::new(
@@ -597,21 +601,23 @@ impl<'a> Builder<'a> {
     }
 
     /// A folded box keeps its header and the labels of its pieces, so the step still says what it covers.
+    /// It is one change, so the keys can reach it to open it again.
     fn folded_block_rows(
         &mut self,
         block: &FileBlock,
         fold: Option<BoxFold>,
         switch: Option<ViewSwitch>,
     ) {
+        let header_row = self.rows.len();
         if let [piece] = block.pieces.as_slice() {
             self.rows.push(PageRow::PieceHeader(Arc::new(PieceHeading {
                 fold,
-                view: switch,
+                view: switch.clone(),
                 ..heading_of(piece)
             })));
         } else {
             self.rows.push(PageRow::PieceHeader(Arc::new(PieceHeading {
-                view: switch,
+                view: switch.clone(),
                 ..whole_file_heading(block, fold)
             })));
             for piece in block.pieces_in_order() {
@@ -620,6 +626,17 @@ impl<'a> Builder<'a> {
                 self.rows.push(PageRow::PieceMarker(Arc::new(marker)));
             }
         }
+        self.changes.push(PageChange::new(
+            ChangeFile {
+                path: block.path.clone(),
+                view: switch,
+                labels: None,
+            },
+            Vec::new(),
+            &self.changes,
+            header_row..self.rows.len(),
+            (None, None),
+        ));
         self.rows.push(PageRow::PieceEnd);
     }
 
@@ -737,7 +754,11 @@ fn thread_row(view: ThreadView, place: ThreadRowPlace) -> PageRow {
     }
 }
 
-fn finding_row(view: FindingView, place: ThreadRowPlace) -> PageRow {
+fn finding_row(
+    view: FindingView,
+    place: ThreadRowPlace,
+    viewer_picture: Option<Arc<str>>,
+) -> PageRow {
     let can_fix = !view.fix.as_ref().is_some_and(FixState::is_in_progress);
     let can_decide = !view.fix.as_ref().is_some_and(FixState::blocks_decisions);
     let fix_line = view.fix.as_ref().map(|state| match &view.fix_note {
@@ -774,6 +795,7 @@ fn finding_row(view: FindingView, place: ThreadRowPlace) -> PageRow {
             .thread
             .as_ref()
             .map_or_else(|| Arc::from([]), |thread| thread.messages().into()),
+        viewer_picture,
         can_ask_why,
         outdated: view.finding.outdated.map(|outdated| outdated.before.into()),
     }))
@@ -806,7 +828,9 @@ impl UnderLine {
     fn into_row(self, review: &ReviewCore) -> PageRow {
         match self {
             Self::Thread(view) => thread_row(view, ThreadRowPlace::UnderLine),
-            Self::Finding(view) => finding_row(view, ThreadRowPlace::UnderLine),
+            Self::Finding(view) => {
+                finding_row(view, ThreadRowPlace::UnderLine, review.viewer_picture())
+            }
             Self::Queued(queued) => PageRow::QueuedComment(Arc::new(queued)),
             Self::CommentBox(place) => comment_box_row(place, review),
         }

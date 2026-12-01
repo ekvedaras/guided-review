@@ -37,14 +37,20 @@ pub enum Intent {
     ToggleFilesList,
     /// Ticks or unticks the step on screen.
     ToggleRead,
+    /// `X`, on the focused change's file box.
+    ToggleBoxRead,
     ToggleWrapLines,
     ToggleWhitespace,
+    /// `V`, and the palette: the diff side by side, or in one column.
+    ToggleDiffLayout,
     /// `R`, on the focused change's file.
     ToggleRenderedView,
     /// `L`, on the focused change's file.
     TogglePieceLabels,
     /// `O`, on the open screen's boxes.
     ToggleFold,
+    /// `Shift+O`, on the focused change's file box.
+    ToggleBoxFold,
     ToggleJump,
     TogglePrSwitcher,
     /// The PR switcher asked for from outside the window, by a launch from the Desktop entry.
@@ -99,6 +105,7 @@ impl From<PaletteAction> for Intent {
             | PaletteAction::MarkFileUnread => Self::ToggleRead,
             PaletteAction::WrapLines | PaletteAction::StopWrappingLines => Self::ToggleWrapLines,
             PaletteAction::HideWhitespace | PaletteAction::ShowWhitespace => Self::ToggleWhitespace,
+            PaletteAction::SideBySide | PaletteAction::UnifiedDiff => Self::ToggleDiffLayout,
             PaletteAction::ShowPieceLabels | PaletteAction::HidePieceLabels => {
                 Self::TogglePieceLabels
             }
@@ -187,14 +194,17 @@ pub enum ReviewChange {
     ToggleFolder(FolderPath),
     ToggleWrapLines,
     ToggleWhitespace,
+    ToggleDiffLayout,
     MarkDone,
 }
 
-/// What `R` and `L` switch on the focused change's file, which only the page can say.
+/// What `R`, `L`, `Shift+O` and `X` do to the focused change's file or box, which only the page can say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileToggle {
     RenderedView,
     PieceLabels,
+    BoxFold,
+    BoxRead,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -276,11 +286,14 @@ impl Intent {
             | Self::NextUnreadStep
             | Self::NextFinding
             | Self::ToggleRead
+            | Self::ToggleBoxRead
             | Self::MarkDone
             | Self::ToggleWrapLines
+            | Self::ToggleDiffLayout
             | Self::ToggleRenderedView
             | Self::TogglePieceLabels
             | Self::ToggleFold
+            | Self::ToggleBoxFold
             | Self::ToggleDraft
             | Self::ToggleAutoMerge
             | Self::ToggleJump
@@ -366,9 +379,12 @@ impl ReviewCore {
             },
             Intent::ToggleWrapLines => Effect::Change(ReviewChange::ToggleWrapLines),
             Intent::ToggleWhitespace => Effect::Change(ReviewChange::ToggleWhitespace),
+            Intent::ToggleDiffLayout => Effect::Change(ReviewChange::ToggleDiffLayout),
             Intent::ToggleRenderedView => Effect::ToggleFocusedFile(FileToggle::RenderedView),
             Intent::TogglePieceLabels => Effect::ToggleFocusedFile(FileToggle::PieceLabels),
             Intent::ToggleFold => Effect::ToggleScreenFold,
+            Intent::ToggleBoxFold => Effect::ToggleFocusedFile(FileToggle::BoxFold),
+            Intent::ToggleBoxRead => Effect::ToggleFocusedFile(FileToggle::BoxRead),
             Intent::ToggleJump => Effect::Toggle(Overlay::Jump),
             Intent::TogglePrSwitcher => Effect::Toggle(Overlay::PrSwitcher),
             Intent::ShowPrSwitcher => Effect::OpenPrSwitcher,
@@ -483,6 +499,10 @@ impl ReviewCore {
             }
             ReviewChange::ToggleWhitespace => {
                 self.display_options_mut().toggle_ignore_whitespace();
+                Ok(())
+            }
+            ReviewChange::ToggleDiffLayout => {
+                self.display_options_mut().toggle_diff_layout();
                 Ok(())
             }
             ReviewChange::MarkDone => self.mark_done(),

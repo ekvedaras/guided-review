@@ -223,6 +223,7 @@ pub struct FakeHost {
     viewer_is_author: AtomicBool,
     last_review: Mutex<Option<SubmittedReview>>,
     standings: Mutex<Vec<Standing>>,
+    viewer_avatar_url: Mutex<Option<Arc<str>>>,
     /// What the reviewer changed since: GitHub shows it on the next read of the threads.
     resolved_now: Mutex<BTreeMap<ThreadId, bool>>,
     reacted_now: Mutex<BTreeMap<(CommentId, Reaction), bool>>,
@@ -259,6 +260,7 @@ impl FakeHost {
             viewer_is_author: AtomicBool::new(false),
             last_review: Mutex::default(),
             standings: Mutex::default(),
+            viewer_avatar_url: Mutex::default(),
             resolved_now: Mutex::default(),
             reacted_now: Mutex::default(),
             edited_now: Mutex::default(),
@@ -401,6 +403,11 @@ impl FakeHost {
         self
     }
 
+    pub fn with_viewer_avatar(self, url: &str) -> Self {
+        *self.viewer_avatar_url.lock().unwrap() = Some(url.into());
+        self
+    }
+
     pub fn with_last_review(self, review: SubmittedReview) -> Self {
         *self.last_review.lock().unwrap() = Some(review);
         self
@@ -518,6 +525,11 @@ impl FakeHost {
 }
 
 impl PullsOfBranchPort for FakeHost {
+    fn viewer_avatar_url(&self, _repo: &HostedRepo) -> Result<Option<Arc<str>>, HostError> {
+        self.fail_if_public_reads_fail()?;
+        Ok(self.viewer_avatar_url.lock().unwrap().clone())
+    }
+
     fn open_pull_of_branch(
         &self,
         repo: &HostedRepo,
@@ -988,6 +1000,7 @@ impl ReviewWritesPort for FakeHost {
     fn reviews(&self, _pr: &PullRequestUrl) -> Result<PullRequestReviews, HostError> {
         self.fail_if_reads_fail()?;
         Ok(PullRequestReviews {
+            viewer_avatar_url: self.viewer_avatar_url.lock().unwrap().clone(),
             viewer_last: self.last_review.lock().unwrap().clone(),
             standings: self.standings.lock().unwrap().clone(),
         })

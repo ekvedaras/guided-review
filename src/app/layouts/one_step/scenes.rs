@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use super::OneStepLayout;
+
 use super::issue_card::IssueHover;
 use crate::app::components::diff_view::RowGesture;
 use crate::app::components::finding_view::FindingBox;
@@ -18,13 +19,13 @@ use crate::app::components::pr_switcher::PrSwitching;
 use crate::app::components::toast_stack::{ToastShelf, Toaster};
 use crate::app::opening_window_size;
 use crate::app::review_session::{ReviewSession, StagedReReview};
-use crate::app::snapshots::{Camera, StagedFinishReview, StagedGallery, sample_pr};
+use crate::app::snapshots::{
+    Camera, StagedFinishReview, StagedGallery, sample_pr, staged_files, staged_lookup,
+};
 use crate::app::updater::Updates;
 use crate::file_path::FilePath;
 use crate::findings::FindingId;
 use crate::issue::{IssueLink, IssueUrl};
-use crate::line_number::LineNumber;
-use crate::navigation::{Definition, DefinitionKind, Lookup, Place, Reach, Usage};
 use crate::pull_request::RepoName;
 use crate::review_subject::{BranchName, ReviewSubject};
 use crate::update::running_build;
@@ -131,11 +132,20 @@ enum Scene {
     JumpPaletteScrolled,
     TitleBarWide,
     TitleBarTight,
+    SideBySide,
+    /// Side by side with long lines wrapped, so the two halves of a pair differ in height.
+    SideBySideWrapped,
+    SettingsCodeLook,
+    BoxRead,
+    /// A station card whose state is still being worked: icon tile, name, shimmering state and buttons on one line.
+    StationWorking,
 }
 
 impl Scene {
-    const ALL: [Self; 82] = [
+    const ALL: [Self; 87] = [
         Self::Settings,
+        Self::SettingsCodeLook,
+        Self::StationWorking,
         Self::JumpPalette,
         Self::PrSwitcher,
         Self::FinishReview,
@@ -217,6 +227,9 @@ impl Scene {
         Self::JumpPaletteScrolled,
         Self::TitleBarWide,
         Self::TitleBarTight,
+        Self::SideBySide,
+        Self::SideBySideWrapped,
+        Self::BoxRead,
     ];
 
     fn file_name(self) -> &'static str {
@@ -303,6 +316,11 @@ impl Scene {
             Self::JumpPaletteScrolled => "102-jump-palette-scrolled",
             Self::TitleBarWide => "103-title-bar-wide",
             Self::TitleBarTight => "104-title-bar-tight",
+            Self::SideBySide => "105-side-by-side",
+            Self::SideBySideWrapped => "106-side-by-side-wrapped",
+            Self::SettingsCodeLook => "107-settings-code-look",
+            Self::BoxRead => "108-box-read",
+            Self::StationWorking => "109-station-working",
         }
     }
 
@@ -549,7 +567,7 @@ async fn hover_a_name(
     cx.update(|window, cx| window.dispatch_event(move_to(point(px(-1000.), px(-1000.))), cx))?;
     layout.update(cx, |layout, cx| layout.stage_name_card(under, word, cx))?;
     camera.take("96-name-card", cx).await?;
-    let pane = layout.update(cx, |layout, _| layout.name_card_code_scroll.clone())?;
+    let pane = layout.update(cx, |layout, _| layout.name_card_code.handle().clone())?;
     swipe_the_code_pane(
         camera,
         &pane,
@@ -802,7 +820,7 @@ impl OneStepLayout {
         })
     }
 
-    /// A skim step folds its boxes; the scene shows the rendered file, so its box is opened.
+    /// A read step folds its boxes; the scene shows the rendered file, so its box is opened.
     fn open_box(&mut self, path: &FilePath, cx: &mut Context<Self>) {
         let fold = self.row_of_box(path, cx).and_then(|row| {
             match self.session.read(cx).rows().row(row)? {
@@ -861,7 +879,7 @@ impl OneStepLayout {
         }
     }
 
-    /// A read or skim step folds its boxes, and a folded box has no labels to toggle.
+    /// A read step folds its boxes, and a folded box has no labels to toggle.
     fn open_every_box(&mut self, cx: &mut Context<Self>) {
         let folded: Vec<_> = {
             let rows = self.session.read(cx).rows();
@@ -907,11 +925,39 @@ impl OneStepLayout {
         })
     }
 
+    /// The first screen with a removed line, left on screen; gives the row of that line.
+    fn go_to_first_removed_line(&mut self, cx: &mut Context<Self>) -> usize {
+        self.change_review(cx, |review| review.go_to_summary());
+        for _ in 0..MAX_SCREENS {
+            let rows = self.session.read(cx).rows();
+            let removed = (0..rows.len()).find(|index| {
+                rows.line_on(*index, None)
+                    .is_some_and(|line| line.kind == LineKind::Removed)
+            });
+            if let Some(row) = removed {
+                return row;
+            }
+            if !self.change_review(cx, |review| review.go_forward()) {
+                break;
+            }
+        }
+        0
+    }
+
+    fn go_to_last_screen(&mut self, cx: &mut Context<Self>) {
+        self.change_review(cx, |review| review.go_to_summary());
+        for _ in 0..MAX_SCREENS {
+            if !self.change_review(cx, |review| review.go_forward()) {
+                break;
+            }
+        }
+    }
+
     fn added_lines(&self, count: usize, cx: &App) -> Vec<(usize, LineLocation)> {
         let rows = self.session.read(cx).rows();
         (0..rows.len())
             .filter_map(|index| {
-                let line = rows.line(index)?;
+                let line = rows.line_on(index, None)?;
                 (line.kind == LineKind::Added).then(|| (index, line.location.clone()))
             })
             .take(count)
@@ -926,7 +972,7 @@ impl OneStepLayout {
             self.added_lines(usize::MAX, cx)
                 .into_iter()
                 .find_map(|(row, location)| {
-                    let line = rows.line(row)?;
+                    let line = rows.line_on(row, None)?;
                     let under = line
                         .code
                         .char_indices()
@@ -978,6 +1024,18 @@ impl OneStepLayout {
     }
 
     fn stage(&mut self, scene: Scene, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(
+            scene,
+            Scene::Settings
+                | Scene::SettingsEdited
+                | Scene::SettingsEditedEnd
+                | Scene::SettingsKeys
+                | Scene::SettingsMoreLines
+                | Scene::SettingsComments
+                | Scene::SettingsCodeLook
+        ) {
+            crate::app::components::settings_panel::SettingsPanel::forget_where_left(cx);
+        }
         match scene {
             Scene::Settings => self
                 .settings
@@ -1095,6 +1153,43 @@ impl OneStepLayout {
                     .unwrap_or_else(|| self.screen_list.item_count() / 2);
                 self.scroll_to_row(row);
             }
+            Scene::SettingsCodeLook => self.settings.update(cx, |settings, cx| {
+                settings.open(window, cx);
+                settings.stage_page(crate::viewer::SettingsPage::Code, cx);
+                settings.stage_code_look(cx);
+            }),
+            Scene::StationWorking => {
+                self.session.update(cx, |session, cx| {
+                    session.stage_station(
+                        Some(Station::new(
+                            StationKind::Tour,
+                            StationHealth::Working,
+                            "being written",
+                        )),
+                        cx,
+                    );
+                });
+                self.picked_station = Some(StationKind::Tour);
+            }
+            Scene::BoxRead => {
+                self.go_to_last_screen(cx);
+                self.change_review(cx, |review| {
+                    review.focus_next_change();
+                    review.toggle_focused_box_read().ok();
+                });
+                self.scroll_to_row(0);
+            }
+            Scene::SideBySide | Scene::SideBySideWrapped => {
+                let first_removed = self.go_to_first_removed_line(cx);
+                self.change_review(cx, |review| {
+                    let options = review.display_options_mut();
+                    options.toggle_diff_layout();
+                    if scene == Scene::SideBySideWrapped {
+                        options.toggle_wrap_lines();
+                    }
+                });
+                self.scroll_to_row(first_removed.saturating_sub(3));
+            }
             Scene::FocusedChange => {
                 let row = self.change_review(cx, |review| {
                     review.focus_next_change();
@@ -1149,9 +1244,10 @@ impl OneStepLayout {
                     review.go_forward();
                     review.go_forward();
                 });
-                let list = self.session.read(cx).review().files_list();
+                let session = self.session.read(cx);
+                let (list, source) = (session.review().files_list(), session.code_source());
                 self.files_list
-                    .update(cx, |sheet, cx| sheet.toggle(list, window, cx));
+                    .update(cx, |sheet, cx| sheet.toggle(list, source, window, cx));
                 if scene == Scene::FilesListSearch {
                     self.files_list
                         .update(cx, |sheet, cx| sheet.stage_query("viewer set", window, cx));
@@ -1472,7 +1568,8 @@ impl OneStepLayout {
             | Scene::SettingsEditedEnd
             | Scene::SettingsKeys
             | Scene::SettingsMoreLines
-            | Scene::SettingsComments => self
+            | Scene::SettingsComments
+            | Scene::SettingsCodeLook => self
                 .settings
                 .update(cx, |settings, cx| settings.close(window, cx)),
             Scene::JumpPalette
@@ -1484,6 +1581,11 @@ impl OneStepLayout {
             Scene::PrSwitcher | Scene::PrSwitcherEnd => self
                 .pr_switcher
                 .update(cx, |switcher, cx| switcher.close(window, cx)),
+            Scene::StationWorking => {
+                self.session
+                    .update(cx, |session, cx| session.stage_station(None, cx));
+                self.picked_station = None;
+            }
             Scene::FinishReview => {
                 self.session.update(cx, |session, cx| {
                     session.type_in(&TextBox::FinishBody, "", cx);
@@ -1512,6 +1614,9 @@ impl OneStepLayout {
                 window.focus(&self.focus, cx);
             }
             Scene::SwitchingVeil => {}
+            Scene::BoxRead => {
+                self.change_review(cx, |review| review.toggle_focused_box_read().ok());
+            }
             Scene::LoadingScreen => {
                 let active = cx.global::<PrSwitching>().active.clone();
                 active.update(cx, |active, cx| {
@@ -1527,6 +1632,15 @@ impl OneStepLayout {
                 self.scroll_to_row(0);
             }
             Scene::PieceLabelsShown | Scene::PieceLabelsHidden => self.go_to_first_open_code(cx),
+            Scene::SideBySide | Scene::SideBySideWrapped => {
+                self.change_review(cx, |review| {
+                    let options = review.display_options_mut();
+                    options.toggle_diff_layout();
+                    if scene == Scene::SideBySideWrapped {
+                        options.toggle_wrap_lines();
+                    }
+                });
+            }
             Scene::Toasts => {
                 if let Some(toaster) = cx.try_global::<Toaster>().cloned() {
                     toaster.0.update(cx, ToastShelf::clear);
@@ -1744,179 +1858,6 @@ impl OneStepLayout {
                 session.type_in(&draft, "Should a blank value be refused here?", cx);
             }
         });
-    }
-}
-
-/// The enum's own file, so the card's code pane has a body to show beside the lists.
-fn staged_files(lookup: &Lookup) -> Vec<(FilePath, String)> {
-    const ENUM: &str = r"<?php
-
-declare(strict_types=1);
-
-namespace App\Models\Enum\Subscriptions;
-
-use Acme\Support\Contracts\HasColor;
-use Acme\Support\Contracts\HasLabel;
-use JsonSerializable;
-
-/** Where a scheduled renewal is in its life. */
-#[Entity]
-#[Table('renewals')]
-enum SubscriptionRenewalStatus: string implements HasLabel, HasColor, JsonSerializable
-{
-    case PENDING = 'pending';
-    case WAITING_FOR_APPROVAL = 'waiting_for_approval';
-    case REJECTED = 'rejected';
-    case CANCELLED = 'cancelled';
-    case RENEWED = 'renewed';
-
-    public function getLabel(): string
-    {
-        // The label a customer reads in the renewal reminder email, the account page and the invoice footer.
-        return match ($this) {
-            self::PENDING => 'Planned',
-            self::WAITING_FOR_APPROVAL => 'Waiting for approval',
-            self::REJECTED => 'Rejected',
-            self::CANCELLED => 'Called off',
-            self::RENEWED => 'Renewed',
-        };
-    }
-
-    public function jsonSerialize(): string
-    {
-        return $this->value;
-    }
-}
-";
-    lookup
-        .definitions
-        .iter()
-        .map(|definition| definition.place.path.clone())
-        .filter(|path| {
-            std::path::Path::new(path.as_str())
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("php"))
-        })
-        .map(|path| {
-            (
-                path,
-                ENUM.replace("SubscriptionRenewalStatus", lookup.word.as_str()),
-            )
-        })
-        .chain(first_usage_file(lookup))
-        .collect()
-}
-
-/// The file the card lists first, holding its usages at their lines, so a usage's pane has code.
-fn first_usage_file(lookup: &Lookup) -> Option<(FilePath, String)> {
-    let path = first_usage_path(lookup)?;
-    let mut lines = vec!["<?php".to_owned()];
-    for usage in lookup
-        .usages
-        .iter()
-        .filter(|usage| usage.place.path == path)
-    {
-        let index = usize::try_from(usage.place.line.get()).ok()? - 1;
-        if lines.len() <= index {
-            lines.resize(index + 1, String::new());
-        }
-        if let Some(line) = lines.get_mut(index) {
-            *line = format!("        {}", usage.text);
-        }
-    }
-    Some((path, lines.join("\n") + "\n"))
-}
-
-/// The card lists usage files by path, as none of the staged ones is in the PR.
-fn first_usage_path(lookup: &Lookup) -> Option<FilePath> {
-    lookup
-        .usages
-        .iter()
-        .map(|usage| usage.place.path.clone())
-        .min()
-}
-
-/// A PHP enum used all over a big repo, with a same-named TypeScript enum.
-fn staged_lookup(hovered: &HoveredName) -> Lookup {
-    const FOLDERS: [&str; 6] = [
-        "app/Domain/Subscriptions/Actions",
-        "app/Http/Controllers/Api/V2/Subscriptions",
-        "app/Models/Subscriptions/Scopes",
-        "tests/Feature/Domain/Subscriptions",
-        "resources/js/features/subscriptions/components",
-        "database/migrations",
-    ];
-    const FILES: [&str; 7] = [
-        "UpdateSubscription.php",
-        "Subscription.php",
-        "ListSubscriptionRenewals.php",
-        "CancelSubscriptionTest.php",
-        "ScheduleItemRow.tsx",
-        "SubscriptionRenewalFactory.php",
-        "RescheduleRenewals.php",
-    ];
-    const LINES: [&str; 4] = [
-        "use App\\Models\\Enum\\Subscriptions\\{word};",
-        "->where('status', {word}::PENDING)",
-        "return collect([{word}::PENDING, {word}::WAITING_FOR_APPROVAL, {word}::CANCELLED])->contains($this->status);",
-        "$items = $subscription->renewals()->whereIn('status', [{word}::PENDING, {word}::REJECTED]);",
-    ];
-    let word = &hovered.word;
-    let line = |number: u32| LineNumber::try_from(number).unwrap_or(LineNumber::FIRST);
-    let place = |path: &str, number: u32| Place {
-        path: FilePath::new(path).unwrap_or_else(|_| hovered.at.path.clone()),
-        line: line(number),
-    };
-    let mut usages = Vec::new();
-    for file in 0..41_usize {
-        let folder = FOLDERS
-            .get(file % FOLDERS.len())
-            .copied()
-            .unwrap_or_default();
-        let name = FILES.get(file % FILES.len()).copied().unwrap_or_default();
-        let path = format!("{folder}/{}/{name}", file / FILES.len());
-        for (n, template) in LINES
-            .iter()
-            .cycle()
-            .take(if file < 14 { 16 } else { 15 })
-            .enumerate()
-        {
-            usages.push(Usage {
-                place: place(&path, u32::try_from(7 + n * 3).unwrap_or(7)),
-                text: template.replace("{word}", word.as_str()).into(),
-            });
-        }
-    }
-    Lookup {
-        word: word.clone(),
-        definitions: vec![
-            Definition {
-                name: word.clone(),
-                kind: DefinitionKind::Enum,
-                place: place("app/Models/Enum/Subscriptions/SubscriptionRenewalStatus.php", 14),
-                signature: format!(
-                    "enum {word}: string implements HasLabel, HasColor, JsonSerializable"
-                )
-                .into(),
-                signature_origin: Arc::from([]),
-                doc: Some(
-                    "Where a scheduled renewal is in its life, from the week it is planned to the day it is renewed or called off. Drives the badge in the schedule."
-                        .into(),
-                ),
-            },
-            Definition {
-                name: word.clone(),
-                kind: DefinitionKind::Enum,
-                place: place("resources/js/features/subscriptions/types/subscription-renewal-status.ts", 3),
-                signature: format!("export enum {word}").into(),
-                signature_origin: Arc::from([]),
-                doc: None,
-            },
-        ],
-        usages: Arc::from(usages),
-        reach: Reach::ChangedFiles,
-        cut_short: false,
-        on_disk_files: Arc::new([]),
     }
 }
 
