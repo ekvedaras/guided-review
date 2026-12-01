@@ -71,7 +71,7 @@ fn changed_on_disk() -> DiskNews {
 }
 
 #[test]
-fn a_folder_left_as_it_was_snapshotted_says_nothing_and_only_it_the_branchs_pr_and_the_local_threads_are_read_on_focus()
+fn a_folder_left_as_it_was_snapshotted_says_nothing_and_only_it_the_branchs_pr_the_reviewers_picture_and_the_local_threads_are_read_on_focus()
  {
     let feature = Feature::with_work_in_progress();
     let mut opened = feature.open();
@@ -83,6 +83,7 @@ fn a_folder_left_as_it_was_snapshotted_says_nothing_and_only_it_the_branchs_pr_a
         [
             WorkKind::CheckWorkingTree,
             WorkKind::LookUpPullOfBranch,
+            WorkKind::LookUpViewerPicture,
             WorkKind::PullThreads
         ]
     );
