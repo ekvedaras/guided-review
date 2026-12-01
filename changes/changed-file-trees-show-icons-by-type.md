@@ -1,1 +1,1 @@
-The Files list and the basic sidebar show a file-type icon for each file, with a small badge for read or unread.
+The Files list and basic sidebar show an icon per file type, with a read or unread badge.
