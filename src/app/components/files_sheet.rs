@@ -429,6 +429,7 @@ impl FilesSheet {
                 .child("A folder: Return or a click folds it.")
                 .into_any_element();
         };
+        let code_names_the_file = matches!(code, Some(FileCode::Lines(_)));
         let places = div()
             .id("files-places")
             .flex_none()
@@ -438,13 +439,15 @@ impl FilesSheet {
             .flex()
             .flex_col()
             .gap(colors.sizes.space.s2)
-            .child(
-                div()
-                    .font_family(colors.fonts.code)
-                    .with_text_size(colors.sizes.text.caption)
-                    .text_color(colors.muted_text)
-                    .child(file.path.to_string()),
-            )
+            .when(!code_names_the_file, |places| {
+                places.child(
+                    div()
+                        .font_family(colors.fonts.code)
+                        .with_text_size(colors.sizes.text.caption)
+                        .text_color(colors.muted_text)
+                        .child(file.path.to_string()),
+                )
+            })
             .child(
                 div()
                     .pt(colors.sizes.space.s2)

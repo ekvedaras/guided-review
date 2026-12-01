@@ -240,8 +240,14 @@ impl SettingsPanel {
             colors,
             "Theme",
             div(),
-            Segmented::new("code-theme", SegmentLayout::Column, segments)
-                .picked(CodeTheme::ALL.iter().position(|theme| *theme == chosen)),
+            Segmented::new(
+                "code-theme",
+                SegmentLayout::Row {
+                    segment_width: px(92.),
+                },
+                segments,
+            )
+            .picked(CodeTheme::ALL.iter().position(|theme| *theme == chosen)),
         )
     }
 
