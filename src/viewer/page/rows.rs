@@ -114,6 +114,8 @@ pub struct FindingRow {
     pub can_answer_fix: bool,
     /// Ask why: the questions and the review agent's answers, oldest first.
     pub thread: Arc<[WhyMessage]>,
+    /// The reviewer's picture on the host, beside their own words in `thread`.
+    pub viewer_picture: Option<Arc<str>>,
     /// Where the latest question is, once one was asked.
     pub asked: Option<Arc<str>>,
     /// False while a question waits for its answer.

@@ -19,17 +19,23 @@ pub struct UsedFinding {
     pub fix: Option<Arc<str>>,
     /// Ask why and fix requests on it, oldest first.
     pub talk: Arc<[WhyMessage]>,
+    /// The reviewer's picture on the host, beside their own words in `talk`.
+    pub viewer_picture: Option<Arc<str>>,
 }
 
 /// Reads, for each thread, the findings its comment was made from.
 #[derive(Clone, Copy)]
 pub(super) struct FindingsOfThreads<'a> {
     state: &'a ReviewState,
+    viewer_picture: Option<&'a Arc<str>>,
 }
 
 impl<'a> FindingsOfThreads<'a> {
-    pub const fn of(state: &'a ReviewState) -> Self {
-        Self { state }
+    pub const fn of(state: &'a ReviewState, viewer_picture: Option<&'a Arc<str>>) -> Self {
+        Self {
+            state,
+            viewer_picture,
+        }
     }
 
     pub fn of_thread(self, thread: &ThreadId) -> Vec<UsedFinding> {
@@ -49,6 +55,7 @@ impl<'a> FindingsOfThreads<'a> {
                     .finding_threads()
                     .thread_of(&finding.id)
                     .map_or_else(|| Arc::from([]), |talk| talk.messages().into()),
+                viewer_picture: self.viewer_picture.cloned(),
             })
             .collect()
     }

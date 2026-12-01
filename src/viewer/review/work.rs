@@ -61,6 +61,14 @@ impl ReviewCore {
                 repo: self.local_facts.as_ref()?.origin.clone()?,
                 branch: self.subject.local()?.branch().clone(),
             },
+            // A PR review has it from the PR's reviews.
+            WorkKind::LookUpViewerPicture => {
+                self.subject.local()?;
+                if self.viewer_avatar_url.is_some() {
+                    return None;
+                }
+                Job::LookUpViewerPicture(self.local_facts.as_ref()?.origin.clone()?)
+            }
             WorkKind::LookUpHeadBranch => {
                 Job::LookUpHeadBranch(self.branch_link.head_branch_to_look_up()?.clone())
             }
@@ -160,6 +168,10 @@ impl ReviewCore {
                     self.work.want_in(WorkKind::LookUpPullOfBranch, wait);
                 }
             }
+            Done::ViewerPicture(Ok(Some(url))) => {
+                self.viewer_avatar_url = Some(url);
+                self.place_threads();
+            }
             Done::HeadBranch(branch) => {
                 if let Some(wait) = self.branch_link.head_branch_looked_up(branch) {
                     self.work.want_in(WorkKind::LookUpHeadBranch, wait);
@@ -176,7 +188,11 @@ impl ReviewCore {
             // Like the issue button, the origin is no cause for a warning: a failed read keeps the last answer.
             Done::PrOrigin(Ok(origin)) => self.pr_origin = Some(origin),
             Done::IssueDetails(Ok(read)) => self.related_issues.details_say(read),
-            Done::RelatedIssues(Err(_)) | Done::PrOrigin(Err(_)) | Done::IssueDetails(Err(_)) => {}
+            // Nor is the reviewer's picture: without it their words keep their letter.
+            Done::RelatedIssues(Err(_))
+            | Done::PrOrigin(Err(_))
+            | Done::IssueDetails(Err(_))
+            | Done::ViewerPicture(Ok(None) | Err(_)) => {}
             Done::SyncViewed(outcome) => {
                 self.apply_sync(outcome).ok();
             }

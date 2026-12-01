@@ -58,6 +58,10 @@ pub trait PullsOfBranchPort: Send + Sync {
         &self,
         pr: &PullRequestUrl,
     ) -> Result<Option<BranchName>, HostError>;
+
+    /// The signed-in reviewer's picture on the host of `repo`, for their own words in a local review
+    /// of a branch of it, which has no PR whose reviews would give it.
+    fn viewer_avatar_url(&self, repo: &HostedRepo) -> Result<Option<Arc<str>>, HostError>;
 }
 
 /// The open PRs the reviewer has something to do with, for the PR switcher.

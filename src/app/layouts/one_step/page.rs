@@ -287,7 +287,7 @@ impl OneStepLayout {
                         on_cancel: Self::give_up_why_question,
                     },
                 );
-                let card = finding_card(&colors, &finding, question, actions);
+                let card = finding_card(&colors, &finding, question, actions, cx);
                 match finding.place {
                     ThreadRowPlace::UnderLine => hung_row().child(card).into_any_element(),
                     ThreadRowPlace::AfterCode => div()

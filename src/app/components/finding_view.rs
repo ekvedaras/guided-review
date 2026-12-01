@@ -11,6 +11,7 @@ use gpui::{
 
 use crate::viewer::{KeyCap, Modifier};
 
+use super::avatar::avatar_circle;
 use super::card::card;
 use super::chip::chip;
 use super::icon::Icon;
@@ -39,39 +40,53 @@ pub fn finding_chips(colors: &Colors, severity: Severity) -> [Div; 2] {
     ]
 }
 
+/// Beside "You" in the talk on a finding: as tall as the caption it sits by.
+const TALK_AVATAR_SIZE: f32 = 14.;
+
 /// Ask why and the fix requests on a finding, oldest first, each under who said it.
-pub fn talk<'a>(
-    colors: &'a Colors,
-    id: &'a FindingId,
-    said: &'a [WhyMessage],
-) -> impl Iterator<Item = Div> + 'a {
-    said.iter().enumerate().map(move |(at, said)| {
-        let who = match said.author {
-            WhyAuthor::Reviewer => "You",
-            WhyAuthor::ReviewAgent => "Review agent",
-            WhyAuthor::TourAgent => "Tour agent",
-        };
-        div()
-            .pl(colors.sizes.space.s3)
-            .border_l_2()
-            .border_color(colors.border)
-            .flex()
-            .flex_col()
-            .gap(colors.sizes.space.s0p5)
-            .child(
-                div()
-                    .with_text_size(colors.sizes.text.caption)
-                    .text_color(colors.muted_text)
-                    .child(who),
-            )
-            .child(
-                MarkdownView::new(
-                    format!("finding-{id}-why-{at}"),
-                    parsed_markdown(&said.body),
+pub fn talk(
+    colors: &Colors,
+    id: &FindingId,
+    said: &[WhyMessage],
+    viewer_picture: Option<&str>,
+    cx: &mut App,
+) -> Vec<Div> {
+    said.iter()
+        .enumerate()
+        .map(|(at, said)| {
+            let who = match said.author {
+                WhyAuthor::Reviewer => "You",
+                WhyAuthor::ReviewAgent => "Review agent",
+                WhyAuthor::TourAgent => "Tour agent",
+            };
+            let picture = (said.author == WhyAuthor::Reviewer && viewer_picture.is_some())
+                .then(|| avatar_circle(colors, who, viewer_picture, TALK_AVATAR_SIZE, cx));
+            div()
+                .pl(colors.sizes.space.s3)
+                .border_l_2()
+                .border_color(colors.border)
+                .flex()
+                .flex_col()
+                .gap(colors.sizes.space.s0p5)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(colors.sizes.space.s1p5)
+                        .with_text_size(colors.sizes.text.caption)
+                        .text_color(colors.muted_text)
+                        .children(picture)
+                        .child(who),
                 )
-                .into_element(),
-            )
-    })
+                .child(
+                    MarkdownView::new(
+                        format!("finding-{id}-why-{at}"),
+                        parsed_markdown(&said.body),
+                    )
+                    .into_element(),
+                )
+        })
+        .collect()
 }
 
 /// `actions` are the buttons that decide the finding, which the layout makes because their clicks are its.
@@ -81,6 +96,7 @@ pub fn finding_card(
     row: &FindingRow,
     question: Option<AnyElement>,
     actions: impl IntoElement,
+    cx: &mut App,
 ) -> Div {
     card(colors)
         .m(colors.sizes.space.s2)
@@ -116,7 +132,13 @@ pub fn finding_card(
                 .text_color(colors.muted_text)
                 .child(line.to_string())
         }))
-        .children(talk(colors, &row.id, &row.thread))
+        .children(talk(
+            colors,
+            &row.id,
+            &row.thread,
+            row.viewer_picture.as_deref(),
+            cx,
+        ))
         .children(row.asked.as_ref().map(|line| {
             div()
                 .with_text_size(colors.sizes.text.body)

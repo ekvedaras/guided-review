@@ -427,6 +427,7 @@ fn a_local_review_reads_and_sends_nothing_on_github_whatever_the_reviewer_does()
         [
             WorkKind::CheckWorkingTree,
             WorkKind::LookUpPullOfBranch,
+            WorkKind::LookUpViewerPicture,
             WorkKind::PullThreads
         ]
     );
@@ -435,6 +436,7 @@ fn a_local_review_reads_and_sends_nothing_on_github_whatever_the_reviewer_does()
         [
             WorkKind::CheckWorkingTree,
             WorkKind::LookUpPullOfBranch,
+            WorkKind::LookUpViewerPicture,
             WorkKind::PullThreads
         ]
     );

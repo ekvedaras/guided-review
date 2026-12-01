@@ -525,6 +525,11 @@ impl FakeHost {
 }
 
 impl PullsOfBranchPort for FakeHost {
+    fn viewer_avatar_url(&self, _repo: &HostedRepo) -> Result<Option<Arc<str>>, HostError> {
+        self.fail_if_public_reads_fail()?;
+        Ok(self.viewer_avatar_url.lock().unwrap().clone())
+    }
+
     fn open_pull_of_branch(
         &self,
         repo: &HostedRepo,

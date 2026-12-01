@@ -69,6 +69,10 @@ impl PullsOfBranchPort for EveryHost {
     ) -> Result<Option<BranchName>, HostError> {
         self.adapter(pr.host).pull_request_head_branch(pr)
     }
+
+    fn viewer_avatar_url(&self, repo: &HostedRepo) -> Result<Option<Arc<str>>, HostError> {
+        self.adapter(repo.host).viewer_avatar_url(repo)
+    }
 }
 
 impl RelevantPullRequestsPort for EveryHost {

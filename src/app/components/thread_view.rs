@@ -6,11 +6,9 @@ use std::sync::Arc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, img,
-    px,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use crate::app::avatar_pictures::AvatarPictures;
 use crate::app::code_links::open_link;
 use crate::app::components::overlay::popover;
 use crate::viewer::{
@@ -19,6 +17,7 @@ use crate::viewer::{
     ThreadComment, ThreadId, ThreadView,
 };
 
+use super::avatar::avatar_circle;
 use super::button::{ButtonKind, ButtonSize, button, chord_keys, icon_button, icon_label_button};
 use super::card::card;
 use super::chip::chip;
@@ -224,7 +223,7 @@ impl ThreadElement {
 
     /// What was said about each finding the thread was made from before it was used: the fix asked for
     /// and the Ask why talk.
-    fn finding_history(&self, colors: &Colors) -> Option<gpui::Div> {
+    fn finding_history(&self, colors: &Colors, cx: &mut App) -> Option<gpui::Div> {
         let told: Vec<_> = self
             .view
             .from_findings
@@ -255,7 +254,13 @@ impl ThreadElement {
                                 .child(line.to_string())
                         })
                         .into_iter()
-                        .chain(talk(colors, &used.id, &used.talk))
+                        .chain(talk(
+                            colors,
+                            &used.id,
+                            &used.talk,
+                            used.viewer_picture.as_deref(),
+                            cx,
+                        ))
                 })),
         )
     }
@@ -959,41 +964,6 @@ pub fn author_avatar(
         .into_any_element()
 }
 
-/// A person's picture as a circle, or their first letter in one while it downloads or when it cannot.
-pub fn avatar_circle(
-    colors: &Colors,
-    login: &str,
-    avatar_url: Option<&str>,
-    size: f32,
-    cx: &mut App,
-) -> AnyElement {
-    let circle = div()
-        .flex_none()
-        .size(px(size))
-        .rounded_full()
-        .overflow_hidden();
-    let picture = avatar_url.and_then(|url| AvatarPictures::picture(url, cx));
-    match picture {
-        Some(picture) => circle
-            .child(img(picture).size_full().rounded_full())
-            .into_any_element(),
-        None => circle
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(colors.subtle_border)
-            .with_text_size(colors.sizes.text.caption)
-            .text_color(colors.muted_text)
-            .child(
-                login
-                    .chars()
-                    .next()
-                    .map_or_default(|first| first.to_uppercase().collect::<String>()),
-            )
-            .into_any_element(),
-    }
-}
-
 const AVATAR_SIZE: f32 = 20.;
 const AGENT_PERSON_SIZE: f32 = 10.;
 
@@ -1043,7 +1013,7 @@ impl RenderOnce for ThreadElement {
             .first()
             .map_or_default(ThreadComment::shown_author);
         let marks = self.marks(&colors);
-        let finding_history = self.finding_history(&colors);
+        let finding_history = self.finding_history(&colors, cx);
         let summary = format!(
             "{}{} · {first_author} · {comment_count} comment{}",
             if marks.is_empty() { "Thread · " } else { "" },

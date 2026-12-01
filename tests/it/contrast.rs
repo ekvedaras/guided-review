@@ -290,10 +290,16 @@ fn a_code_theme_picked_replaces_an_omarchy_theme_s_code_colours_and_the_default_
     let theme = Theme::Omarchy(DARK);
     let desktop = theme.colors();
     let picked = theme.colors_coded(CodeTheme::Gruvbox);
-    assert_ne!(desktop.code(Capture::Keyword), picked.code(Capture::Keyword));
+    assert_ne!(
+        desktop.code(Capture::Keyword),
+        picked.code(Capture::Keyword)
+    );
     assert_ne!(desktop.added_line, picked.added_line);
     let default = theme.colors_coded(CodeTheme::Default);
-    assert_eq!(desktop.code(Capture::Keyword), default.code(Capture::Keyword));
+    assert_eq!(
+        desktop.code(Capture::Keyword),
+        default.code(Capture::Keyword)
+    );
 }
 
 #[test]

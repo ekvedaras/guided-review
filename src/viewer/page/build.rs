@@ -161,11 +161,13 @@ impl<'a> Builder<'a> {
     /// What the AI review found about the change as a whole, under the first screen's text.
     fn finding_rows_of_the_whole_change(&mut self) {
         let findings = self.review.findings_here().to_vec();
-        self.rows.extend(
-            findings
-                .into_iter()
-                .map(|view| finding_row(view, ThreadRowPlace::AfterCode)),
-        );
+        self.rows.extend(findings.into_iter().map(|view| {
+            finding_row(
+                view,
+                ThreadRowPlace::AfterCode,
+                self.review.viewer_picture(),
+            )
+        }));
     }
 
     fn overview_rows(&mut self) {
@@ -370,7 +372,11 @@ impl<'a> Builder<'a> {
                 .map_or_else(Vec::new, |place| {
                     self.under_lines.take_comments(&Hangs::of_comment(&place))
                 });
-            self.rows.push(finding_row(view, ThreadRowPlace::AfterCode));
+            self.rows.push(finding_row(
+                view,
+                ThreadRowPlace::AfterCode,
+                self.review.viewer_picture(),
+            ));
             self.hang(comments);
         }
     }
@@ -748,7 +754,11 @@ fn thread_row(view: ThreadView, place: ThreadRowPlace) -> PageRow {
     }
 }
 
-fn finding_row(view: FindingView, place: ThreadRowPlace) -> PageRow {
+fn finding_row(
+    view: FindingView,
+    place: ThreadRowPlace,
+    viewer_picture: Option<Arc<str>>,
+) -> PageRow {
     let can_fix = !view.fix.as_ref().is_some_and(FixState::is_in_progress);
     let can_decide = !view.fix.as_ref().is_some_and(FixState::blocks_decisions);
     let fix_line = view.fix.as_ref().map(|state| match &view.fix_note {
@@ -785,6 +795,7 @@ fn finding_row(view: FindingView, place: ThreadRowPlace) -> PageRow {
             .thread
             .as_ref()
             .map_or_else(|| Arc::from([]), |thread| thread.messages().into()),
+        viewer_picture,
         can_ask_why,
         outdated: view.finding.outdated.map(|outdated| outdated.before.into()),
     }))
@@ -817,7 +828,9 @@ impl UnderLine {
     fn into_row(self, review: &ReviewCore) -> PageRow {
         match self {
             Self::Thread(view) => thread_row(view, ThreadRowPlace::UnderLine),
-            Self::Finding(view) => finding_row(view, ThreadRowPlace::UnderLine),
+            Self::Finding(view) => {
+                finding_row(view, ThreadRowPlace::UnderLine, review.viewer_picture())
+            }
             Self::Queued(queued) => PageRow::QueuedComment(Arc::new(queued)),
             Self::CommentBox(place) => comment_box_row(place, review),
         }

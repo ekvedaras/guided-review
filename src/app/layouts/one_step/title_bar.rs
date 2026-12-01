@@ -14,6 +14,7 @@ use gpui::{
 use super::OneStepLayout;
 use super::issue_card::{CardSide, issue_card};
 use super::title_bar_fit::{ActionKey, Drawn, Part, PartRole};
+use crate::app::components::avatar::avatar_circle;
 use crate::app::components::button::{
     ButtonKind, button, button_keys, icon_label_button, toolbar_action,
 };
@@ -25,7 +26,6 @@ use crate::app::components::motion::{glide_to, glide_to_share};
 use crate::app::components::overlay::popover;
 use crate::app::components::palette::{Colors, Tone, ToolbarLook, TrailStage};
 use crate::app::components::scrollbar::scrollbar;
-use crate::app::components::thread_view::avatar_circle;
 use crate::app::components::title_bar::{TitleBarArea, TitleBarEdge};
 use crate::app::components::tooltip::tooltip;
 use crate::viewer::RelatedIssue;

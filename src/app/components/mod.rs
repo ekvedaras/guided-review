@@ -1,4 +1,5 @@
 pub mod agent_picker;
+pub mod avatar;
 pub mod button;
 pub mod card;
 pub mod chip;

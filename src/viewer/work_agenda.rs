@@ -4,6 +4,7 @@
 
 use crate::viewer::host_outage::Affected;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::code_source::CodeSource;
@@ -49,6 +50,7 @@ pub enum WorkKind {
     CheckWorkingCopy,
     LookUpPullOfBranch,
     LookUpHeadBranch,
+    LookUpViewerPicture,
     PullPrDescription,
     PullRelatedIssues,
     PullPrOrigin,
@@ -81,11 +83,12 @@ impl WorkKind {
     /// What a window coming to the front reads and sends again. A review turns each into work only
     /// when it has a use for it: a PR's work with its host, a local review's look at its folder.
     /// A PR's head branch is not among them: it never changes, so it is looked up once per open.
-    pub(super) const READ_AGAIN_ON_FOCUS: [Self; 15] = [
+    pub(super) const READ_AGAIN_ON_FOCUS: [Self; 16] = [
         Self::CheckPrHead,
         Self::CheckWorkingTree,
         Self::CheckWorkingCopy,
         Self::LookUpPullOfBranch,
+        Self::LookUpViewerPicture,
         Self::PullPrDescription,
         Self::PullRelatedIssues,
         Self::PullPrOrigin,
@@ -113,6 +116,7 @@ impl WorkKind {
             | Self::CheckWorkingCopy
             | Self::LookUpPullOfBranch
             | Self::LookUpHeadBranch
+            | Self::LookUpViewerPicture
             | Self::PullPrDescription
             | Self::PullRelatedIssues
             | Self::PullPrOrigin
@@ -255,6 +259,7 @@ pub(super) enum Job {
         branch: BranchName,
     },
     LookUpHeadBranch(PullRequestUrl),
+    LookUpViewerPicture(HostedRepo),
     PullPrDescription(PullRequestUrl),
     PullRelatedIssues(PullRequestUrl),
     PullPrOrigin(PullRequestUrl),
@@ -295,6 +300,7 @@ impl Job {
             Self::CheckWorkingCopy(_) => WorkKind::CheckWorkingCopy,
             Self::LookUpPullOfBranch { .. } => WorkKind::LookUpPullOfBranch,
             Self::LookUpHeadBranch(_) => WorkKind::LookUpHeadBranch,
+            Self::LookUpViewerPicture(_) => WorkKind::LookUpViewerPicture,
             Self::PullPrDescription(_) => WorkKind::PullPrDescription,
             Self::PullRelatedIssues(_) => WorkKind::PullRelatedIssues,
             Self::PullPrOrigin(_) => WorkKind::PullPrOrigin,
@@ -341,6 +347,7 @@ impl Work {
                 Done::PullOfBranch(host.open_pull_of_branch(&repo, &branch))
             }
             Job::LookUpHeadBranch(pr) => Done::HeadBranch(host.pull_request_head_branch(&pr)),
+            Job::LookUpViewerPicture(repo) => Done::ViewerPicture(host.viewer_avatar_url(&repo)),
             Job::PullPrDescription(pr) => Done::PrDescription(host.pull_request_description(&pr)),
             Job::PullRelatedIssues(pr) => Done::RelatedIssues(host.pull_request_issues(&pr)),
             Job::PullPrOrigin(pr) => Done::PrOrigin(host.pull_request_origin(&pr)),
@@ -420,6 +427,7 @@ pub(super) enum Done {
     WorkingCopy(bool),
     PullOfBranch(Result<Option<PullOfBranch>, HostError>),
     HeadBranch(Result<Option<BranchName>, HostError>),
+    ViewerPicture(Result<Option<Arc<str>>, HostError>),
     PrDescription(Result<String, HostError>),
     RelatedIssues(Result<PullRequestIssues, HostError>),
     PrOrigin(Result<PullRequestOrigin, HostError>),

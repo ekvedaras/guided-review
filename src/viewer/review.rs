@@ -1067,7 +1067,7 @@ impl ReviewCore {
             self.display_options.files_at_head(),
             &self.thread_work(),
             &self.agent_of_threads(),
-            FindingsOfThreads::of(&self.state),
+            FindingsOfThreads::of(&self.state, self.viewer_avatar_url.as_ref()),
         );
         self.mark_repin_status(&mut page.pieces);
         if let Some((read_head, since_files)) = self.changes_since_file_read(path) {
@@ -1200,7 +1200,7 @@ impl ReviewCore {
             self.display_options.files_at_head(),
             &self.thread_work(),
             &self.agent_of_threads(),
-            FindingsOfThreads::of(&self.state),
+            FindingsOfThreads::of(&self.state, self.viewer_avatar_url.as_ref()),
         );
         if let Some(record) = self.repin_record() {
             self.mark_repin_status(&mut page.pieces);
@@ -1426,7 +1426,7 @@ impl ReviewCore {
                 self.display_options.files_at_head(),
                 &self.thread_work(),
                 &self.agent_of_threads(),
-                FindingsOfThreads::of(&self.state),
+                FindingsOfThreads::of(&self.state, self.viewer_avatar_url.as_ref()),
             );
             page
         })
@@ -1463,6 +1463,11 @@ impl ReviewCore {
         {
             comment.avatar_url = Some(url.to_string());
         }
+    }
+
+    /// The reviewer's picture on the host, once the host gave it.
+    pub(in crate::viewer) fn viewer_picture(&self) -> Option<Arc<str>> {
+        self.viewer_avatar_url.clone()
     }
 
     fn place_threads(&mut self) {
