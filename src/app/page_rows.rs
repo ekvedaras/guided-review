@@ -125,10 +125,6 @@ impl PageRows {
             .map_or_default(|page| page.edges(index))
     }
 
-    pub fn line(&self, index: usize) -> Option<&ShownLine> {
-        self.page.as_deref()?.line(index)
-    }
-
     pub fn line_on(&self, index: usize, half: Option<Side>) -> Option<&ShownLine> {
         self.page.as_deref()?.line_on(index, half)
     }

@@ -918,7 +918,7 @@ impl OneStepLayout {
         let rows = self.session.read(cx).rows();
         (0..rows.len())
             .filter_map(|index| {
-                let line = rows.line(index)?;
+                let line = rows.line_on(index, None)?;
                 (line.kind == LineKind::Added).then(|| (index, line.location.clone()))
             })
             .take(count)
@@ -933,7 +933,7 @@ impl OneStepLayout {
             self.added_lines(usize::MAX, cx)
                 .into_iter()
                 .find_map(|(row, location)| {
-                    let line = rows.line(row)?;
+                    let line = rows.line_on(row, None)?;
                     let under = line
                         .code
                         .char_indices()
