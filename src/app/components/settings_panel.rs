@@ -17,8 +17,8 @@ use crate::app::code_links::open_file_in_ide;
 use crate::ide::{IdeChoice, IdeTemplate};
 use crate::instructions::{InstructionsChoice, InstructionsKind, SkillName};
 use crate::viewer::{
-    CloneRowProblem, MoreLines, Motion, Presence, SaveOutcome, SettingProblem, Settings,
-    SettingsPage,
+    CloneRowProblem, MoreLines, Motion, Presence, SaveOutcome, SavedChanges, SettingProblem,
+    Settings, SettingsPage,
 };
 #[cfg(feature = "snapshots")]
 use crate::viewer::{Command, SendAction};
@@ -50,8 +50,9 @@ const COLUMN_WIDTH: f32 = 780.;
 /// What the panel tells the layout. The panel writes the config; what the new settings do to the PR on
 /// screen is the layout's to decide.
 pub enum SettingsEvent {
-    /// The config file was written, so everything that read it before is out of date.
-    Saved,
+    /// The config file was written; the changes say which settings now differ from what the open review
+    /// was built with.
+    Saved(SavedChanges),
     Closed,
 }
 
@@ -436,7 +437,7 @@ impl SettingsPanel {
                 self.close(window, cx);
                 return;
             }
-            Ok(SaveOutcome::Written) => {
+            Ok(SaveOutcome::Written(changes)) => {
                 crate::app::apply_keymap(editing.settings.keymap(), cx);
                 crate::app::components::palette::Theme::use_code_theme(
                     editing.settings.code_theme(),
@@ -448,7 +449,7 @@ impl SettingsPanel {
                 );
                 editing.problems.clear();
                 editing.note = None;
-                cx.emit(SettingsEvent::Saved);
+                cx.emit(SettingsEvent::Saved(changes));
             }
             Ok(SaveOutcome::Refused(problems)) => {
                 editing.note = None;

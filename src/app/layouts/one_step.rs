@@ -68,8 +68,8 @@ use crate::viewer::{
     AgentReplied, AiReviewAction, CodeHost, CodeLink, Command, CommentGesture, Departure, Effect,
     FileToggle, FileView, HandOffId, InFlight, Intent, LabelSwitch, LineLocation, Overlay,
     PieceLabels, PressStep, Refusal, Reopen, ReopenAfterSave, Reopening, RestartArgs, RestartGuard,
-    RestartStep, Review, Screen, ScreenTravel, SettingsSheet, ToastTone, Travel, ViewSwitch,
-    WindowMoment,
+    RestartStep, Review, SavedChanges, Screen, ScreenTravel, SettingsSheet, ToastTone, Travel,
+    ViewSwitch, WindowMoment,
 };
 use crate::viewer::{FixReply, IssueDetails, NameHover, StationKind, WhyReply};
 use issue_card::IssueHover;
@@ -294,7 +294,7 @@ impl OneStepLayout {
             &settings,
             window,
             |this, _, event, window, cx| match event {
-                SettingsEvent::Saved => this.settings_saved(window, cx),
+                SettingsEvent::Saved(changes) => this.settings_saved(changes, window, cx),
                 SettingsEvent::Closed => {}
             },
         )
@@ -908,19 +908,25 @@ impl OneStepLayout {
         self.act(Intent::ShowPrSwitcher, window, cx);
     }
 
-    /// The one place that reacts to Save having written `config.toml`. The PR on screen was built with the
-    /// old settings, so it opens again, once no Ask answers and no hand-off is being typed; the panel
-    /// closes either way and the wait shows in the window (see `waiting_for_reopen`).
-    fn settings_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The one place that reacts to Save having written `config.toml`. A setting the open review reads at
+    /// once is applied to it; only a setting the built review baked in opens the PR again, once no
+    /// hand-off is being typed. The panel closes either way and the wait shows in the window (see
+    /// `waiting_for_reopen`).
+    fn settings_saved(
+        &mut self,
+        changes: &SavedChanges,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings
             .update(cx, |settings, cx| settings.close(window, cx));
         post_toast(cx, ToastTone::Success, "Settings saved");
         let folders = cx.global::<PrSwitching>().folders.clone();
         if let Ok(config) = crate::config::Config::load_from(&folders) {
-            self.change_review(cx, |review| review.display_options_mut().use_saved(&config));
+            self.change_review(cx, |review| review.use_saved_settings(&config, changes));
         }
         let in_flight = self.in_flight(cx);
-        let reopen = self.reopen_after_save.saved(in_flight);
+        let reopen = self.reopen_after_save.saved(changes, in_flight);
         self.reopen_if_due(reopen, cx);
         cx.notify();
     }

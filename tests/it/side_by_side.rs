@@ -11,7 +11,7 @@ use guided_review::tour::GuidedTour;
 use guided_review::tour::Tour;
 use guided_review::viewer::{
     DiffLayout, Effect, Intent, LineKind, LineLocation, Page, PageRow, PaletteAction, Review,
-    ReviewStateFile, Settings, ShownLine, Side, WindowMoment,
+    ReviewStateFile, SavedChanges, Setting, Settings, ShownLine, Side, WindowMoment,
 };
 use serde_json::json;
 use std::fmt::Write;
@@ -204,15 +204,44 @@ fn a_saved_layout_switches_a_review_that_is_already_open() {
     let mut review = open_on_the_code();
     assert_eq!(review.display_options().diff_layout(), DiffLayout::Unified);
 
-    review
-        .display_options_mut()
-        .use_saved(&Config::from_text("diff_layout = \"side_by_side\"").unwrap());
+    review.use_saved_settings(
+        &Config::from_text("diff_layout = \"side_by_side\"").unwrap(),
+        &SavedChanges::new([Setting::DiffLayout]),
+    );
 
     assert_eq!(
         review.display_options().diff_layout(),
         DiffLayout::SideBySide
     );
     assert!(code_rows(review.page()).contains(&"-5|+5".to_owned()));
+}
+
+#[test]
+fn a_saved_more_lines_count_reaches_the_review_that_is_open() {
+    let mut review = open_on_the_code();
+    assert_eq!(review.display_options().more_lines().get(), 20);
+
+    review.use_saved_settings(
+        &Config::from_text("more_lines = 35").unwrap(),
+        &SavedChanges::new([Setting::MoreLines]),
+    );
+
+    assert_eq!(review.display_options().more_lines().get(), 35);
+}
+
+#[test]
+fn a_save_that_left_more_lines_alone_keeps_the_count_the_review_has() {
+    let mut review = open_on_the_code();
+    review
+        .display_options_mut()
+        .use_more_lines(guided_review::more_lines::MoreLines::new(7).unwrap());
+
+    review.use_saved_settings(
+        &Config::from_text("more_lines = 35").unwrap(),
+        &SavedChanges::new([Setting::CodeTheme]),
+    );
+
+    assert_eq!(review.display_options().more_lines().get(), 7);
 }
 
 #[test]

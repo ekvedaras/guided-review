@@ -2,6 +2,8 @@ use std::time::{Duration, Instant};
 
 use crate::keys::Command;
 
+use super::saved_settings::SavedChanges;
+
 /// The work running now that a reopen would kill, as the window counts it: hand-offs are typed in by
 /// tasks of the session.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -49,7 +51,15 @@ pub struct ReopenAfterSave {
 }
 
 impl ReopenAfterSave {
-    pub fn saved(&mut self, in_flight: InFlight) -> Reopen {
+    /// A save of settings that all apply in place asks for no reopen, and leaves one already waiting.
+    pub fn saved(&mut self, changes: &SavedChanges, in_flight: InFlight) -> Reopen {
+        if !changes.needs_reopen() {
+            return Reopen::NotAsked;
+        }
+        self.reopen_wanted(in_flight)
+    }
+
+    fn reopen_wanted(&mut self, in_flight: InFlight) -> Reopen {
         if in_flight.is_idle() {
             self.waiting = None;
             return Reopen::Now;
@@ -63,7 +73,7 @@ impl ReopenAfterSave {
         if self.waiting.is_none() {
             return Reopen::NotAsked;
         }
-        self.saved(in_flight)
+        self.reopen_wanted(in_flight)
     }
 
     pub fn waiting_line(&self) -> Option<&str> {

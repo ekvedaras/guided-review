@@ -143,7 +143,7 @@ impl CloneJob {
         settings.set_clone_repo(row, self.repo.to_string());
         settings.set_clone_folder(row, self.folder.clone());
         match settings.save()? {
-            SaveOutcome::Written | SaveOutcome::NothingChanged => Ok(()),
+            SaveOutcome::Written(_) | SaveOutcome::NothingChanged => Ok(()),
             SaveOutcome::Refused(problems) => anyhow::bail!(
                 "cloned, but Settings did not save it: {}",
                 problems

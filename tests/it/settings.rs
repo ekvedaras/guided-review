@@ -9,7 +9,7 @@ use guided_review::pull_request::RepoName;
 use guided_review::review_subject::WorkTreeRoot;
 use guided_review::viewer::{
     Chord, CloneRow, CloneRowProblem, Command, KeyProblem, LanguageServersRow, MergeMethod,
-    SaveOutcome, SendAction, SettingProblem, Settings,
+    SaveOutcome, SavedChanges, SendAction, Setting, SettingProblem, Settings,
 };
 use std::path::{Path, PathBuf};
 
@@ -178,7 +178,7 @@ fn an_added_clone_is_written_as_its_own_key_and_the_other_rows_keep_their_commen
     settings.set_clone_folder(row, blog.path().to_path_buf());
     let outcome = settings.save().unwrap();
 
-    assert_eq!(outcome, SaveOutcome::Written);
+    assert!(matches!(outcome, SaveOutcome::Written(_)));
     assert_eq!(
         config_text(shop.home()),
         format!("{config}\"acme/blog\" = \"{}\"\n", blog.path().display())
@@ -404,7 +404,7 @@ fn save_is_refused_on_an_unreadable_summary_instructions_until_another_choice_is
     assert_eq!(config_text(home.path()), config);
 
     settings.set_instructions(InstructionsKind::Summary, InstructionsChoice::Off);
-    assert_eq!(settings.save().unwrap(), SaveOutcome::Written);
+    assert!(matches!(settings.save().unwrap(), SaveOutcome::Written(_)));
     assert_eq!(
         config_text(home.path()),
         "nickname = \"sonnet\"\nsummary_instructions = \"off\"\nmerge_method = \"squash\"\n"
@@ -734,7 +734,7 @@ fn a_new_key_is_written_under_keys_as_its_one_text_and_the_rest_keeps_its_commen
 
     settings.set_key(Command::WrapLines, chord("shift-w"));
     assert_eq!(settings.key_chords(Command::WrapLines), [chord("shift-w")]);
-    assert_eq!(settings.save().unwrap(), SaveOutcome::Written);
+    assert!(matches!(settings.save().unwrap(), SaveOutcome::Written(_)));
 
     assert_eq!(
         config_text(home.path()),
@@ -798,7 +798,7 @@ fn keys_the_config_holds_wrongly_are_problems_on_open_until_reset_or_removed() {
     settings.reset_key(Command::Jump);
     settings.remove_unknown_key("wrap");
     assert_eq!(settings.check(), []);
-    assert_eq!(settings.save().unwrap(), SaveOutcome::Written);
+    assert!(matches!(settings.save().unwrap(), SaveOutcome::Written(_)));
     assert_eq!(config_text(home.path()), "[keys]\n");
 }
 
@@ -852,7 +852,7 @@ fn a_set_number_is_written_as_a_plain_integer_beside_the_rest() {
     settings.set_more_lines_text("35");
     let outcome = settings.save().unwrap();
 
-    assert_eq!(outcome, SaveOutcome::Written);
+    assert!(matches!(outcome, SaveOutcome::Written(_)));
     assert_eq!(
         config_text(home.path()),
         "nickname = \"sonnet\" # quick\nmore_lines = 35\n"
@@ -1115,7 +1115,7 @@ fn an_unreadable_review_instructions_is_a_problem_on_open_and_refuses_save() {
         )]
     );
     settings.set_instructions(InstructionsKind::Review, InstructionsChoice::Off);
-    assert_eq!(settings.save().unwrap(), SaveOutcome::Written);
+    assert!(matches!(settings.save().unwrap(), SaveOutcome::Written(_)));
 }
 
 fn github(owner: &str, name: &str) -> Codebase {
@@ -1287,4 +1287,101 @@ fn the_old_ask_agent_names_in_the_config_read_as_the_comment_and_ask_agent_actio
         config_text(home.path()),
         "primary_comment_action = \"comment_and_ask_agent\"\nsecondary_comment_action = \"comment_and_ask_agent_now\"\n"
     );
+}
+
+fn saved_changes(settings: &mut Settings) -> SavedChanges {
+    match settings.save().unwrap() {
+        SaveOutcome::Written(changes) => changes,
+        other => panic!("expected a write, got {other:?}"),
+    }
+}
+
+#[test]
+fn saving_the_code_theme_and_the_diff_layout_names_them_and_needs_no_reopen() {
+    let (_home, mut settings) = loaded_from("");
+
+    settings.set_code_theme(guided_review::code_theme::CodeTheme::Gruvbox);
+    settings.set_diff_layout(guided_review::diff_layout::DiffLayout::SideBySide);
+    let changes = saved_changes(&mut settings);
+
+    assert_eq!(
+        changes.settings(),
+        [Setting::CodeTheme, Setting::DiffLayout]
+    );
+    assert!(!changes.needs_reopen());
+}
+
+#[test]
+fn saving_what_is_read_at_render_or_per_action_needs_no_reopen() {
+    let (_home, mut settings) = loaded_from("");
+    let folder: Codebase = "acme/shop".parse().unwrap();
+
+    settings.set_key(Command::WrapLines, chord("shift-w"));
+    settings.set_primary_comment_action(SendAction::CommentNow);
+    settings.set_more_lines_text("35");
+    settings.set_merge_method(MergeMethod::Squash);
+    settings.set_language_servers(&folder, ServerAnswer::Yes);
+    settings.set_instructions(InstructionsKind::Review, InstructionsChoice::Off);
+    let changes = saved_changes(&mut settings);
+
+    for setting in [
+        Setting::Keys,
+        Setting::CommentActions,
+        Setting::MoreLines,
+        Setting::MergeMethod,
+        Setting::LanguageServers,
+        Setting::ReviewInstructions,
+    ] {
+        assert!(changes.has(setting), "{setting:?} in {changes:?}");
+    }
+    assert_eq!(changes.settings().len(), 6, "{changes:?}");
+    assert!(!changes.needs_reopen());
+}
+
+#[test]
+fn saving_the_ide_needs_a_reopen_since_the_window_built_its_opener_from_it() {
+    let (_home, mut settings) = loaded_from("");
+
+    settings.set_ide(&IdeChoice::Zed);
+    let changes = saved_changes(&mut settings);
+
+    assert_eq!(changes.settings(), [Setting::Ide]);
+    assert!(changes.needs_reopen());
+}
+
+#[test]
+fn saving_a_clone_needs_a_reopen_since_the_review_read_its_code_from_the_old_one() {
+    let (_home, mut settings) = loaded_from("");
+    let blog = FixtureRepo::cloned_from("acme/blog");
+
+    let row = settings.add_clone();
+    settings.set_clone_repo(row, "acme/blog".to_owned());
+    settings.set_clone_folder(row, blog.path().to_path_buf());
+    let changes = saved_changes(&mut settings);
+
+    assert_eq!(changes.settings(), [Setting::Clones]);
+    assert!(changes.needs_reopen());
+}
+
+#[test]
+fn saving_the_summary_instructions_needs_a_reopen_since_the_tour_agents_carry_the_skill() {
+    let (_home, mut settings) = loaded_from("");
+
+    settings.set_instructions(InstructionsKind::Summary, InstructionsChoice::Off);
+    let changes = saved_changes(&mut settings);
+
+    assert_eq!(changes.settings(), [Setting::SummaryInstructions]);
+    assert!(changes.needs_reopen());
+}
+
+#[test]
+fn one_setting_that_needs_a_reopen_among_in_place_ones_reopens() {
+    let (_home, mut settings) = loaded_from("");
+
+    settings.set_code_theme(guided_review::code_theme::CodeTheme::Gruvbox);
+    settings.set_ide(&IdeChoice::Zed);
+    let changes = saved_changes(&mut settings);
+
+    assert_eq!(changes.settings(), [Setting::Ide, Setting::CodeTheme]);
+    assert!(changes.needs_reopen());
 }

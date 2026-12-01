@@ -23,6 +23,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::code_source::CodeSource;
+use crate::config::Config;
 use crate::coverage::{self, PiecePart};
 use crate::local_facts::{LocalChange, LocalFacts};
 use crate::local_work_tree::OnDisk;
@@ -79,6 +80,7 @@ use super::review_state::{RepinRecord, ReviewState, ReviewStateFile};
 use super::review_thread::{ReviewThread, ThreadId};
 use super::reviewing_mark::ReviewingMark;
 use super::row_selection::{RowSelection, SelectedLines};
+use super::saved_settings::{SavedChanges, Setting};
 use super::saved_state::SavedState;
 use super::step_page::{FilePage, SafetyNetPage, SinceRead, StepPage};
 use super::thread_actions::TourFreshness;
@@ -760,6 +762,17 @@ impl ReviewCore {
     /// Nothing of it is saved, so it changes freely, even while a re-pin runs.
     pub fn display_options_mut(&mut self) -> &mut DisplayOptions {
         &mut self.display_options
+    }
+
+    /// Applies what a Save changed to this open review, for the settings that need no reopen.
+    /// Only what changed is applied: a review keeps the merge method its reviewer picked since it opened
+    /// until Settings names another. The other in-place settings (keys, code colours, language servers,
+    /// review instructions) are not the review's, and the rest reopen the PR.
+    pub fn use_saved_settings(&mut self, config: &Config, changes: &SavedChanges) {
+        self.display_options.use_saved(config, changes);
+        if changes.has(Setting::MergeMethod) {
+            self.read_merge_method_from(config);
+        }
     }
 
     pub fn screen(&self) -> &Screen {

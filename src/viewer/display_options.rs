@@ -11,6 +11,7 @@ use super::image_preview::ImagePreview;
 use super::piece_diff::PieceDiff;
 use super::piece_labels::{FileLabels, PieceLabels};
 use super::rendered_view::{FileView, FileViews, RenderedBlock, Rendering};
+use super::saved_settings::{SavedChanges, Setting};
 use crate::config::Config;
 use crate::diff_layout::DiffLayout;
 use crate::more_lines::MoreLines;
@@ -137,10 +138,15 @@ impl DisplayOptions {
         self.diff_layout = config.diff_layout();
     }
 
-    /// What the reviewer just saved in Settings, for a review that is already open. Only the layout:
-    /// a reopen would reset the rest of what the reviewer toggled.
-    pub fn use_saved(&mut self, config: &Config) {
-        self.diff_layout = config.diff_layout();
+    /// What the reviewer just saved in Settings, for a review that is already open: only what changed, so
+    /// a count the reviewer set since the review opened survives an unrelated save.
+    pub fn use_saved(&mut self, config: &Config, changes: &SavedChanges) {
+        if changes.has(Setting::DiffLayout) {
+            self.diff_layout = config.diff_layout();
+        }
+        if changes.has(Setting::MoreLines) {
+            self.more_lines = config.more_lines();
+        }
     }
 
     pub fn toggle_diff_layout(&mut self) {

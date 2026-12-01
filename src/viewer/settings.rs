@@ -21,6 +21,8 @@ use crate::keys::{SendAction, SendChoice};
 use crate::merge_method::MergeMethod;
 use crate::more_lines::{MoreLines, MoreLinesEntry};
 
+use super::saved_settings::{SavedChanges, Setting};
+
 /// The reviewer's settings in `config.toml` in the config folder, as the Settings panel shows and edits them.
 /// Save writes only the keys that changed, so the reviewer's comments and key order survive.
 pub struct Settings {
@@ -88,6 +90,56 @@ impl Values {
                 .and_then(DiffLayout::of_config_text)
                 .unwrap_or_default(),
         }
+    }
+
+    /// The settings whose values differ from `saved`.
+    fn changes_since(&self, saved: &Self) -> SavedChanges {
+        // Every field is named on both sides, so a new setting does not compile until it is classed.
+        let Self {
+            ide,
+            // Only Settings reads it, and it changes with `ide` or beside it.
+            ide_custom: _,
+            summary_instructions,
+            review_instructions,
+            clones,
+            keys,
+            more_lines,
+            merge_method,
+            language_servers,
+            code_theme,
+            diff_layout,
+        } = self;
+        let was = saved;
+        let changed = [
+            (ide != &was.ide, Setting::Ide),
+            (
+                summary_instructions != &was.summary_instructions,
+                Setting::SummaryInstructions,
+            ),
+            (
+                review_instructions != &was.review_instructions,
+                Setting::ReviewInstructions,
+            ),
+            (clones != &was.clones, Setting::Clones),
+            (keys.entries().ne(was.keys.entries()), Setting::Keys),
+            (
+                keys.send_choice() != was.keys.send_choice(),
+                Setting::CommentActions,
+            ),
+            (more_lines != &was.more_lines, Setting::MoreLines),
+            (merge_method != &was.merge_method, Setting::MergeMethod),
+            (
+                language_servers != &was.language_servers,
+                Setting::LanguageServers,
+            ),
+            (code_theme != &was.code_theme, Setting::CodeTheme),
+            (diff_layout != &was.diff_layout, Setting::DiffLayout),
+        ];
+        SavedChanges::new(
+            changed
+                .into_iter()
+                .filter_map(|(is_changed, setting)| is_changed.then_some(setting)),
+        )
     }
 
     /// What `ide_custom` holds: the custom text, kept only while another choice is active and there is text.
@@ -263,8 +315,9 @@ fn instructions_value(
 #[derive(Debug, PartialEq, Eq)]
 pub enum SaveOutcome {
     NothingChanged,
-    /// The config file was written; the open PR is opened again so the new settings apply.
-    Written,
+    /// The config file was written; the changes say which settings changed, so the open PR is reopened
+    /// only when one of them needs it.
+    Written(SavedChanges),
     /// Nothing was written; each problem goes under its setting.
     Refused(Vec<SettingProblem>),
 }
@@ -601,7 +654,7 @@ impl Settings {
             SaveOutcome::Refused(problems) => {
                 anyhow::bail!("config.toml has settings that must be fixed first: {problems:?}")
             }
-            SaveOutcome::NothingChanged | SaveOutcome::Written => Ok(()),
+            SaveOutcome::NothingChanged | SaveOutcome::Written(_) => Ok(()),
         }
     }
 
@@ -617,6 +670,7 @@ impl Settings {
         if !problems.is_empty() {
             return Ok(SaveOutcome::Refused(problems));
         }
+        let changes = self.edited.changes_since(&self.saved);
         let root = self.document.as_table_mut();
         let (saved, edited) = (&self.saved, &self.edited);
         if saved.ide != edited.ide {
@@ -693,7 +747,7 @@ impl Settings {
         }
         self.write()?;
         self.saved = self.edited.clone();
-        Ok(SaveOutcome::Written)
+        Ok(SaveOutcome::Written(changes))
     }
 
     fn write(&self) -> anyhow::Result<()> {
