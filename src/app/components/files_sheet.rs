@@ -24,6 +24,7 @@ use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::code_pane::{CodePaneScroll, PaneOwner};
 use super::icon::{Icon, sized_icon};
 use super::key_cap::{KeyLabel, key_hint};
+use super::line_counts::{line_counts, line_counts_in_columns};
 use super::motion::OVERLAY;
 use super::overlay::{
     close_presence, modal_layer_for, overlay_panel, picker_footer, picker_row_at, rise_for,
@@ -72,7 +73,6 @@ const INDENT: f32 = 20.;
 const DETAIL_WIDTH: f32 = 560.;
 /// The screens list scrolls past this, so the code under it keeps its room.
 const PLACES_HEIGHT: f32 = 150.;
-const COUNTS_WIDTH: f32 = 96.;
 /// The rows' part of the sheet, as tall as the screens beside them.
 const BODY_HEIGHT: f32 = 460.;
 /// The room above and below the rows.
@@ -379,7 +379,12 @@ impl FilesSheet {
                     matched,
                     *is_folded,
                 ))
-                .child(line_counts(colors, *added, *removed)),
+                .child(line_counts_in_columns(
+                    colors,
+                    *added,
+                    *removed,
+                    colors.sizes.text.caption,
+                )),
             FilesListRowKind::File {
                 label,
                 added,
@@ -403,7 +408,12 @@ impl FilesSheet {
                         .text_color(colors.muted_text)
                         .child(format!("{place_count} steps"))
                 }))
-                .child(line_counts(colors, *added, *removed)),
+                .child(line_counts_in_columns(
+                    colors,
+                    *added,
+                    *removed,
+                    colors.sizes.text.caption,
+                )),
         }
     }
 
@@ -545,19 +555,6 @@ fn shown_in(file: &ListedFile) -> String {
     }
 }
 
-fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElement {
-    div()
-        .flex_none()
-        .w(px(COUNTS_WIDTH))
-        .flex()
-        .justify_end()
-        .gap(colors.sizes.space.s1)
-        .font_family(colors.fonts.code)
-        .with_text_size(colors.sizes.text.caption)
-        .child(div().text_color(colors.success).child(format!("+{added}")))
-        .child(div().text_color(colors.danger).child(format!("−{removed}")))
-}
-
 fn read_mark(colors: &Colors, is_read: bool) -> impl IntoElement {
     div()
         .flex_none()
@@ -633,7 +630,12 @@ impl Render for FilesSheet {
                     .items_center()
                     .justify_end()
                     .gap(colors.sizes.space.s3)
-                    .child(line_counts(&colors, added, removed))
+                    .child(line_counts(
+                        &colors,
+                        added,
+                        removed,
+                        colors.sizes.text.caption,
+                    ))
                     .child(
                         icon_button(
                             &colors,

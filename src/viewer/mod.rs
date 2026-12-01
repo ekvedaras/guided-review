@@ -317,7 +317,7 @@ pub use thread_actions::{
     ThreadAction, ThreadActionOutcome, ThreadActionRequest, ThreadActionResult,
 };
 pub use threads::ThreadView;
-pub use toasts::{Toast, ToastId, ToastTone, Toasts};
+pub use toasts::{Note, ReviewToasts, Toast, ToastId, ToastTone, Toasts};
 pub use toolbar_fit::{ActionForm, ActionWidths, fit_actions};
 pub use tour_agent::OpenOrigin;
 pub use tour_agent::{

@@ -137,12 +137,15 @@ enum Scene {
     SideBySideWrapped,
     SettingsCodeLook,
     BoxRead,
+    /// A station card whose state is still being worked: icon tile, name, shimmering state and buttons on one line.
+    StationWorking,
 }
 
 impl Scene {
-    const ALL: [Self; 86] = [
+    const ALL: [Self; 87] = [
         Self::Settings,
         Self::SettingsCodeLook,
+        Self::StationWorking,
         Self::JumpPalette,
         Self::PrSwitcher,
         Self::FinishReview,
@@ -317,6 +320,7 @@ impl Scene {
             Self::SideBySideWrapped => "106-side-by-side-wrapped",
             Self::SettingsCodeLook => "107-settings-code-look",
             Self::BoxRead => "108-box-read",
+            Self::StationWorking => "109-station-working",
         }
     }
 
@@ -1020,6 +1024,18 @@ impl OneStepLayout {
     }
 
     fn stage(&mut self, scene: Scene, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(
+            scene,
+            Scene::Settings
+                | Scene::SettingsEdited
+                | Scene::SettingsEditedEnd
+                | Scene::SettingsKeys
+                | Scene::SettingsMoreLines
+                | Scene::SettingsComments
+                | Scene::SettingsCodeLook
+        ) {
+            crate::app::components::settings_panel::SettingsPanel::forget_where_left(cx);
+        }
         match scene {
             Scene::Settings => self
                 .settings
@@ -1142,6 +1158,19 @@ impl OneStepLayout {
                 settings.stage_page(crate::viewer::SettingsPage::Code, cx);
                 settings.stage_code_look(cx);
             }),
+            Scene::StationWorking => {
+                self.session.update(cx, |session, cx| {
+                    session.stage_station(
+                        Some(Station::new(
+                            StationKind::Tour,
+                            StationHealth::Working,
+                            "being written",
+                        )),
+                        cx,
+                    );
+                });
+                self.picked_station = Some(StationKind::Tour);
+            }
             Scene::BoxRead => {
                 self.go_to_last_screen(cx);
                 self.change_review(cx, |review| {
@@ -1552,6 +1581,11 @@ impl OneStepLayout {
             Scene::PrSwitcher | Scene::PrSwitcherEnd => self
                 .pr_switcher
                 .update(cx, |switcher, cx| switcher.close(window, cx)),
+            Scene::StationWorking => {
+                self.session
+                    .update(cx, |session, cx| session.stage_station(None, cx));
+                self.picked_station = None;
+            }
             Scene::FinishReview => {
                 self.session.update(cx, |session, cx| {
                     session.type_in(&TextBox::FinishBody, "", cx);

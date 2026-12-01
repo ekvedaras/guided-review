@@ -16,6 +16,14 @@ impl TextSize {
     pub fn to_pixels(self, rem_size: Pixels) -> Pixels {
         self.0.to_pixels(rem_size)
     }
+
+    /// This size times `factor`, as a length that scales with the size: the room for text of this size.
+    pub fn times(self, factor: f32) -> AbsoluteLength {
+        match self.0 {
+            AbsoluteLength::Pixels(size) => AbsoluteLength::Pixels(size * factor),
+            AbsoluteLength::Rems(size) => AbsoluteLength::Rems(Rems(size.0 * factor)),
+        }
+    }
 }
 
 /// The only way to set a text size; clippy refuses `text_xs`, `text_sm`, ... elsewhere, so a size

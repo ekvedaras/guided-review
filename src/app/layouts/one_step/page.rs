@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FontWeight, InteractiveElement,
-    IntoElement, ListOffset, ParentElement, Pixels, SharedString, Stateful,
+    AnyElement, App, ClickEvent, Context, DefiniteLength, Div, ElementId, Entity, FontWeight,
+    InteractiveElement, IntoElement, ListOffset, ParentElement, Pixels, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 
@@ -28,6 +28,7 @@ use crate::app::components::finding_view::{FindingBoxKeys, finding_card};
 use crate::app::components::fold_toggle::FoldToggle;
 use crate::app::components::hidden_text_notice::hidden_text_notice;
 use crate::app::components::icon::{Icon, sized_icon};
+use crate::app::components::line_counts::{line_counts, line_counts_in_columns};
 use crate::app::components::markdown_view::{
     InlineMarkdown, MarkdownView, PreparedMarkdown, UnderPicture, bullet, parsed_markdown,
 };
@@ -470,8 +471,22 @@ impl OneStepLayout {
                         }))
                         .child(div().min_w_0().truncate().child(name.to_owned())),
                 )
-                .children(file.change.map(|change| change_chip(&colors, change)))
-                .child(line_counts(&colors, file.added_lines, file.removed_lines))
+                .children(file.change.map(|change| {
+                    div()
+                        .flex_none()
+                        .w(DefiniteLength::from(
+                            colors.sizes.text.caption.times(CHANGE_COLUMN),
+                        ))
+                        .flex()
+                        .justify_end()
+                        .child(change_chip(&colors, change))
+                }))
+                .child(line_counts_in_columns(
+                    &colors,
+                    file.added_lines,
+                    file.removed_lines,
+                    colors.sizes.text.body,
+                ))
         });
         div()
             .pb(colors.sizes.space.s8)
@@ -1208,6 +1223,10 @@ fn summary_stats(colors: &Colors, stats: &SummaryStatsRow, clicks: StatClicks) -
         }))
 }
 
+/// The room, in caption ems, for the longest chip of `change_chip` ("uncommitted"), so the chips of a list
+/// end under each other.
+const CHANGE_COLUMN: f32 = 7.5;
+
 /// Where a file's change in a local review comes from, as a chip.
 fn change_chip(colors: &Colors, change: LocalChange) -> impl IntoElement {
     chip(
@@ -1331,7 +1350,12 @@ fn overview_stats(colors: &Colors, stats: OverviewStats, clicks: StatClicks) -> 
             clicks.files,
         ))
         .child(dot())
-        .child(line_counts(colors, stats.added_lines, stats.removed_lines))
+        .child(line_counts(
+            colors,
+            stats.added_lines,
+            stats.removed_lines,
+            colors.sizes.text.body,
+        ))
         .children((stats.open_threads > 0).then(|| {
             div()
                 .flex()
@@ -1346,22 +1370,6 @@ fn overview_stats(colors: &Colors, stats: OverviewStats, clicks: StatClicks) -> 
                     clicks.threads,
                 ))
         }))
-}
-
-/// Added lines in green, removed in red.
-fn line_counts(colors: &Colors, added: usize, removed: usize) -> impl IntoElement {
-    div()
-        .flex_none()
-        .flex()
-        .gap(colors.sizes.space.s2)
-        .with_text_size(colors.sizes.text.body)
-        .font_family(colors.fonts.code)
-        .child(div().text_color(colors.success).child(format!("+{added}")))
-        .child(
-            div()
-                .text_color(colors.danger)
-                .child(format!("\u{2212}{removed}")),
-        )
 }
 
 /// One top-level step on the route: its number on the route line, its title and why, and whether

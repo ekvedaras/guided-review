@@ -331,7 +331,7 @@ impl OneStepLayout {
                 div()
                     .min_h(px(TILE_SIZE))
                     .flex()
-                    .items_start()
+                    .items_center()
                     .gap(px(TILE_GAP))
                     .with_text_size(colors.sizes.text.caption)
                     .child(
@@ -366,9 +366,9 @@ impl OneStepLayout {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .pt(px((TILE_SIZE - LINE_HEIGHT) / 2.))
                             .flex()
                             .flex_wrap()
+                            .items_baseline()
                             .justify_between()
                             .gap_x(colors.sizes.space.s3)
                             .child(

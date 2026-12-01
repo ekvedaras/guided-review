@@ -19,6 +19,7 @@ pub mod icon;
 pub mod image_row;
 pub mod jump_palette;
 pub mod key_cap;
+pub mod line_counts;
 pub mod loading_screen;
 pub mod markdown_view;
 pub mod matched_text;

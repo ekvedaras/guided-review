@@ -45,6 +45,39 @@ impl Toast {
     }
 }
 
+/// A note a review wants shown, with its tone.
+pub type Note = (ToastTone, String);
+
+/// A toast belongs to the review on screen. A review kept in memory while another one is shown still
+/// has work landing (a comment sent, a job failing); its notes wait here until it is shown again.
+#[derive(Debug, Default)]
+pub struct ReviewToasts {
+    is_set_aside: bool,
+    held: Vec<Note>,
+}
+
+impl ReviewToasts {
+    pub fn set_aside(&mut self) {
+        self.is_set_aside = true;
+    }
+
+    /// The note to show now; `None` when the review is set aside, which keeps it for `back_on_screen`.
+    pub fn route(&mut self, tone: ToastTone, text: impl Into<String>) -> Option<Note> {
+        let note = (tone, text.into());
+        if self.is_set_aside {
+            self.held.push(note);
+            return None;
+        }
+        Some(note)
+    }
+
+    /// The notes kept while it was set aside, oldest first.
+    pub fn back_on_screen(&mut self) -> Vec<Note> {
+        self.is_set_aside = false;
+        std::mem::take(&mut self.held)
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Toasts {
     toasts: VecDeque<Toast>,

@@ -1055,6 +1055,13 @@ impl SettingsPanel {
         self.start_recording(Command::ToggleRead, cx);
     }
 
+    /// Forgets where Settings were last closed, so a scene opens them on the first page at the top
+    /// whatever scene came before.
+    #[cfg(feature = "snapshots")]
+    pub fn forget_where_left(cx: &mut gpui::App) {
+        cx.set_global(LeftAt(SettingsPlace::default()));
+    }
+
     /// Shows one page, for the pictures.
     #[cfg(feature = "snapshots")]
     pub fn stage_page(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
