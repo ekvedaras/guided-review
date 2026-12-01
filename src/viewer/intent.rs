@@ -37,6 +37,8 @@ pub enum Intent {
     ToggleFilesList,
     /// Ticks or unticks the step on screen.
     ToggleRead,
+    /// `X`, on the focused change's file box.
+    ToggleBoxRead,
     ToggleWrapLines,
     ToggleWhitespace,
     /// `R`, on the focused change's file.
@@ -45,6 +47,8 @@ pub enum Intent {
     TogglePieceLabels,
     /// `O`, on the open screen's boxes.
     ToggleFold,
+    /// `Shift+O`, on the focused change's file box.
+    ToggleBoxFold,
     ToggleJump,
     TogglePrSwitcher,
     /// The PR switcher asked for from outside the window, by a launch from the Desktop entry.
@@ -190,11 +194,13 @@ pub enum ReviewChange {
     MarkDone,
 }
 
-/// What `R` and `L` switch on the focused change's file, which only the page can say.
+/// What `R`, `L`, `Shift+O` and `X` do to the focused change's file or box, which only the page can say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileToggle {
     RenderedView,
     PieceLabels,
+    BoxFold,
+    BoxRead,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -276,11 +282,13 @@ impl Intent {
             | Self::NextUnreadStep
             | Self::NextFinding
             | Self::ToggleRead
+            | Self::ToggleBoxRead
             | Self::MarkDone
             | Self::ToggleWrapLines
             | Self::ToggleRenderedView
             | Self::TogglePieceLabels
             | Self::ToggleFold
+            | Self::ToggleBoxFold
             | Self::ToggleDraft
             | Self::ToggleAutoMerge
             | Self::ToggleJump
@@ -369,6 +377,8 @@ impl ReviewCore {
             Intent::ToggleRenderedView => Effect::ToggleFocusedFile(FileToggle::RenderedView),
             Intent::TogglePieceLabels => Effect::ToggleFocusedFile(FileToggle::PieceLabels),
             Intent::ToggleFold => Effect::ToggleScreenFold,
+            Intent::ToggleBoxFold => Effect::ToggleFocusedFile(FileToggle::BoxFold),
+            Intent::ToggleBoxRead => Effect::ToggleFocusedFile(FileToggle::BoxRead),
             Intent::ToggleJump => Effect::Toggle(Overlay::Jump),
             Intent::TogglePrSwitcher => Effect::Toggle(Overlay::PrSwitcher),
             Intent::ShowPrSwitcher => Effect::OpenPrSwitcher,

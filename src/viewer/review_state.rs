@@ -46,6 +46,10 @@ fn not_done(section: &KeptSection<Option<ReadTick>>) -> bool {
     section.skips_when(Option::is_none)
 }
 
+fn no_section_reads(section: &KeptSection<BTreeMap<StepId, BTreeMap<FilePath, ReadTick>>>) -> bool {
+    section.skips_when(BTreeMap::is_empty)
+}
+
 fn no_written_on(section: &KeptSection<WrittenOn>) -> bool {
     section.skips_when(WrittenOn::is_empty)
 }
@@ -133,6 +137,9 @@ struct ViewerSections {
     /// Ticks a re-pin took away; the step was read at that head, so it can show what changed since.
     #[serde(default)]
     read_before: KeptSection<BTreeMap<StepId, ReadTick>>,
+    /// File boxes of a step the reviewer marked read one by one, at the head they read them at.
+    #[serde(default, skip_serializing_if = "no_section_reads")]
+    section_reads: KeptSection<BTreeMap<StepId, BTreeMap<FilePath, ReadTick>>>,
     /// A basic tour's read ticks, per file, apart from the steps' so one never reads as the other.
     #[serde(default)]
     file_read_ticks: KeptSection<BTreeMap<FilePath, ReadTick>>,
@@ -501,6 +508,27 @@ impl ReviewState {
 
     pub fn untick(&mut self, step: &StepId) {
         self.viewer.read_ticks.remove(step);
+    }
+
+    pub fn section_read_tick(&self, step: &StepId, path: &FilePath) -> Option<&ReadTick> {
+        self.viewer.section_reads.get(step)?.get(path)
+    }
+
+    pub fn mark_section_read(&mut self, step: &StepId, path: &FilePath, head: &Sha) {
+        self.viewer
+            .section_reads
+            .entry(step.clone())
+            .or_default()
+            .insert(path.clone(), ReadTick { head: head.clone() });
+    }
+
+    pub fn unmark_section_read(&mut self, step: &StepId, path: &FilePath) {
+        if let Some(marks) = self.viewer.section_reads.get_mut(step) {
+            marks.remove(path);
+            if marks.is_empty() {
+                self.viewer.section_reads.remove(step);
+            }
+        }
     }
 
     pub fn mark_done(&mut self, head: &Sha) {

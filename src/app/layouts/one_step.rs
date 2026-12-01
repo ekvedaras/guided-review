@@ -113,6 +113,8 @@ actions!(
         ToggleRenderedView,
         TogglePieceLabels,
         ToggleFold,
+        ToggleBoxFold,
+        ToggleBoxRead,
         ToggleDraft,
         ToggleAutoMerge,
         ToggleRead,
@@ -1014,6 +1016,13 @@ impl OneStepLayout {
             Effect::ToggleFocusedFile(FileToggle::PieceLabels) => {
                 self.change_review(cx, Review::toggle_focused_piece_labels);
             }
+            Effect::ToggleFocusedFile(FileToggle::BoxFold) => {
+                self.change_review(cx, Review::toggle_focused_box_fold);
+            }
+            Effect::ToggleFocusedFile(FileToggle::BoxRead) => {
+                // A failed save is one of the review's problems, which the sidebar shows.
+                self.change_review(cx, Review::toggle_focused_box_read).ok();
+            }
             Effect::ToggleScreenFold => {
                 self.change_review(cx, Review::toggle_screen_fold);
             }
@@ -1437,6 +1446,12 @@ impl Render for OneStepLayout {
             }))
             .on_action(cx.listener(|this, _: &ToggleFold, window, cx| {
                 this.act(Intent::ToggleFold, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleBoxFold, window, cx| {
+                this.act(Intent::ToggleBoxFold, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleBoxRead, window, cx| {
+                this.act(Intent::ToggleBoxRead, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleWrapLines, window, cx| {
                 this.act(Intent::ToggleWrapLines, window, cx);

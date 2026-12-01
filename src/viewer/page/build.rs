@@ -207,6 +207,7 @@ impl<'a> Builder<'a> {
             let screen = review.screen().clone();
             let fold = BoxFold {
                 is_folded: review.is_box_folded(&screen, &block.path),
+                is_read: review.is_file_ticked(&block.path),
                 screen,
                 path: block.path.clone(),
             };
@@ -296,6 +297,7 @@ impl<'a> Builder<'a> {
             let screen = Screen::Step(id.clone());
             let fold = BoxFold {
                 is_folded: review.is_box_folded(&screen, &block.path),
+                is_read: review.is_section_read(&id, &block.path),
                 screen,
                 path: block.path.clone(),
             };

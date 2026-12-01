@@ -232,6 +232,8 @@ pub struct BoxFold {
     pub screen: Screen,
     pub path: FilePath,
     pub is_folded: bool,
+    /// The reviewer marked this box read (a step's box, or the file of a file screen).
+    pub is_read: bool,
 }
 
 pub struct PieceHeading {

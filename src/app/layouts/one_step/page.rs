@@ -750,7 +750,7 @@ impl OneStepLayout {
         div()
             .id(SharedString::from(format!("{id}-{}", fold.path)))
             .flex_none()
-            .w(px(14.))
+            .min_w(px(14.))
             .h(px(14.))
             .flex()
             .items_center()
@@ -765,6 +765,10 @@ impl OneStepLayout {
                 !fold.is_folded,
                 1.,
             ))
+            .children(
+                fold.is_read
+                    .then(|| sized_icon(Icon::Check, colors.mark(Tone::Success), px(12.))),
+            )
             .role(gpui::Role::Button)
             .aria_label(format!("Fold {}", fold.path))
             .aria_expanded(!fold.is_folded)

@@ -76,10 +76,10 @@ use components::text_box;
 use layouts::one_step::{
     AskToOpenPr, CloseWindow, Collaborators, CopySelection, FocusNextChange, FocusPreviousChange,
     GoBack, GoForward, GoToNextUnread, HistoryBack, HistoryForward, OneStepLayout, OpenIssue,
-    OpenPrOnHost, ReadDown, ReadUp, ShowMoreAbove, ShowMoreBelow, ToggleAutoMerge,
-    ToggleCommentsList, ToggleDraft, ToggleFilesList, ToggleFindingsList, ToggleFold, ToggleJump,
-    TogglePieceLabels, TogglePrSwitcher, ToggleRead, ToggleRenderedView, ToggleSettings,
-    ToggleShortcuts, ToggleWhitespace, ToggleWrapLines,
+    OpenPrOnHost, ReadDown, ReadUp, ShowMoreAbove, ShowMoreBelow, ToggleAutoMerge, ToggleBoxFold,
+    ToggleBoxRead, ToggleCommentsList, ToggleDraft, ToggleFilesList, ToggleFindingsList,
+    ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead, ToggleRenderedView,
+    ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines,
 };
 use review_session::TourWork;
 use settings_window::SettingsWindow;
@@ -455,7 +455,8 @@ async fn answer_requests(
                         cx.spawn(async move |cx| {
                             let subject = open.subject.clone();
                             let answer =
-                                build_and_show(screen, ticket, pr, building, folders, cx).await;
+                                Box::pin(build_and_show(screen, ticket, pr, building, folders, cx))
+                                    .await;
                             if let Some(waiting) = waiting {
                                 waiting.send(answer.into_answer(subject)).ok();
                             }
@@ -618,7 +619,7 @@ fn reopen_shown(screen: &SharedScreen, folders: &AppFolders, cx: &mut AsyncApp) 
     let building = start_build(&pr, &open, folders, cx);
     let (screen, folders) = (Rc::clone(screen), folders.clone());
     cx.spawn(async move |cx| {
-        build_and_show(screen, ticket, pr, building, folders, cx).await;
+        Box::pin(build_and_show(screen, ticket, pr, building, folders, cx)).await;
     })
     .detach();
 }
@@ -1146,6 +1147,8 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
                 Command::ToggleDraft => Box::new(ToggleDraft),
                 Command::ToggleAutoMerge => Box::new(ToggleAutoMerge),
                 Command::ToggleFold => Box::new(ToggleFold),
+                Command::ToggleBoxFold => Box::new(ToggleBoxFold),
+                Command::ToggleBoxRead => Box::new(ToggleBoxRead),
                 Command::Jump => Box::new(ToggleJump),
                 Command::ToggleRead => Box::new(ToggleRead),
                 Command::CopyCode => Box::new(CopySelection),

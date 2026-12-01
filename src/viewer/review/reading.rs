@@ -389,6 +389,44 @@ impl ReviewCore {
         }
     }
 
+    /// Whether the reviewer marked this file box of the step read at this head.
+    pub fn is_section_read(&self, step: &StepId, path: &FilePath) -> bool {
+        self.state
+            .section_read_tick(step, path)
+            .is_some_and(|tick| tick.head == self.head)
+    }
+
+    /// A step is read once every file box it shows is: the last mark ticks it, and unmarking a box
+    /// of a read step unticks it, keeping the marks of the other boxes.
+    pub fn toggle_section_read(&mut self, step: &StepId, path: &FilePath) -> anyhow::Result<()> {
+        let was_read = self.is_section_read(step, path);
+        let saved = self.state.change(|state| {
+            if was_read {
+                state.unmark_section_read(step, path);
+            } else {
+                state.mark_section_read(step, path, &self.head);
+            }
+        });
+        let all_marked = self
+            .files_shown_on(&Screen::Step(step.clone()))
+            .into_iter()
+            .all(|shown| self.is_section_read(step, shown));
+        match (was_read, all_marked, self.is_ticked(step)) {
+            (false, true, false) => saved.and_then(|()| self.tick(step)),
+            (true, _, true) => saved.and_then(|()| self.untick(step)),
+            _ => saved,
+        }
+    }
+
+    /// The page row at the top of the view, as the window last said.
+    pub(crate) fn spot_row(&self) -> usize {
+        self.spot.row_hint()
+    }
+
+    fn has_box_marked(&self, screen: &Screen, path: &FilePath) -> bool {
+        matches!(screen, Screen::Step(step) if self.is_section_read(step, path))
+    }
+
     pub fn read_unit(&self) -> ReadUnit {
         match &self.tour {
             Tour::Guided(_) => ReadUnit::Steps,
@@ -593,7 +631,10 @@ impl ReviewCore {
                         path: file.path.clone(),
                         added: file.added,
                         removed: file.removed,
-                        is_read: !ticked.is_empty() && ticked.iter().all(|place| place.is_read),
+                        is_read: !ticked.is_empty()
+                            && ticked.iter().all(|place| {
+                                place.is_read || self.has_box_marked(&place.screen, &file.path)
+                            }),
                         places,
                     }
                 })
