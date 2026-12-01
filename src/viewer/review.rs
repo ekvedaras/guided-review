@@ -46,6 +46,7 @@ use super::comment_send::CommentRequest;
 use super::comments::Audience;
 use super::comments::{CommentPlace, CommentRefusal, SendMode, Sending};
 use super::diff_display::{DiffDisplay, FilesAtHead, FilesAtHeadRequest};
+use super::diff_layout::DiffLayout;
 use super::disk_news::DiskNews;
 use super::display_options::DisplayOptions;
 use super::file_tree::{FileTree, FolderPath, TreeRow};
@@ -1620,6 +1621,10 @@ impl ReviewCore {
         } else {
             PaletteAction::HideWhitespace
         };
+        let diff_layout = match self.display_options.diff_layout() {
+            DiffLayout::Unified => PaletteAction::SideBySide,
+            DiffLayout::SideBySide => PaletteAction::UnifiedDiff,
+        };
         let next_unread = (self.first_unread_step().is_some()
             || self.first_unread_file().is_some())
         .then_some(PaletteAction::NextUnreadStep);
@@ -1650,7 +1655,7 @@ impl ReviewCore {
                     .is_none()
                     .then_some(PaletteAction::RunAiReview),
             )
-            .chain([wrap, whitespace])
+            .chain([wrap, whitespace, diff_layout])
             .chain(page_toggles)
             .chain(finish)
             .chain(

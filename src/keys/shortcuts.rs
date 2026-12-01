@@ -23,6 +23,7 @@ const SHIFT_M: Chord = M.with(Modifier::Shift);
 const X: Chord = key('x');
 const SHIFT_O: Chord = O.with(Modifier::Shift);
 const W: Chord = key('w');
+const V: Chord = key('v');
 const R: Chord = key('r');
 const L: Chord = key('l');
 const O: Chord = key('o');
@@ -148,6 +149,7 @@ pub enum Command {
     CloseBox,
     WrapLines,
     HideWhitespace,
+    DiffLayout,
     MoreAbove,
     MoreBelow,
     ToggleRenderedView,
@@ -214,7 +216,7 @@ impl Command {
         }
     }
 
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 42] = [
         Self::NextScreen,
         Self::PreviousScreen,
         Self::HistoryBack,
@@ -240,6 +242,7 @@ impl Command {
         Self::CloseBox,
         Self::WrapLines,
         Self::HideWhitespace,
+        Self::DiffLayout,
         Self::MoreAbove,
         Self::MoreBelow,
         Self::ToggleRenderedView,
@@ -292,6 +295,7 @@ impl Command {
             Self::CloseBox => &[ESCAPE],
             Self::WrapLines => &[W],
             Self::HideWhitespace => &[S],
+            Self::DiffLayout => &[V],
             Self::Settings => &[PRIMARY_COMMA],
             Self::Shortcuts => &[QUESTION],
             Self::OpenOnHost => &[G],
@@ -333,6 +337,7 @@ impl Command {
             Self::CloseBox => "close_box",
             Self::WrapLines => "wrap_lines",
             Self::HideWhitespace => "hide_whitespace",
+            Self::DiffLayout => "diff_layout",
             Self::MoreAbove => "more_above",
             Self::MoreBelow => "more_below",
             Self::ToggleRenderedView => "toggle_rendered_view",
@@ -386,6 +391,7 @@ impl Command {
             | Self::ToggleBoxRead
             | Self::WrapLines
             | Self::HideWhitespace
+            | Self::DiffLayout
             | Self::MoreAbove
             | Self::MoreBelow
             | Self::ToggleRenderedView
@@ -441,6 +447,7 @@ impl Command {
             | Self::CloseBox => ShortcutGroup::Comment,
             Self::WrapLines
             | Self::HideWhitespace
+            | Self::DiffLayout
             | Self::MoreAbove
             | Self::MoreBelow
             | Self::ToggleRenderedView
@@ -488,6 +495,7 @@ impl Command {
             Self::CloseBox => "Leave the box you are typing in",
             Self::WrapLines => "Wrap long lines",
             Self::HideWhitespace => "Hide whitespace-only changes",
+            Self::DiffLayout => "Show the diff side by side, or in one column",
             Self::MoreAbove => "Show more lines above the focused change",
             Self::MoreBelow => "Show more lines below the focused change",
             Self::ToggleRenderedView => "Show the focused change's file rendered, or as code",

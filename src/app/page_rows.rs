@@ -331,6 +331,7 @@ fn key(row: &PageRow, open_details: &OpenDetails) -> RowKey {
             toolbar.full_diff.hash(&mut hasher);
             toolbar.ignores_whitespace.hash(&mut hasher);
             toolbar.wraps_lines.hash(&mut hasher);
+            toolbar.diff_layout.hash(&mut hasher);
             toolbar.change.hash(&mut hasher);
         }
         PageRow::ScreenFooter(footer) => footer.hash(&mut hasher),
@@ -384,6 +385,13 @@ fn key(row: &PageRow, open_details: &OpenDetails) -> RowKey {
             line.location.line.hash(&mut hasher);
             matches!(line.kind, LineKind::Context { .. }).hash(&mut hasher);
             line.wraps.hash(&mut hasher);
+        }
+        PageRow::LinePair(pair) => {
+            for line in pair.lines() {
+                line.location.hash(&mut hasher);
+                matches!(line.kind, LineKind::Context { .. }).hash(&mut hasher);
+                line.wraps.hash(&mut hasher);
+            }
         }
         PageRow::Thread {
             view,

@@ -174,6 +174,7 @@ mod settings;
 mod settings_pages;
 mod shortcuts;
 mod show;
+mod side_by_side;
 mod stations;
 mod step_details;
 mod summary_instructions;

@@ -41,10 +41,11 @@ use crate::app::page_rows::DESCRIPTION_KEY;
 use crate::app::review_session::ReviewSession;
 use crate::local_facts::{LocalChange, LocalFacts};
 use crate::viewer::{
-    BoxEdges, BoxFold, Command, CommentGesture, FinishAction, Intent, NextScreen, NoteSubject,
-    NotesButton, OverviewPage, OverviewStats, PageRow, ReadSubject, ReadUnit, ReviewChange,
-    ReviewerSummaryRow, RouteStopRow, Screen, ScreenFooter, SelectedRows, StepHeading, StepId,
-    StepIntro, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, TourLead, pluralised,
+    BoxEdges, BoxFold, Command, CommentGesture, DiffLayout, FinishAction, Intent, NextScreen,
+    NoteSubject, NotesButton, OverviewPage, OverviewStats, PageRow, ReadSubject, ReadUnit,
+    ReviewChange, ReviewerSummaryRow, RouteStopRow, Screen, ScreenFooter, SelectedRows, ShownLine,
+    StepHeading, StepId, StepIntro, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar,
+    TourLead, pluralised,
 };
 
 impl OneStepLayout {
@@ -228,36 +229,39 @@ impl OneStepLayout {
             .into_any_element(),
             PageRow::Line(line) => {
                 let is_selected = selected.is_some_and(|rows| rows.contains(index, &line.location));
-                let code_selection = self
-                    .code_selection
-                    .as_ref()
-                    .filter(|selection| selection.is_on(self.session.read(cx).review().screen()))
-                    .and_then(|selection| selection.range_on(index, line.code.len()));
-                let on_code_gesture = Rc::clone(&self.on_code_gesture);
-                let path = line.location.path.clone();
-                let scroll_x = self
-                    .code_scroll_x
-                    .of(self.session.read(cx).review().screen(), &path);
-                let layout_handle = cx.weak_entity();
-                let on_scroll_x: OnScrollX = Rc::new(move |delta, window, cx| {
-                    layout_handle
-                        .update(cx, |this, cx| {
-                            this.scroll_code_sideways(&path, delta, window, cx);
-                        })
-                        .ok();
-                });
-                DiffRow::new(line)
-                    .with_edges(edges)
-                    .scrolled_sideways(scroll_x, on_scroll_x)
-                    .selected(is_selected)
-                    .with_code_selection(CodeSelectionHooks {
-                        selected: code_selection,
-                        on_gesture: Rc::new(move |gesture, byte, window, cx| {
-                            on_code_gesture(gesture, TextSpot { row: index, byte }, window, cx);
-                        }),
-                    })
-                    .with_gestures(Rc::clone(&self.on_row_gesture))
-                    .with_name_pointer(Rc::clone(&self.on_name_pointer))
+                self.diff_row(line, index, edges, is_selected, RowPlace::Whole, cx)
+                    .into_any_element()
+            }
+            PageRow::LinePair(pair) => {
+                let divider = colors.card_outline(colors.subtle_border);
+                let half = |line: &Option<Arc<ShownLine>>, place: RowPlace| {
+                    let element = match line {
+                        Some(line) => {
+                            let is_selected =
+                                selected.is_some_and(|rows| rows.contains(index, &line.location));
+                            self.diff_row(
+                                line.clone(),
+                                index,
+                                BoxEdges::default(),
+                                is_selected,
+                                place,
+                                cx,
+                            )
+                            .into_any_element()
+                        }
+                        None => div().flex_1().min_w_0().into_any_element(),
+                    };
+                    div().flex_1().min_w_0().flex().child(element)
+                };
+                box_row(&colors, edges)
+                    .flex()
+                    .overflow_hidden()
+                    .child(half(&pair.left, RowPlace::BaseHalf))
+                    .child(
+                        half(&pair.right, RowPlace::HeadHalf)
+                            .border_l_1()
+                            .border_color(divider),
+                    )
                     .into_any_element()
             }
             PageRow::Thread { view, place, .. } => {
@@ -636,7 +640,27 @@ impl OneStepLayout {
                 });
             }))
         });
-        let toggles: Vec<Stateful<Div>> = whitespace.into_iter().chain(wrap).collect();
+        let side_by_side = toolbar.diff_layout.map(|layout| {
+            toolbar_toggle(
+                &colors,
+                "side-by-side",
+                layout == DiffLayout::SideBySide,
+                Icon::Columns2,
+                "Side by side",
+                Command::DiffLayout,
+                cx,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.change_review(cx, |review| {
+                    review.display_options_mut().toggle_diff_layout();
+                });
+            }))
+        });
+        let toggles: Vec<Stateful<Div>> = whitespace
+            .into_iter()
+            .chain(wrap)
+            .chain(side_by_side)
+            .collect();
         let toggles = (!toggles.is_empty()).then(|| joined(&colors, toggles));
         let comment_on_file = toolbar.comment_on_file.as_ref().map(|path| {
             let comment_path = path.clone();
@@ -1817,4 +1841,62 @@ fn notes_button(
         .text_color(colors.muted_text)
         .child(shown)
         .children(failure)
+}
+
+/// Where a line is drawn: a row of its own, or one half of a side-by-side row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowPlace {
+    Whole,
+    BaseHalf,
+    HeadHalf,
+}
+
+impl OneStepLayout {
+    /// A line as a row of the page, or as a half of a side-by-side row. A drag selects text on whole
+    /// rows and on the head half only, since the selection counts rows and bytes of one text each.
+    fn diff_row(
+        &self,
+        line: Arc<ShownLine>,
+        index: usize,
+        edges: BoxEdges,
+        is_selected: bool,
+        place: RowPlace,
+        cx: &Context<Self>,
+    ) -> DiffRow {
+        let code_selection = self
+            .code_selection
+            .as_ref()
+            .filter(|selection| selection.is_on(self.session.read(cx).review().screen()))
+            .filter(|_| place != RowPlace::BaseHalf)
+            .and_then(|selection| selection.range_on(index, line.code.len()));
+        let on_code_gesture = Rc::clone(&self.on_code_gesture);
+        let path = line.location.path.clone();
+        let scroll_x = self
+            .code_scroll_x
+            .of(self.session.read(cx).review().screen(), &path);
+        let layout_handle = cx.weak_entity();
+        let on_scroll_x: OnScrollX = Rc::new(move |delta, window, cx| {
+            layout_handle
+                .update(cx, |this, cx| {
+                    this.scroll_code_sideways(&path, delta, window, cx);
+                })
+                .ok();
+        });
+        let row = DiffRow::new(line)
+            .with_edges(edges)
+            .in_side_by_side(place != RowPlace::Whole)
+            .scrolled_sideways(scroll_x, on_scroll_x)
+            .selected(is_selected)
+            .with_gestures(Rc::clone(&self.on_row_gesture))
+            .with_name_pointer(Rc::clone(&self.on_name_pointer));
+        if place == RowPlace::BaseHalf {
+            return row;
+        }
+        row.with_code_selection(CodeSelectionHooks {
+            selected: code_selection,
+            on_gesture: Rc::new(move |gesture, byte, window, cx| {
+                on_code_gesture(gesture, TextSpot { row: index, byte }, window, cx);
+            }),
+        })
+    }
 }

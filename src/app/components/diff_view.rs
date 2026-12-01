@@ -98,6 +98,8 @@ pub struct DiffRow {
     scroll_x: Pixels,
     on_scroll_x: Option<OnScrollX>,
     edges: BoxEdges,
+    /// One half of a side-by-side row, which draws the box's sides and edges itself.
+    is_half: bool,
 }
 
 impl DiffRow {
@@ -111,7 +113,13 @@ impl DiffRow {
             scroll_x: Pixels::ZERO,
             on_scroll_x: None,
             edges: BoxEdges::default(),
+            is_half: false,
         }
+    }
+
+    pub fn in_side_by_side(mut self, is_half: bool) -> Self {
+        self.is_half = is_half;
+        self
     }
 
     pub fn with_edges(mut self, edges: BoxEdges) -> Self {
@@ -304,27 +312,31 @@ impl RenderOnce for DiffRow {
             }
             None => comment_button.into_any_element(),
         };
-        let row = box_row(&colors, edges)
-            .group("diff-row")
-            .flex()
-            .overflow_hidden()
-            .when(!line.wraps, Styled::whitespace_nowrap)
-            .font_family(colors.fonts.code)
-            .with_text_size(colors.sizes.text.code)
-            .when_some(self.on_scroll_x, |row, on_scroll_x| {
-                row.on_scroll(move |event, window, cx| {
-                    let delta = event.delta.pixel_delta(window.line_height());
-                    if delta.x.abs() > delta.y.abs() {
-                        on_scroll_x(-delta.x, window, cx);
-                        cx.stop_propagation();
-                    }
-                })
+        let row = if self.is_half {
+            div().flex_1().min_w_0()
+        } else {
+            box_row(&colors, edges)
+        }
+        .group("diff-row")
+        .flex()
+        .overflow_hidden()
+        .when(!line.wraps, Styled::whitespace_nowrap)
+        .font_family(colors.fonts.code)
+        .with_text_size(colors.sizes.text.code)
+        .when_some(self.on_scroll_x, |row, on_scroll_x| {
+            row.on_scroll(move |event, window, cx| {
+                let delta = event.delta.pixel_delta(window.line_height());
+                if delta.x.abs() > delta.y.abs() {
+                    on_scroll_x(-delta.x, window, cx);
+                    cx.stop_propagation();
+                }
             })
-            .when_some(self.on_gesture, |row, on_gesture| {
-                row.on_mouse_move(move |_, window, cx| {
-                    on_gesture(RowGesture::Over, &location, window, cx);
-                })
-            });
+        })
+        .when_some(self.on_gesture, |row, on_gesture| {
+            row.on_mouse_move(move |_, window, cx| {
+                on_gesture(RowGesture::Over, &location, window, cx);
+            })
+        });
         let fill = round_inside(&colors, edges, div().flex_1().min_w_0().flex());
         let fill = match line.kind {
             _ if self.is_selected => fill.bg(colors.current),

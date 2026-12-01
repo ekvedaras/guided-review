@@ -7,12 +7,13 @@ use std::sync::Arc;
 use super::rows::{
     BinaryFileRow, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl, FullDiffControl,
     HunkGapRow, PageRow, PieceHeading, PieceLabel, ReviewerSummaryRow, RouteStopRow, ScreenFooter,
-    ShownLine, StepHeading, StepIntro, StepNotes, SummaryColumns, SummaryStatsRow, ThreadRowPlace,
-    Toolbar, line_count,
+    ShownLine, ShownPair, StepHeading, StepIntro, StepNotes, SummaryColumns, SummaryStatsRow,
+    ThreadRowPlace, Toolbar, line_count,
 };
 use crate::file_path::FilePath;
 use crate::pieces::PieceId;
 use crate::repin::RepinStatus;
+use crate::viewer::diff_layout::{RowUnit, row_units};
 use crate::viewer::finding_placement::FindingView;
 use crate::viewer::fix_requests::FixState;
 use crate::viewer::focused_change::ChangeFile;
@@ -187,6 +188,7 @@ impl<'a> Builder<'a> {
             }),
             ignores_whitespace: Some(review.display_options().ignores_whitespace()),
             wraps_lines: Some(review.display_options().wraps_lines()),
+            diff_layout: Some(review.display_options().diff_layout()),
             change: page.change,
         })));
         let shown = if page
@@ -277,6 +279,7 @@ impl<'a> Builder<'a> {
             }),
             ignores_whitespace: has_code.then(|| review.display_options().ignores_whitespace()),
             wraps_lines: has_code.then(|| review.display_options().wraps_lines()),
+            diff_layout: has_code.then(|| review.display_options().diff_layout()),
             change: None,
         })));
         let footer = screen_footer(
@@ -317,6 +320,7 @@ impl<'a> Builder<'a> {
             full_diff: None,
             ignores_whitespace: Some(review.display_options().ignores_whitespace()),
             wraps_lines: Some(review.display_options().wraps_lines()),
+            diff_layout: Some(review.display_options().diff_layout()),
             change: None,
         })));
         let after_code = self.hang_threads_and_comments(page.threads);
@@ -392,6 +396,7 @@ impl<'a> Builder<'a> {
                 && piece.binary_file.is_none()
         };
         let wraps = self.review.display_options().wraps_lines();
+        let layout = self.review.display_options().diff_layout();
         let labels = self.label_switch(&block);
         let shows_labels = labels
             .as_ref()
@@ -456,9 +461,11 @@ impl<'a> Builder<'a> {
                 ))));
             }
             let first_row = self.rows.len();
-            for line in &hunk.rows {
+            for unit in row_units(&hunk.rows, layout) {
                 if shows_markers
-                    && let Some((piece, is_resumed)) = block.piece_starting_at(&line.location)
+                    && let Some((piece, is_resumed)) = unit
+                        .lines()
+                        .find_map(|line| block.piece_starting_at(&line.location))
                 {
                     // A piece that starts again after one inside it keeps its buttons on its first label only.
                     let marker = if is_resumed {
@@ -471,9 +478,19 @@ impl<'a> Builder<'a> {
                     };
                     self.rows.push(PageRow::PieceMarker(Arc::new(marker)));
                 }
-                let here = self.under_lines.take_at(&line.location);
-                self.rows
-                    .push(PageRow::Line(Arc::new(ShownLine::of(line, wraps))));
+                let here = unit
+                    .lines()
+                    .flat_map(|line| self.under_lines.take_at(&line.location))
+                    .collect();
+                self.rows.push(match unit {
+                    RowUnit::Single(line) => PageRow::Line(Arc::new(ShownLine::of(line, wraps))),
+                    RowUnit::Pair { left, right } => PageRow::LinePair(Arc::new(ShownPair {
+                        left: left
+                            .map(|line| Arc::new(ShownLine::on_side(line, wraps, Side::Base))),
+                        right: right
+                            .map(|line| Arc::new(ShownLine::on_side(line, wraps, Side::Head))),
+                    })),
+                });
                 self.hang(here);
             }
             self.changes.push(PageChange::new(

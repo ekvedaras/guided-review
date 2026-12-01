@@ -167,6 +167,8 @@ pub enum PaletteAction {
     StopWrappingLines,
     HideWhitespace,
     ShowWhitespace,
+    SideBySide,
+    UnifiedDiff,
     /// On the focused change's file.
     ShowPieceLabels,
     HidePieceLabels,
@@ -228,6 +230,8 @@ impl PaletteAction {
             Self::StopWrappingLines => "Stop wrapping lines",
             Self::HideWhitespace => "Hide whitespace",
             Self::ShowWhitespace => "Show whitespace",
+            Self::SideBySide => "Show the diff side by side",
+            Self::UnifiedDiff => "Show the diff in one column",
             Self::ShowPieceLabels => "Show piece labels in this file",
             Self::HidePieceLabels => "Hide piece labels in this file",
             Self::ShowRendered => "Show this file rendered",
@@ -282,6 +286,7 @@ impl PaletteAction {
             Self::SwitchPr => Some(Command::SwitchPr),
             Self::Shortcuts => Some(Command::Shortcuts),
             Self::HideWhitespace | Self::ShowWhitespace => Some(Command::HideWhitespace),
+            Self::SideBySide | Self::UnifiedDiff => Some(Command::DiffLayout),
             Self::NextFinding
             | Self::WriteGuidedTour
             | Self::SwitchToGuidedTour

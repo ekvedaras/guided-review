@@ -1,0 +1,166 @@
+//! The side-by-side diff: base on the left, head on the right, removed lines paired with the added
+//! lines that replace them.
+
+use crate::support::{FixtureRepo, file_path, line};
+use guided_review::build::Build;
+use guided_review::local_git::LocalGit;
+use guided_review::tour::GuidedTour;
+use guided_review::viewer::{
+    DiffLayout, Effect, Intent, LineKind, LineLocation, Page, PageRow, PaletteAction, Review,
+    ReviewStateFile, ShownLine, Side, WindowMoment,
+};
+use serde_json::json;
+use std::fmt::Write;
+
+const PR: &str = "https://github.com/acme/shop/pull/7";
+
+fn numbered(change: impl Fn(usize) -> Option<&'static str>) -> String {
+    (1..=24).fold(String::new(), |mut text, number| {
+        if let Some(changed) = change(number) {
+            writeln!(text, "{changed}").ok();
+        } else {
+            writeln!(text, "notes {number}").ok();
+        }
+        text
+    })
+}
+
+/// Line 5 is replaced by "five" and a line "extra" is added after line 15, too far apart to share a hunk.
+fn open_on_the_code() -> Review {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("notes.txt", &numbered(|_| None));
+    let base = repo.commit("base");
+    let head_text = numbered(|number| (number == 5).then_some("five"))
+        .replace("notes 15\n", "notes 15\nextra\n");
+    repo.write("notes.txt", &head_text);
+    let head = repo.commit("head");
+    let tour: GuidedTour = serde_json::from_value(json!({
+        "pr": PR, "base": base, "head": head, "title": "Notes", "summary": [],
+        "steps": [{
+            "id": "notes", "title": "Notes", "why": "because", "children": [],
+            "pieces": [{"file": "notes.txt"}],
+        }],
+    }))
+    .unwrap();
+    let source = LocalGit::find(&crate::support::shop_on_github(), repo.path())
+        .unwrap()
+        .unwrap();
+    let state_file = ReviewStateFile::for_subject(&repo.folders(), &PR.parse().unwrap());
+    let mut review = Review::open(
+        tour,
+        &source,
+        state_file,
+        crate::support::fake_ports::every_capability(),
+    )
+    .unwrap();
+    let files_at_head = review.files_at_head_request().read(&source);
+    review.set_files_at_head(files_at_head);
+    review.go_forward();
+    review
+}
+
+fn act(review: &mut Review, intent: Intent) {
+    match review.decide(intent, WindowMoment::default()) {
+        Effect::Change(change) => review.apply(change).unwrap(),
+        other => panic!("{intent:?} changed nothing: {other:?}"),
+    }
+}
+
+fn side(shown: Option<&ShownLine>) -> String {
+    shown.map_or_default(|shown| {
+        let sign = match shown.kind {
+            LineKind::Removed => '-',
+            LineKind::Added => '+',
+            LineKind::Context { .. } => ' ',
+        };
+        format!("{sign}{}", shown.location.line)
+    })
+}
+
+/// One word per code row: `-5` for a removed line 5, `-5|+5` for a pair in the side-by-side view.
+fn code_rows(page: &Page) -> Vec<String> {
+    page.rows()
+        .iter()
+        .filter_map(|row| match row {
+            PageRow::Line(shown) => Some(side(Some(shown))),
+            PageRow::LinePair(pair) => Some(format!(
+                "{}|{}",
+                side(pair.left.as_deref()),
+                side(pair.right.as_deref())
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn side_by_side_pairs_a_removed_line_with_the_added_line_that_replaces_it() {
+    let mut review = open_on_the_code();
+    assert!(code_rows(&review.page()).contains(&"-5".to_owned()));
+
+    review.display_options_mut().toggle_diff_layout();
+
+    let rows = code_rows(&review.page());
+    assert!(rows.contains(&" 4| 4".to_owned()), "{rows:?}");
+    assert!(rows.contains(&"-5|+5".to_owned()), "{rows:?}");
+    assert!(!rows.contains(&"-5".to_owned()), "{rows:?}");
+}
+
+#[test]
+fn side_by_side_leaves_the_left_empty_beside_an_added_line() {
+    let mut review = open_on_the_code();
+
+    review.display_options_mut().toggle_diff_layout();
+
+    let rows = code_rows(&review.page());
+    assert!(rows.contains(&"|+16".to_owned()), "{rows:?}");
+}
+
+#[test]
+fn both_sides_of_a_pair_lead_to_the_pairs_row() {
+    let mut review = open_on_the_code();
+    review.display_options_mut().toggle_diff_layout();
+    let page = review.page();
+    let at = |side, number| LineLocation {
+        path: file_path("notes.txt"),
+        side,
+        line: line(number),
+    };
+
+    let removed = page.row_of_line(&at(Side::Base, 5));
+    let added = page.row_of_line(&at(Side::Head, 5));
+
+    assert!(removed.is_some());
+    assert_eq!(removed, added);
+    assert!(matches!(
+        page.row(removed.unwrap()),
+        Some(PageRow::LinePair(_))
+    ));
+}
+
+#[test]
+fn the_palette_and_the_key_switch_between_unified_and_side_by_side() {
+    let mut review = open_on_the_code();
+    assert_eq!(review.display_options().diff_layout(), DiffLayout::Unified);
+    assert!(
+        review
+            .palette_actions(Build::Local)
+            .contains(&PaletteAction::SideBySide)
+    );
+
+    act(&mut review, PaletteAction::SideBySide.into());
+
+    assert_eq!(
+        review.display_options().diff_layout(),
+        DiffLayout::SideBySide
+    );
+    assert!(
+        review
+            .palette_actions(Build::Local)
+            .contains(&PaletteAction::UnifiedDiff)
+    );
+
+    act(&mut review, Intent::ToggleDiffLayout);
+
+    assert_eq!(review.display_options().diff_layout(), DiffLayout::Unified);
+}

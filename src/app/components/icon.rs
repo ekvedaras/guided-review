@@ -36,6 +36,7 @@ pub enum Icon {
     Refresh,
     Terminal,
     WrapText,
+    Columns2,
     Space,
     Code,
     CircleAlert,
@@ -65,7 +66,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 60] = [
         Self::Search,
         Self::ExternalLink,
         Self::PullRequest,
@@ -99,6 +100,7 @@ impl Icon {
         Self::Refresh,
         Self::Terminal,
         Self::WrapText,
+        Self::Columns2,
         Self::Space,
         Self::Code,
         Self::CircleAlert,
@@ -162,6 +164,7 @@ impl Icon {
             Self::Refresh => "icons/refresh.svg",
             Self::Terminal => "icons/terminal.svg",
             Self::WrapText => "icons/wrap-text.svg",
+            Self::Columns2 => "icons/columns-2.svg",
             Self::Space => "icons/space.svg",
             Self::Code => "icons/code.svg",
             Self::CircleAlert => "icons/circle-alert.svg",

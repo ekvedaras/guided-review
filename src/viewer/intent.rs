@@ -41,6 +41,8 @@ pub enum Intent {
     ToggleBoxRead,
     ToggleWrapLines,
     ToggleWhitespace,
+    /// `V`, and the palette: the diff side by side, or in one column.
+    ToggleDiffLayout,
     /// `R`, on the focused change's file.
     ToggleRenderedView,
     /// `L`, on the focused change's file.
@@ -103,6 +105,7 @@ impl From<PaletteAction> for Intent {
             | PaletteAction::MarkFileUnread => Self::ToggleRead,
             PaletteAction::WrapLines | PaletteAction::StopWrappingLines => Self::ToggleWrapLines,
             PaletteAction::HideWhitespace | PaletteAction::ShowWhitespace => Self::ToggleWhitespace,
+            PaletteAction::SideBySide | PaletteAction::UnifiedDiff => Self::ToggleDiffLayout,
             PaletteAction::ShowPieceLabels | PaletteAction::HidePieceLabels => {
                 Self::TogglePieceLabels
             }
@@ -191,6 +194,7 @@ pub enum ReviewChange {
     ToggleFolder(FolderPath),
     ToggleWrapLines,
     ToggleWhitespace,
+    ToggleDiffLayout,
     MarkDone,
 }
 
@@ -285,6 +289,7 @@ impl Intent {
             | Self::ToggleBoxRead
             | Self::MarkDone
             | Self::ToggleWrapLines
+            | Self::ToggleDiffLayout
             | Self::ToggleRenderedView
             | Self::TogglePieceLabels
             | Self::ToggleFold
@@ -374,6 +379,7 @@ impl ReviewCore {
             },
             Intent::ToggleWrapLines => Effect::Change(ReviewChange::ToggleWrapLines),
             Intent::ToggleWhitespace => Effect::Change(ReviewChange::ToggleWhitespace),
+            Intent::ToggleDiffLayout => Effect::Change(ReviewChange::ToggleDiffLayout),
             Intent::ToggleRenderedView => Effect::ToggleFocusedFile(FileToggle::RenderedView),
             Intent::TogglePieceLabels => Effect::ToggleFocusedFile(FileToggle::PieceLabels),
             Intent::ToggleFold => Effect::ToggleScreenFold,
@@ -493,6 +499,10 @@ impl ReviewCore {
             }
             ReviewChange::ToggleWhitespace => {
                 self.display_options_mut().toggle_ignore_whitespace();
+                Ok(())
+            }
+            ReviewChange::ToggleDiffLayout => {
+                self.display_options_mut().toggle_diff_layout();
                 Ok(())
             }
             ReviewChange::MarkDone => self.mark_done(),

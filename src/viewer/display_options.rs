@@ -6,6 +6,7 @@ use crate::pull_request::Sha;
 use super::code_link::CodeLinks;
 use super::diff_display::ChangeId;
 use super::diff_display::{DiffDisplay, FilesAtHead, HiddenLines, MoreContext};
+use super::diff_layout::DiffLayout;
 use super::highlight::Highlights;
 use super::image_preview::ImagePreview;
 use super::piece_diff::PieceDiff;
@@ -27,6 +28,7 @@ pub struct DisplayOptions {
     more_lines: MoreLines,
     ignores_whitespace: bool,
     wraps_lines: bool,
+    diff_layout: DiffLayout,
     image_previews: HashMap<FilePath, ImagePreview>,
     file_views: FileViews,
     piece_labels: FileLabels,
@@ -44,6 +46,7 @@ impl DisplayOptions {
             more_lines: MoreLines::default(),
             ignores_whitespace: false,
             wraps_lines: false,
+            diff_layout: DiffLayout::default(),
             image_previews: HashMap::new(),
             file_views: FileViews::default(),
             piece_labels: FileLabels::default(),
@@ -121,6 +124,14 @@ impl DisplayOptions {
 
     pub fn toggle_wrap_lines(&mut self) {
         self.wraps_lines.toggle();
+    }
+
+    pub fn diff_layout(&self) -> DiffLayout {
+        self.diff_layout
+    }
+
+    pub fn toggle_diff_layout(&mut self) {
+        self.diff_layout = self.diff_layout.toggled();
     }
 
     pub fn image_preview(&self, path: &FilePath) -> Option<&ImagePreview> {

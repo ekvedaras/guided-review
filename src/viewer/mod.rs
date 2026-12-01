@@ -20,6 +20,7 @@ mod comments;
 mod comments_list;
 mod diff_display;
 mod diff_fence;
+mod diff_layout;
 mod diff_line;
 mod disk_news;
 mod display_options;
@@ -162,6 +163,7 @@ pub use diff_display::{
     hidden_lines_after, hidden_lines_before,
 };
 pub use diff_fence::{FenceLine, fence_lines};
+pub use diff_layout::DiffLayout;
 pub use diff_line::{DiffLine, LineKind, RowView};
 pub use disk_news::{DiskNews, DiskOffer};
 pub use display_options::DisplayOptions;
@@ -236,9 +238,9 @@ pub use overview::{OverviewFile, OverviewPage, OverviewStats};
 pub use page::{
     BinaryFileRow, BoxEdges, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl,
     FullDiffControl, HunkGapRow, Page, PageRow, PieceHeading, PieceLabel, PieceMarks, PinnedHeader,
-    ReviewerSummaryRow, RouteStopRow, ScreenFooter, SelectedRows, ShownLine, StepHeading,
-    StepIntro, StepNotes, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, line_count,
-    pluralised,
+    ReviewerSummaryRow, RouteStopRow, ScreenFooter, SelectedRows, ShownLine, ShownPair,
+    StepHeading, StepIntro, StepNotes, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar,
+    line_count, pluralised,
 };
 pub use piece_diff::PieceDiff;
 pub use piece_labels::{LabelSwitch, PieceLabels, TINY_PIECE_LINES};

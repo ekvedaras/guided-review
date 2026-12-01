@@ -134,6 +134,7 @@ fn action_icon(action: PaletteAction) -> Icon {
         | PaletteAction::MarkFileUnread => Icon::Check,
         PaletteAction::WrapLines | PaletteAction::StopWrappingLines => Icon::WrapText,
         PaletteAction::HideWhitespace | PaletteAction::ShowWhitespace => Icon::Space,
+        PaletteAction::SideBySide | PaletteAction::UnifiedDiff => Icon::Columns2,
         PaletteAction::ShowPieceLabels | PaletteAction::HidePieceLabels => Icon::Milestone,
         PaletteAction::ShowRendered => Icon::FileText,
         PaletteAction::ShowCode => Icon::Code,

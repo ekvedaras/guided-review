@@ -77,9 +77,9 @@ use layouts::one_step::{
     AskToOpenPr, CloseWindow, Collaborators, CopySelection, FocusNextChange, FocusPreviousChange,
     GoBack, GoForward, GoToNextUnread, HistoryBack, HistoryForward, OneStepLayout, OpenIssue,
     OpenPrOnHost, ReadDown, ReadUp, ShowMoreAbove, ShowMoreBelow, ToggleAutoMerge, ToggleBoxFold,
-    ToggleBoxRead, ToggleCommentsList, ToggleDraft, ToggleFilesList, ToggleFindingsList,
-    ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead, ToggleRenderedView,
-    ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines,
+    ToggleBoxRead, ToggleCommentsList, ToggleDiffLayout, ToggleDraft, ToggleFilesList,
+    ToggleFindingsList, ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead,
+    ToggleRenderedView, ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines,
 };
 use review_session::TourWork;
 use settings_window::SettingsWindow;
@@ -1162,6 +1162,7 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
                 Command::CloseBox => Box::new(text_box::Cancel),
                 Command::WrapLines => Box::new(ToggleWrapLines),
                 Command::HideWhitespace => Box::new(ToggleWhitespace),
+                Command::DiffLayout => Box::new(ToggleDiffLayout),
                 Command::Settings => Box::new(ToggleSettings),
                 Command::Shortcuts => Box::new(ToggleShortcuts),
                 Command::FindingsList => Box::new(ToggleFindingsList),

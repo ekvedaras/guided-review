@@ -45,6 +45,7 @@ impl AssetSource for Assets {
             "icons/refresh.svg" => include_bytes!("../../assets/icons/refresh.svg"),
             "icons/terminal.svg" => include_bytes!("../../assets/icons/terminal.svg"),
             "icons/wrap-text.svg" => include_bytes!("../../assets/icons/wrap-text.svg"),
+            "icons/columns-2.svg" => include_bytes!("../../assets/icons/columns-2.svg"),
             "icons/space.svg" => include_bytes!("../../assets/icons/space.svg"),
             "icons/code.svg" => include_bytes!("../../assets/icons/code.svg"),
             "icons/circle-alert.svg" => include_bytes!("../../assets/icons/circle-alert.svg"),

@@ -14,8 +14,8 @@ use crate::findings::FindingId;
 pub use rows::{
     BinaryFileRow, BoxEdges, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl,
     FullDiffControl, HunkGapRow, PageRow, PieceHeading, PieceLabel, PieceMarks, ReviewerSummaryRow,
-    RouteStopRow, ScreenFooter, ShownLine, StepHeading, StepIntro, StepNotes, SummaryColumns,
-    SummaryStatsRow, ThreadRowPlace, Toolbar, line_count, pluralised,
+    RouteStopRow, ScreenFooter, ShownLine, ShownPair, StepHeading, StepIntro, StepNotes,
+    SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, line_count, pluralised,
 };
 
 use super::comments::CommentPlace;
@@ -121,6 +121,11 @@ impl Page {
                 PageRow::Line(line) => {
                     line_rows.entry(line.location.clone()).or_insert(index);
                 }
+                PageRow::LinePair(pair) => {
+                    for line in pair.lines() {
+                        line_rows.entry(line.location.clone()).or_insert(index);
+                    }
+                }
                 PageRow::PieceHeader(heading) | PageRow::PieceMarker(heading) => {
                     pieces.push(PieceAt {
                         id: heading.piece.clone(),
@@ -222,6 +227,7 @@ impl Page {
     pub fn line(&self, index: usize) -> Option<&ShownLine> {
         match self.rows.get(index)? {
             PageRow::Line(line) => Some(line),
+            PageRow::LinePair(pair) => pair.text_line().map(|line| &**line),
             _ => None,
         }
     }
@@ -423,6 +429,9 @@ impl Page {
             .filter_map(|row| match row {
                 PageRow::Line(line) if line.location.path == *path => {
                     Some(line.code.chars().count())
+                }
+                PageRow::LinePair(pair) if pair.lines().any(|line| line.location.path == *path) => {
+                    pair.lines().map(|line| line.code.chars().count()).max()
                 }
                 _ => None,
             })

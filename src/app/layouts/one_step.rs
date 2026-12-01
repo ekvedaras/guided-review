@@ -102,6 +102,7 @@ actions!(
         CopySelection,
         ToggleWrapLines,
         ToggleWhitespace,
+        ToggleDiffLayout,
         ToggleSettings,
         GoToNextUnread,
         FocusNextChange,
@@ -1460,6 +1461,9 @@ impl Render for OneStepLayout {
                 if this.session.read(cx).rows().offers_hiding_whitespace() {
                     this.act(Intent::ToggleWhitespace, window, cx);
                 }
+            }))
+            .on_action(cx.listener(|this, _: &ToggleDiffLayout, window, cx| {
+                this.act(Intent::ToggleDiffLayout, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleJump, window, cx| {
                 this.act(Intent::ToggleJump, window, cx);
