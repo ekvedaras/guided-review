@@ -1897,10 +1897,10 @@ impl OneStepLayout {
             .code_scroll_x
             .of(self.session.read(cx).review().screen(), &path);
         let layout_handle = cx.weak_entity();
-        let on_scroll_x: OnScrollX = Rc::new(move |delta, window, cx| {
+        let on_scroll_x: OnScrollX = Rc::new(move |delta, code_room, window, cx| {
             layout_handle
                 .update(cx, |this, cx| {
-                    this.scroll_code_sideways(&path, delta, window, cx);
+                    this.scroll_code_sideways(&path, delta, code_room, window, cx);
                 })
                 .ok();
         });

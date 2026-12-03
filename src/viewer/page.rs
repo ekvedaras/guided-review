@@ -428,21 +428,19 @@ impl Page {
         }
     }
 
-    /// The most characters a line of this file has on the page; how far its box can scroll sideways.
-    pub fn widest_line(&self, path: &FilePath) -> usize {
-        self.rows
-            .iter()
-            .filter_map(|row| match row {
-                PageRow::Line(line) if line.location.path == *path => {
-                    Some(line.code.chars().count())
-                }
+    /// The code of every line of this file on the page; the widest drawn decides how far its box
+    /// scrolls sideways.
+    pub fn codes_of(&self, path: &FilePath) -> impl Iterator<Item = &str> {
+        self.rows.iter().flat_map(move |row| {
+            let lines: Vec<&str> = match row {
+                PageRow::Line(line) if line.location.path == *path => vec![&line.code],
                 PageRow::LinePair(pair) if pair.lines().any(|line| line.location.path == *path) => {
-                    pair.lines().map(|line| line.code.chars().count()).max()
+                    pair.lines().map(|line| &*line.code).collect()
                 }
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0)
+                _ => Vec::new(),
+            };
+            lines
+        })
     }
 
     /// The footer of the last screen as it is when steps were passed unread: how many, and the way

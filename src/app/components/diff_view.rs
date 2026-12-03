@@ -1,4 +1,5 @@
 use crate::app::components::palette::WithTextSize;
+use std::cell::Cell;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
@@ -8,7 +9,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Bounds, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Pixels, RenderOnce, Rgba, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, StyledText, TextLayout, Window, div, px,
+    Styled, StyledText, TextLayout, Window, canvas, div, px,
 };
 
 use crate::app::code_links::{open_code, open_code_hint, open_code_label};
@@ -51,8 +52,9 @@ pub enum CodeGesture {
     Over,
 }
 
-/// A sideways scroll on a row: how far the row's file box should move its code, in pixels.
-pub type OnScrollX = Rc<dyn Fn(Pixels, &mut Window, &mut App)>;
+/// A sideways scroll on a row: how far the row's file box should move its code, and how wide the
+/// row's code box is drawn, in pixels.
+pub type OnScrollX = Rc<dyn Fn(Pixels, Pixels, &mut Window, &mut App)>;
 
 /// The pointer over a row's code: on a name that the card can look up, or off it.
 pub enum NamePointer {
@@ -206,10 +208,23 @@ impl RenderOnce for DiffRow {
         let code = StyledText::new(SharedString::from(&line.code)).with_highlights(highlights);
         let code_layout = code.layout().clone();
         let name_layout = code_layout.clone();
+        let code_room = Rc::new(Cell::new(Pixels::ZERO));
         let code = div()
             .flex_1()
             .min_w_0()
+            .relative()
             .overflow_hidden()
+            .child(
+                canvas(
+                    {
+                        let code_room = Rc::clone(&code_room);
+                        move |bounds, _, _| code_room.set(bounds.size.width)
+                    },
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .child(div().relative().left(-self.scroll_x).child(code));
         let code = match self.code_selection.map(|hooks| hooks.on_gesture) {
             Some(on_gesture) => {
@@ -327,7 +342,7 @@ impl RenderOnce for DiffRow {
             row.on_scroll(move |event, window, cx| {
                 let delta = event.delta.pixel_delta(window.line_height());
                 if delta.x.abs() > delta.y.abs() {
-                    on_scroll_x(-delta.x, window, cx);
+                    on_scroll_x(-delta.x, code_room.get(), window, cx);
                     cx.stop_propagation();
                 }
             })
