@@ -148,7 +148,30 @@ fn a_terminal_is_claimed_with_both_labels_and_released_by_emptying_the_pr_label(
         calls(dir.path(), "calls"),
         [
             format!("label t7 app=guided-review gr.pr={PR}"),
-            "label t9 gr.pr=".to_owned()
+            "label t9 gr.pr= gr.picked=".to_owned()
+        ]
+    );
+}
+
+#[test]
+fn a_terminal_the_reviewer_picked_carries_the_pick_beside_its_labels_and_is_looked_up_by_it() {
+    let dir = TempDir::new().unwrap();
+    answer(
+        dir.path(),
+        "ls",
+        r#"{"terminals":[{"address":"t7","state":"live"}]}"#,
+    );
+    let agents = adapter(dir.path());
+
+    agents.claim_picked(&TerminalId::new("t7"), &pr()).unwrap();
+    let picked = agents.picked_terminals_of(&pr()).unwrap();
+
+    assert_eq!(picked, [TerminalId::new("t7")]);
+    assert_eq!(
+        calls(dir.path(), "calls"),
+        [
+            format!("label t7 app=guided-review gr.pr={PR} gr.picked={PR}"),
+            format!("ls --label app=guided-review --label gr.picked={PR} --json"),
         ]
     );
 }
@@ -191,7 +214,7 @@ fn a_terminal_is_claimed_for_a_local_change_set_and_released_by_emptying_its_lab
         calls(dir.path(), "calls"),
         [
             format!("label t4 app=guided-review gr.local={LOCAL}"),
-            "label t5 gr.local=".to_owned()
+            "label t5 gr.local= gr.picked=".to_owned()
         ]
     );
 }

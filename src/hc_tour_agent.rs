@@ -22,6 +22,8 @@ use crate::viewer::{
 
 const APP_LABEL: &str = "app=guided-review";
 const STARTED_BY_APP_LABEL: &str = "gr.started-by=app";
+/// Names the subject the reviewer picked the terminal for as its tour agent.
+const PICKED_LABEL_KEY: &str = "gr.picked";
 
 /// The herdr-app space every agent the app starts is shown in, one tab each. Herdr-app shows a terminal
 /// labelled `herdr.space=<id>`, making a space or tab for an id it does not know, so the agents are
@@ -228,9 +230,26 @@ impl TourAgentPort for HcTourAgents {
         .map(drop)
     }
 
+    fn claim_picked(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()> {
+        self.hc(&[
+            "label",
+            terminal.as_str(),
+            APP_LABEL,
+            &label_of(AgentRole::Tour, subject),
+            &format!("{PICKED_LABEL_KEY}={subject}"),
+        ])
+        .map(drop)
+    }
+
+    fn picked_terminals_of(&self, subject: &ReviewSubject) -> anyhow::Result<Vec<TerminalId>> {
+        self.terminals_labelled(&format!("{PICKED_LABEL_KEY}={subject}"))
+    }
+
     fn release(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()> {
         let emptied = format!("{}=", subject.agent_label_key());
-        self.hc(&["label", terminal.as_str(), &emptied]).map(drop)
+        let unpicked = format!("{PICKED_LABEL_KEY}=");
+        self.hc(&["label", terminal.as_str(), &emptied, &unpicked])
+            .map(drop)
     }
 
     fn claim_review(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()> {
@@ -485,8 +504,11 @@ impl HcTourAgents {
         role: AgentRole,
         subject: &ReviewSubject,
     ) -> anyhow::Result<Vec<TerminalId>> {
-        let label = label_of(role, subject);
-        let listed = self.hc(&["ls", "--label", APP_LABEL, "--label", &label, "--json"])?;
+        self.terminals_labelled(&label_of(role, subject))
+    }
+
+    fn terminals_labelled(&self, label: &str) -> anyhow::Result<Vec<TerminalId>> {
+        let listed = self.hc(&["ls", "--label", APP_LABEL, "--label", label, "--json"])?;
         Ok(at(&listed, "/terminals")
             .as_array()
             .into_iter()

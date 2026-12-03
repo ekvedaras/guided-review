@@ -2056,7 +2056,7 @@ impl ReviewSession {
         let subject = self.review.subject().clone();
         self.show_agent = Some(self.run_off_thread(
             cx,
-            move || agents.claim(&subject, &terminal),
+            move || agents.pick(&subject, &terminal),
             |this, claimed, cx| {
                 this.review.use_agent_result(claimed.as_ref().err());
                 this.show_problems(cx);

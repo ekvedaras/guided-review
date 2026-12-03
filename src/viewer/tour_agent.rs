@@ -343,7 +343,14 @@ pub trait TourAgentPort: Send + Sync {
     /// Labels the terminal as the tour agent of the subject. Releasing the others is the caller's job.
     fn claim(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()>;
 
-    /// Takes the subject's label off the terminal.
+    /// Labels the terminal as the tour agent of the subject, picked by the reviewer, so it stays the agent
+    /// in any folder. Releasing the others is the caller's job.
+    fn claim_picked(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()>;
+
+    /// The live terminals the reviewer picked as the subject's tour agent.
+    fn picked_terminals_of(&self, subject: &ReviewSubject) -> anyhow::Result<Vec<TerminalId>>;
+
+    /// Takes the subject's label, and the reviewer's pick, off the terminal.
     fn release(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()>;
 
     /// Labels the terminal as the subject's review agent.
@@ -774,6 +781,26 @@ impl TourAgents {
     /// Makes the terminal the one tour agent of the PR: every other terminal with the PR's label loses it,
     /// so a terminal reused for another PR's tour stops being this PR's agent.
     pub fn claim(&self, subject: &ReviewSubject, terminal: &TerminalId) -> anyhow::Result<()> {
+        self.release_all_but(subject, terminal)?;
+        self.port
+            .claim(terminal, subject)
+            .with_context(|| format!("could not make {terminal} the tour agent of {subject}"))
+    }
+
+    /// Makes the terminal the one tour agent of the PR, as the reviewer picked it in the agent picker.
+    /// The reviewer may pick a Claude terminal in any folder, so it stays the agent wherever it works.
+    pub fn pick(&self, subject: &ReviewSubject, terminal: &TerminalId) -> anyhow::Result<()> {
+        self.release_all_but(subject, terminal)?;
+        self.port
+            .claim_picked(terminal, subject)
+            .with_context(|| format!("could not make {terminal} the tour agent of {subject}"))
+    }
+
+    fn release_all_but(
+        &self,
+        subject: &ReviewSubject,
+        terminal: &TerminalId,
+    ) -> anyhow::Result<()> {
         if let Err(reason) = self.port.link() {
             bail!("tour agents are off: {reason}");
         }
@@ -784,9 +811,7 @@ impl TourAgents {
                 })?;
             }
         }
-        self.port
-            .claim(terminal, subject)
-            .with_context(|| format!("could not make {terminal} the tour agent of {subject}"))
+        Ok(())
     }
 
     /// What an `open` request does with the terminal it came from. Only a terminal running Claude is ever
@@ -1078,7 +1103,8 @@ impl TourAgents {
     /// terminal may then run a shell, or another Claude on other code. A labelled terminal stays the
     /// agent while it runs Claude in the subject's folder or a clone of the PR's repo, on any branch,
     /// as the agent may switch branch after opening the PR. One the app started works where the
-    /// app put it, and one herdr does not list cannot be told apart, so both stay.
+    /// app put it, one the reviewer picked works where the reviewer chose, and one herdr does not
+    /// list cannot be told apart, so all three stay.
     fn still_works_on(
         &self,
         subject: &ReviewSubject,
@@ -1089,6 +1115,9 @@ impl TourAgents {
             return Ok(true);
         };
         if self.app_started_terminals()?.contains(terminal) {
+            return Ok(true);
+        }
+        if live.runs_claude && self.port.picked_terminals_of(subject)?.contains(terminal) {
             return Ok(true);
         }
         Ok(live.runs_claude

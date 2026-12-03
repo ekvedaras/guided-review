@@ -335,6 +335,14 @@ impl TourAgentPort for NoReviewerTerminals {
         self.0.claim(terminal, subject)
     }
 
+    fn claim_picked(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()> {
+        self.0.claim_picked(terminal, subject)
+    }
+
+    fn picked_terminals_of(&self, subject: &ReviewSubject) -> anyhow::Result<Vec<TerminalId>> {
+        self.0.picked_terminals_of(subject)
+    }
+
     fn release(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()> {
         self.0.release(terminal, subject)
     }
