@@ -22,6 +22,10 @@ pub enum TourAgentCall {
         terminal: TerminalId,
         subject: ReviewSubject,
     },
+    ClaimPicked {
+        terminal: TerminalId,
+        subject: ReviewSubject,
+    },
     Release(TerminalId),
     ClaimReview {
         terminal: TerminalId,
@@ -59,6 +63,8 @@ pub struct FakeTourAgent {
     terminals: Mutex<BTreeMap<TerminalId, (Option<ReviewSubject>, AgentStatus)>>,
     /// The terminals labelled as a review agent, which is a label of its own beside the tour agent's.
     reviewing: Mutex<BTreeMap<TerminalId, ReviewSubject>>,
+    /// The terminals the reviewer picked as a subject's tour agent.
+    picked: Mutex<BTreeMap<TerminalId, ReviewSubject>>,
     /// Herdr fails to start an agent, with this reason.
     start_refusal: Mutex<Option<String>>,
     /// What `status` reports after a send, one per look, the last one from then on.
@@ -85,6 +91,7 @@ impl FakeTourAgent {
             refusing: Mutex::new(None),
             terminals: Mutex::default(),
             reviewing: Mutex::default(),
+            picked: Mutex::default(),
             start_refusal: Mutex::new(None),
             after_send: Mutex::default(),
             looks: Mutex::default(),
@@ -340,8 +347,37 @@ impl TourAgentPort for FakeTourAgent {
         Ok(())
     }
 
+    fn claim_picked(&self, terminal: &TerminalId, subject: &ReviewSubject) -> anyhow::Result<()> {
+        self.record(TourAgentCall::ClaimPicked {
+            terminal: terminal.clone(),
+            subject: subject.clone(),
+        });
+        let mut terminals = self.terminals.lock().unwrap();
+        let (labelled, _) = terminals
+            .get_mut(terminal)
+            .ok_or_else(|| anyhow::anyhow!("no terminal {terminal}"))?;
+        *labelled = Some(subject.clone());
+        self.picked
+            .lock()
+            .unwrap()
+            .insert(terminal.clone(), subject.clone());
+        Ok(())
+    }
+
+    fn picked_terminals_of(&self, subject: &ReviewSubject) -> anyhow::Result<Vec<TerminalId>> {
+        Ok(self
+            .picked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, picked_for)| *picked_for == subject)
+            .map(|(terminal, _)| terminal.clone())
+            .collect())
+    }
+
     fn release(&self, terminal: &TerminalId, _subject: &ReviewSubject) -> anyhow::Result<()> {
         self.record(TourAgentCall::Release(terminal.clone()));
+        self.picked.lock().unwrap().remove(terminal);
         if let Some((labelled, _)) = self.terminals.lock().unwrap().get_mut(terminal) {
             *labelled = None;
         }

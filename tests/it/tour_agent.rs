@@ -68,6 +68,19 @@ fn claiming_a_terminal_makes_it_the_only_agent_of_the_pr() {
 }
 
 #[test]
+fn a_terminal_the_reviewer_picked_stays_the_agent_while_it_runs_claude_outside_a_clone_of_the_repo()
+{
+    let fake = Arc::new(FakeTourAgent::new().claude_in("t9", "/Users/me/Code/moved-away"));
+
+    agents(&fake).pick(&pr(), &TerminalId::new("t9")).unwrap();
+
+    assert_eq!(
+        agents(&fake).lookup(&pr()),
+        on("t9", AgentStatus::Unreported)
+    );
+}
+
+#[test]
 fn claiming_the_terminal_that_already_is_the_agent_releases_nothing() {
     let fake = Arc::new(FakeTourAgent::new().with_terminal("t1", Some(PR), AgentStatus::Idle));
 
