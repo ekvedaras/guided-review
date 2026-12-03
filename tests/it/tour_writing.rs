@@ -279,6 +279,19 @@ fn a_tour_finished_for_a_pr_the_reviewer_left_does_not_switch() {
 }
 
 #[test]
+fn picking_a_pr_whose_writing_failed_in_the_switcher_opens_it() {
+    let mut active = showing_a_pr();
+    assert_eq!(active.write(pr(NO_TOUR)), WriteDecision::StartWriter);
+    active.writer_started(&pr(NO_TOUR), Err(anyhow::anyhow!("no herdr")));
+    active.stop_waiting();
+
+    active.picked(pr(NO_TOUR));
+    let decision = active.request(pr(NO_TOUR), OpenOrigin::Reviewer);
+
+    assert!(matches!(decision, OpenDecision::Build(_)));
+}
+
+#[test]
 fn switching_to_another_pr_leaves_the_loading_screen_and_the_writing_goes_on() {
     let fake = Arc::new(FakeTourAgent::new());
     let mut active = showing_a_pr();

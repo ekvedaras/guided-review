@@ -267,7 +267,10 @@ impl ActivePr {
             return OpenDecision::Reload;
         }
         let is_awaited = self.waiting_for.as_ref() == Some(&pr);
-        let is_agents_own = was_written || origin == OpenOrigin::AppStartedAgent;
+        // The reviewer's own agent may write the tour and open it from the reviewer's terminal; a PR
+        // the reviewer picked in the switcher is theirs, whatever its writing did.
+        let is_agents_own =
+            (was_written && !self.is_switching_to(&pr)) || origin == OpenOrigin::AppStartedAgent;
         if is_agents_own && !is_awaited {
             return OpenDecision::KeepInBackground;
         }
