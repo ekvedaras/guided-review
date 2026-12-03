@@ -82,8 +82,6 @@ mod comments;
 mod comments_list;
 mod files_list;
 mod findings;
-#[cfg(feature = "snapshots")]
-mod gallery;
 mod issue_card;
 mod name_card_hover;
 mod page;
@@ -1217,23 +1215,35 @@ impl OneStepLayout {
         &mut self,
         path: &FilePath,
         delta: Pixels,
+        code_room: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let session = self.session.read(cx);
         let colors = Colors::active(cx);
         let font_size = colors.code_text_pixels(window.rem_size());
-        let font_id = window
-            .text_system()
-            .resolve_font(&gpui::font(colors.fonts.code));
-        let char_width = window
-            .text_system()
-            .advance(font_id, font_size, 'm')
-            .map_or(px(8.), |size| size.width);
-        let gutter = char_width * 14. + px(16.);
-        let shown = self.screen_list.viewport_bounds().size.width - gutter;
-        let widest = char_width * session.rows().widest_line(path) as f32;
-        let max = (widest - shown + char_width * 2.).max(Pixels::ZERO);
+        let font = gpui::font(colors.fonts.code);
+        let widest = session
+            .rows()
+            .codes_of(path)
+            .map(|code| {
+                let run = gpui::TextRun {
+                    len: code.len(),
+                    font: font.clone(),
+                    color: colors.text.into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                window
+                    .text_system()
+                    .shape_line(SharedString::from(code.to_owned()), font_size, &[run], None)
+                    .width
+            })
+            .max()
+            .unwrap_or(Pixels::ZERO);
+        let end_gap = px(16.);
+        let max = (widest + end_gap - code_room).max(Pixels::ZERO);
         let screen = session.review().screen().clone();
         self.code_scroll_x.scroll(&screen, path, delta, max);
         cx.notify();
@@ -1448,7 +1458,7 @@ impl Render for OneStepLayout {
         {
             sticky_bar = None;
             pinned_header = None;
-            gallery::gallery(&colors)
+            scenes::gallery(&colors)
         } else {
             screen.into_any_element()
         };

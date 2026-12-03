@@ -181,10 +181,11 @@ impl PageRows {
         self.page.as_deref().is_some_and(Page::has_pictures_waiting)
     }
 
-    pub fn widest_line(&self, path: &crate::file_path::FilePath) -> usize {
+    pub fn codes_of(&self, path: &crate::file_path::FilePath) -> impl Iterator<Item = &str> {
         self.page
             .as_deref()
-            .map_or(0, |page| page.widest_line(path))
+            .into_iter()
+            .flat_map(move |page| page.codes_of(path))
     }
 
     pub fn row_of_finding(&self, id: &FindingId) -> Option<usize> {

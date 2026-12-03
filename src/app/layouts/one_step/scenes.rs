@@ -6,9 +6,14 @@ use std::sync::Arc;
 
 use gpui::{
     App, AsyncWindowContext, Bounds, Context, Keystroke, ListOffset, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, ScrollDelta, ScrollEvent,
-    ScrollHandle, Task, TouchPhase, WeakEntity, Window, point, px,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, ScrollDelta, Task,
+    WeakEntity, Window, point, px,
 };
+
+mod gallery;
+mod swipes;
+
+pub(super) use gallery::gallery;
 
 use super::OneStepLayout;
 
@@ -503,6 +508,7 @@ async fn shoot(
         layout.update_in(cx, |layout, window, cx| layout.unstage(scene, window, cx))?;
     }
     drag_the_issue_cards_scrollbar(camera, layout, cx).await?;
+    OneStepLayout::swipe_a_side_by_side_line_to_its_end(camera, layout, cx).await?;
     pick_a_word_and_copy(camera, layout, cx).await
 }
 
@@ -568,7 +574,7 @@ async fn hover_a_name(
     layout.update(cx, |layout, cx| layout.stage_name_card(under, word, cx))?;
     camera.take("96-name-card", cx).await?;
     let pane = layout.update(cx, |layout, _| layout.name_card_code.handle().clone())?;
-    swipe_the_code_pane(
+    swipes::swipe_the_code_pane(
         camera,
         &pane,
         ("97-name-card-swiped-sideways", Modifiers::default()),
@@ -578,7 +584,7 @@ async fn hover_a_name(
     .await?;
     layout.update(cx, OneStepLayout::follow_a_long_usage_line)?;
     // A mouse wheel turned with shift held, as macOS hands it over: the turn comes as lines along x.
-    swipe_the_code_pane(
+    swipes::swipe_the_code_pane(
         camera,
         &pane,
         (
@@ -593,58 +599,6 @@ async fn hover_a_name(
     )
     .await?;
     layout.update(cx, OneStepLayout::dismiss_name_card)
-}
-
-/// The open card's code pane scrolled by one sideways scroll event, as the window gets it from the
-/// trackpad or the mouse wheel; fails when the pane did not move, so the run checks the scroll.
-async fn swipe_the_code_pane(
-    camera: &Camera,
-    pane: &ScrollHandle,
-    (name, modifiers): (&str, Modifiers),
-    delta: ScrollDelta,
-    cx: &mut AsyncWindowContext,
-) -> anyhow::Result<()> {
-    cx.update(|window, cx| {
-        window.refresh();
-        window.draw(cx).clear(cx);
-    })?;
-    let spot = pane.bounds().center();
-    cx.update(|window, cx| {
-        window.dispatch_event(
-            PlatformInput::MouseMove(MouseMoveEvent {
-                position: spot,
-                pressed_button: None,
-                modifiers,
-            }),
-            cx,
-        );
-        window.refresh();
-        window.draw(cx).clear(cx);
-        window.dispatch_event(
-            PlatformInput::Scroll(ScrollEvent {
-                position: spot,
-                delta,
-                modifiers,
-                touch_phase: TouchPhase::Moved,
-                ..ScrollEvent::default()
-            }),
-            cx,
-        );
-        window.refresh();
-        window.draw(cx).clear(cx);
-    })?;
-    let (offset, most) = (pane.offset(), pane.max_offset());
-    eprintln!(
-        "{name}: the code pane scrolled to x {} of {}",
-        offset.x, most.x
-    );
-    anyhow::ensure!(
-        offset.x < px(0.),
-        "{name}: the code pane did not scroll sideways (x {}, at most {})",
-        offset.x,
-        most.x
-    );
-    camera.take(name, cx).await
 }
 
 /// The issue card's description dragged down by its scrollbar, as the mouse gives it: pressed on the
