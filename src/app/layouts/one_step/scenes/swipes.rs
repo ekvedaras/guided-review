@@ -1,12 +1,13 @@
 //! Sideways swipes as the trackpad or a shift wheel gives them, through the window's own events.
 
 use gpui::{
-    AsyncWindowContext, Modifiers, MouseMoveEvent, PlatformInput, ScrollDelta, ScrollEvent,
-    ScrollHandle, TouchPhase, WeakEntity, point, px,
+    App, AsyncWindowContext, Modifiers, MouseMoveEvent, Pixels, PlatformInput, ScrollDelta,
+    ScrollEvent, ScrollHandle, SharedString, TextRun, TouchPhase, WeakEntity, Window, point, px,
 };
 
 use super::super::{CodeScrollX, OneStepLayout};
 use super::Scene;
+use crate::app::components::palette::Colors;
 use crate::app::snapshots::Camera;
 
 /// The open card's code pane scrolled by one sideways scroll event, as the window gets it from the
@@ -77,7 +78,7 @@ impl OneStepLayout {
             window.refresh();
             window.draw(cx).clear(cx);
         })?;
-        let (row, path, bounds) = layout
+        let (row, line, bounds) = layout
             .update(cx, |layout, cx| {
                 let rows = layout.session.read(cx).rows();
                 (0..rows.len())
@@ -90,7 +91,18 @@ impl OneStepLayout {
                                     .viewport_bounds()
                                     .contains(&bounds.center())
                             })?;
-                        Some((line.code.len(), (index, line.location.path.clone(), bounds)))
+                        Some((
+                            line.code.len(),
+                            (
+                                index,
+                                (
+                                    line.location.path.clone(),
+                                    std::sync::Arc::clone(&line.code),
+                                    std::sync::Arc::clone(&line.gutter),
+                                ),
+                                bounds,
+                            ),
+                        ))
                     })
                     .max_by_key(|(length, _)| *length)
                     .map(|(_, found)| found)
@@ -119,15 +131,31 @@ impl OneStepLayout {
             window.refresh();
             window.draw(cx).clear(cx);
         })?;
+        let (path, code, gutter) = &line;
         let scrolled = layout.update(cx, |layout, cx| {
             layout
                 .code_scroll_x
-                .of(layout.session.read(cx).review().screen(), &path)
+                .of(layout.session.read(cx).review().screen(), path)
         })?;
-        eprintln!("{name}: row {row} of {path} scrolled to x {scrolled}");
+        // Measured here from the half's drawn row, not from the code box the app reports, so a wrong
+        // room in the app fails the scene.
+        let (code_width, gutter_width) = cx.update(|window, cx| {
+            (
+                drawn_width(code, window, cx),
+                drawn_width(gutter, window, cx),
+            )
+        })?;
+        let comment_button = px(16.);
+        let borders = px(2.);
+        let room = bounds.size.width / 2. - gutter_width - comment_button - borders;
+        let hidden = (code_width - room).max(px(0.));
+        eprintln!(
+            "{name}: row {row} of {path} scrolled to x {scrolled}; its end is {hidden} past its half"
+        );
         anyhow::ensure!(
-            scrolled > px(0.),
-            "{name}: the line did not scroll sideways"
+            scrolled >= hidden,
+            "{name}: the line stopped {} short of its end (scrolled {scrolled}, its end {hidden} past its half)",
+            hidden - scrolled
         );
         camera.take(name, cx).await?;
         layout.update_in(cx, |layout, window, cx| {
@@ -135,4 +163,26 @@ impl OneStepLayout {
             layout.unstage(Scene::SideBySide, window, cx);
         })
     }
+}
+
+/// How wide `text` is drawn in the code font.
+fn drawn_width(text: &str, window: &Window, cx: &App) -> Pixels {
+    let colors = Colors::active(cx);
+    let run = TextRun {
+        len: text.len(),
+        font: gpui::font(colors.fonts.code),
+        color: colors.text.into(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_line(
+            SharedString::from(text.to_owned()),
+            colors.code_text_pixels(window.rem_size()),
+            &[run],
+            None,
+        )
+        .width
 }
