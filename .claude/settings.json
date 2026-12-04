@@ -1,6 +1,6 @@
 {
   "env": {
-    "CARGO_TARGET_DIR": "/Users/ekvedaras/Code/guided-review/target"
+    "CARGO_TARGET_DIR": "/Users/ekvedaras/dotfiles/repos/guided-review/target"
   },
   "permissions": {
     "allow": [
