@@ -7,7 +7,7 @@ The maintainer decided the same day, and wrote into [AGENTS.md](../../AGENTS.md)
 - One agent builds at a time. A coordinator runs build-heavy agents in sequence, not in parallel.
 - Never delete `target/` while a build runs. Clean it only when no agent is building.
 - Agents run `cargo fmt` and clippy first, filtered tests in the inner loop, and the full `scripts/check` once at the end, not after every fix.
-- Agent sessions and worktrees share the main checkout's `target` (`CARGO_TARGET_DIR` in `.claude/settings.json`), because a `target/` per worktree (3-5 GB each) filled the disk on 2026-11-16. Two builds at once then wait for each other's cargo lock.
+- Agent sessions and worktrees share the main checkout's `target` folder (a git-ignored `.claude/.cargo/config.toml` in the main checkout with `[build] target-dir = "../target"`, which cargo reads from every worktree below it). Until 2026-12-04 this was `CARGO_TARGET_DIR` in `.claude/settings.json`, an absolute path that worked on one machine only and broke when the checkout moved, because a `target/` per worktree (3-5 GB each) filled the disk on 2026-11-16. Two builds at once then wait for each other's cargo lock.
 
 On 2026-12-04 `target/` had reached 64 GB, 61 GB of it `target/debug`. The maintainer chose [cargo-gc](https://cargo-gc.leostera.dev/) over a periodic `cargo sweep`: it runs after each build, inside Cargo's lock on the profile folder, so it never removes units while another agent builds there, and it removes only units and incremental caches that the last 8 builds that used something new did not use. Its worst case is a rebuild.
 
