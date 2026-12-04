@@ -9,19 +9,14 @@ cd "$(dirname "$0")/.."
 
 [ "$#" -gt 0 ] || { echo "usage: scripts/red <exact-test-name>..." >&2; exit 2; }
 
-if [ -x "$HOME/.cargo/bin/cargo" ]; then
-    export PATH="$HOME/.cargo/bin:$PATH"
-fi
-command -v cargo >/dev/null 2>&1 || { echo "cargo not found" >&2; exit 127; }
-
-if ! cargo test --all-features --no-run; then
+if ! scripts/cargo test --all-features --no-run; then
     echo "the build fails: that is not red, fix the build first" >&2
     exit 1
 fi
 
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
-cargo test --all-features --no-fail-fast -- --exact "$@" >"$out" 2>&1
+scripts/cargo test --all-features --no-fail-fast -- --exact "$@" >"$out" 2>&1
 
 verdicts=$(WANTED=$(printf '%s\n' "$@") awk '
     BEGIN { n = split(ENVIRON["WANTED"], w, "\n"); for (i = 1; i <= n; i++) want[w[i]] = 1 }
