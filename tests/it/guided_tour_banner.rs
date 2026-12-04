@@ -223,6 +223,26 @@ fn the_stage_has_no_activity_while_only_a_spinner_word_shows() {
 }
 
 #[test]
+fn a_writing_with_no_step_line_yet_adds_nothing_to_the_card_head() {
+    let shop = Shop::new();
+    let mut review = shop.basic();
+
+    review.guided_tour_is(writing_with(AgentStatus::Working, &["✶ Beboppin'… (3s)"]));
+
+    assert!(!review.guided_tour_stage().unwrap().adds_to_the_card_head());
+}
+
+#[test]
+fn a_writing_adds_its_latest_step_to_the_card_head() {
+    let shop = Shop::new();
+    let mut review = shop.basic();
+
+    review.guided_tour_is(writing_with(AgentStatus::Working, &["• Reading a.txt"]));
+
+    assert!(review.guided_tour_stage().unwrap().adds_to_the_card_head());
+}
+
+#[test]
 fn the_stage_has_no_activity_before_the_agent_printed_anything() {
     let shop = Shop::new();
     let mut review = shop.basic();

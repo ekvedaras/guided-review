@@ -132,6 +132,17 @@ pub struct SidebarGuidedTour {
     pub banner: Option<GuidedTourBanner>,
 }
 
+impl SidebarGuidedTour {
+    pub fn adds_to_the_card_head(&self) -> bool {
+        self.banner.is_some()
+            || self.write.is_some()
+            || self
+                .stage
+                .as_ref()
+                .is_some_and(GuidedTourStage::adds_to_the_card_head)
+    }
+}
+
 /// Write guided tour in the sidebar: a button, or the reason it is off.
 #[derive(Clone, Copy)]
 pub enum WriteOffer {
