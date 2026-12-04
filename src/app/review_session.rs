@@ -1471,6 +1471,24 @@ impl ReviewSession {
     /// Show agent in the sidebar.
     #[cfg(feature = "snapshots")]
     pub fn stage_basic_guided_writing(&mut self, cx: &mut Context<Self>) {
+        self.stage_basic_guided_writing_with(
+            vec![
+                String::new(),
+                "⏺ Reading src/orders.rs".to_owned(),
+                "⏺ Writing the tour: 4 steps, one diagram".to_owned(),
+            ],
+            cx,
+        );
+    }
+
+    /// The same, before the agent printed a step: the Tour card is its head alone.
+    #[cfg(feature = "snapshots")]
+    pub fn stage_basic_guided_writing_no_step(&mut self, cx: &mut Context<Self>) {
+        self.stage_basic_guided_writing_with(vec!["✶ Pondering… (3s)".to_owned()], cx);
+    }
+
+    #[cfg(feature = "snapshots")]
+    fn stage_basic_guided_writing_with(&mut self, screen: Vec<String>, cx: &mut Context<Self>) {
         self.stage_basic(cx);
         let terminal = TerminalId::new("t11");
         let before = std::mem::replace(
@@ -1484,11 +1502,7 @@ impl ReviewSession {
         self.change(cx, |review| {
             let mut writing = crate::viewer::TourWriting::starting();
             writing.status_is(crate::viewer::AgentStatus::Working);
-            writing.screen_is(vec![
-                String::new(),
-                "⏺ Reading src/orders.rs".to_owned(),
-                "⏺ Writing the tour: 4 steps, one diagram".to_owned(),
-            ]);
+            writing.screen_is(screen);
             review.guided_tour_is(crate::viewer::GuidedTourProgress::Writing(writing));
         });
     }

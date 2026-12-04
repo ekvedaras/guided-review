@@ -124,6 +124,7 @@ enum Scene {
     AiReviewOutdated,
     AiReviewThreadFromFinding,
     BasicGuidedWriting,
+    BasicGuidedWritingNoStep,
     TitleBarMerging,
     FoldedMarkdownParts,
     StationsBusy,
@@ -147,7 +148,7 @@ enum Scene {
 }
 
 impl Scene {
-    const ALL: [Self; 87] = [
+    const ALL: [Self; 88] = [
         Self::Settings,
         Self::SettingsCodeLook,
         Self::StationWorking,
@@ -220,6 +221,7 @@ impl Scene {
         Self::AiReviewOutdated,
         Self::AiReviewThreadFromFinding,
         Self::BasicGuidedWriting,
+        Self::BasicGuidedWritingNoStep,
         Self::TitleBarMerging,
         Self::FoldedMarkdownParts,
         Self::StationsBusy,
@@ -307,6 +309,7 @@ impl Scene {
             Self::AiReviewOutdated => "87-ai-review-outdated",
             Self::AiReviewThreadFromFinding => "88-ai-review-thread-from-finding",
             Self::BasicGuidedWriting => "89-basic-guided-writing",
+            Self::BasicGuidedWritingNoStep => "89-basic-guided-writing-no-step",
             Self::SettingsComments => "90-settings-comments",
             Self::CommentComposerNowPrimary => "91-comment-composer-now-primary",
             Self::TitleBarMerging => "92-title-bar-merging",
@@ -1404,6 +1407,9 @@ impl OneStepLayout {
             Scene::BasicGuidedWriting => self
                 .session
                 .update(cx, ReviewSession::stage_basic_guided_writing),
+            Scene::BasicGuidedWritingNoStep => self
+                .session
+                .update(cx, ReviewSession::stage_basic_guided_writing_no_step),
             Scene::SwitchedSummary => self.change_review(cx, |review| {
                 review.go_to_summary();
                 review.steps_carried_read_ticks_are(3);
@@ -1715,6 +1721,7 @@ impl OneStepLayout {
             | Scene::BasicRead
             | Scene::BasicGuidedReady
             | Scene::BasicGuidedWriting
+            | Scene::BasicGuidedWritingNoStep
             | Scene::LocalOverview
             | Scene::LocalMoveOffer
             | Scene::LocalFile

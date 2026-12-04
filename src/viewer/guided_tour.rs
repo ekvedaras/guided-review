@@ -65,3 +65,11 @@ pub struct GuidedTourStage {
     pub activity: Option<String>,
     pub can_try_again: bool,
 }
+
+impl GuidedTourStage {
+    /// The Tour card's head already names how a writing goes, so the stage adds to it only what the
+    /// agent last printed, or a failure the reviewer can try again.
+    pub fn adds_to_the_card_head(&self) -> bool {
+        self.activity.is_some() || self.can_try_again
+    }
+}

@@ -508,9 +508,11 @@ impl OneStepLayout {
     ) -> Vec<AnyElement> {
         match station.kind {
             StationKind::Tour => match &sidebar.guided_tour {
-                Some(guided_tour) => {
-                    vec![Self::guided_tour_block(colors, guided_tour, cx).into_any_element()]
-                }
+                Some(guided_tour) => guided_tour
+                    .adds_to_the_card_head()
+                    .then(|| Self::guided_tour_block(colors, guided_tour, cx).into_any_element())
+                    .into_iter()
+                    .collect(),
                 None => Self::tour_agent_block(colors, &sidebar.tour_agent, cx)
                     .map(IntoElement::into_any_element)
                     .into_iter()
