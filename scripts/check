@@ -63,9 +63,9 @@ fails_on_future_rejects() {
 echo "== fmt"
 cargo fmt --all -- --check
 echo "== clippy, default features (what cargo install builds)"
-fails_on_future_rejects cargo clippy --all-targets -- -D warnings
+fails_on_future_rejects scripts/cargo clippy --all-targets -- -D warnings
 echo "== clippy, all features"
-fails_on_future_rejects cargo clippy --all-targets --all-features -- -D warnings
+fails_on_future_rejects scripts/cargo clippy --all-targets --all-features -- -D warnings
 echo "== deslop-please"
 scripts/deslop
 echo "== spacing through the theme"
@@ -75,5 +75,5 @@ if [ -z "${CI:-}" ]; then
     scripts/deslop-added "${changes_base:-origin/main}"
 fi
 echo "== test"
-cargo test --all-features ${1:+"$1"}
+scripts/cargo test --all-features ${1:+"$1"}
 echo "ALL GREEN"

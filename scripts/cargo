@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Cargo for the gate: rustup's cargo, run through cargo-gc outside CI. cargo-gc removes the build units and
+# incremental caches that recent builds no longer use from the target folder every agent session shares,
+# which otherwise grows without bound (docs/wiki/agent-builds.md).
+# Usage: scripts/cargo <cargo command ...>     e.g. scripts/cargo test --all-features
+#        scripts/cargo --unused --dry-run      cargo-gc's own options, with no cargo command
+set -euo pipefail
+
+gc_version=0.2.0
+
+# rustup's cargo before any other: it follows rust-toolchain.toml, which a distro's older cargo cannot build.
+if [ -x "$HOME/.cargo/bin/cargo" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+command -v cargo >/dev/null 2>&1 || { echo "cargo not found" >&2; exit 127; }
+
+# CI starts from a cached target that Swatinem/rust-cache already trims.
+if [ -n "${CI:-}" ]; then
+    exec cargo "$@"
+fi
+
+if ! cargo install --list | grep -qx "cargo-gc v$gc_version:"; then
+    cargo install "cargo-gc@$gc_version" --locked
+fi
+exec cargo gc "$@"
