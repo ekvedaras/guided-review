@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::code_source::{BlobInfo, CodeSource, FileDiff, parse_unified_diff};
 use crate::file_path::FilePath;
+use crate::github_web::{self, PictureAccess};
 use crate::image_facts;
 use crate::issue::{IssueLink, IssueUrl};
 use crate::json::at;
@@ -16,6 +17,7 @@ use crate::pull_request::{ChangeTips, HostSite, HostedRepo, PullRequestUrl, Repo
 use crate::review_subject::BranchName;
 use crate::update::{PublishedRelease, ReleaseAsset, ReleasesPort};
 use crate::url_path;
+use crate::viewer::HostPicturePort;
 use crate::viewer::{
     AutoMerge, MergeChange, MergeMethod, MergeMethods, Merging, OpenPrStatus, PrStatus, Readiness,
 };
@@ -1092,6 +1094,44 @@ impl PictureUploadPort for GitHub {
                 .body_mut()
                 .read_json()?;
         Ok(uploaded.url)
+    }
+}
+
+/// Far above a screenshot; a bigger answer is no picture worth holding in memory.
+const PICTURE_LIMIT: u64 = 32 * 1024 * 1024;
+
+impl HostPicturePort for GitHub {
+    fn stores(&self, url: &str) -> bool {
+        github_web::picture_access(url).is_some()
+    }
+
+    fn picture(&self, url: &str) -> anyhow::Result<Vec<u8>> {
+        let access = github_web::picture_access(url)
+            .with_context(|| format!("not a GitHub picture: {url}"))?;
+        let request = ureq::get(url)
+            .config()
+            // The redirect goes to GitHub's file store, which must not see the reader's token.
+            .redirect_auth_headers(ureq::config::RedirectAuthHeaders::Never)
+            .build()
+            .header("User-Agent", "guided-review");
+        let request = match access {
+            PictureAccess::SignedIn => {
+                let token = self
+                    .token
+                    .as_ref()
+                    .context("no GitHub token: run `gh auth login` or set GITHUB_TOKEN")?;
+                request.header("Authorization", format!("token {token}"))
+            }
+            PictureAccess::Open => request,
+        };
+        request
+            .call()
+            .with_context(|| format!("could not fetch {url}"))?
+            .body_mut()
+            .with_config()
+            .limit(PICTURE_LIMIT)
+            .read_to_vec()
+            .with_context(|| format!("could not fetch {url}"))
     }
 }
 

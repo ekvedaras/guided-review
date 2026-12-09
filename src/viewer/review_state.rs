@@ -1161,6 +1161,17 @@ impl ReviewStateFile {
         self.update(|state| state.decline_move_to(pr))
     }
 
+    /// The review agent said findings-done while the app did not show the review, so no open review
+    /// heard it: the run is closed on disk, or an idle agent found again later reads as one that
+    /// stopped before it reported.
+    pub fn close_ai_run(&self) -> anyhow::Result<()> {
+        self.update_if(|state| {
+            let was_open = state.ai_run_is_open();
+            state.ai_run_is(false);
+            was_open
+        })
+    }
+
     pub fn exists(&self) -> bool {
         self.path.exists()
     }

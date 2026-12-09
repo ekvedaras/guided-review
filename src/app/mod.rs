@@ -23,6 +23,7 @@ mod snapshots;
 mod switcher_window;
 mod tour_writer;
 mod updater;
+mod web_pictures;
 mod writing_window;
 
 use std::cell::RefCell;
@@ -61,7 +62,7 @@ use crate::viewer::{
     RememberedPullRequestsFile, ReviewStateFile, ShowBuilding, ShowReview, ShowSettings,
     ShowSwitcher, ShowWriting, ToastTone, TourAgentPort, TourAgents, WriteDecision,
 };
-use crate::viewer::{FixReply, WhyReply};
+use crate::viewer::{FixReply, HostPicturePort, WhyReply};
 use components::agent_picker::AgentPicker;
 use components::comment_composer::CommentComposer;
 use components::comments_sheet::CommentsSheet;
@@ -76,12 +77,12 @@ use components::shortcuts_sheet::ShortcutsSheet;
 use components::text_box;
 use layouts::one_step::{
     AskToOpenPr, CloseWindow, Collaborators, CopySelection, FocusNextChange, FocusPreviousChange,
-    GoBack, GoForward, GoToNextUnread, HistoryBack, HistoryForward, KeptSession, OneStepLayout,
-    OpenIssue, OpenPrOnHost, ReadDown, ReadUp, ShowMoreAbove, ShowMoreBelow, ToggleAutoMerge,
-    ToggleBoxFold, ToggleBoxRead, ToggleCommentsList, ToggleDiffLayout, ToggleDraft,
-    ToggleFilesList, ToggleFindingsList, ToggleFold, ToggleJump, TogglePieceLabels,
-    TogglePrSwitcher, ToggleRead, ToggleRenderedView, ToggleSettings, ToggleShortcuts,
-    ToggleWhitespace, ToggleWrapLines,
+    GoBack, GoDownSidebar, GoForward, GoToNextUnread, GoUpSidebar, HistoryBack, HistoryForward,
+    KeptSession, OneStepLayout, OpenIssue, OpenPrOnHost, ReadDown, ReadUp, ShowMoreAbove,
+    ShowMoreBelow, ShowTourAgent, ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead,
+    ToggleCommentsList, ToggleDiffLayout, ToggleDraft, ToggleFilesList, ToggleFindingsList,
+    ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead, ToggleRenderedView,
+    ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines,
 };
 use review_session::TourWork;
 use settings_window::SettingsWindow;
@@ -141,7 +142,9 @@ pub fn serve(listener: AppListener, folders: AppFolders) {
         }
         let remembered = AppStateFile::in_folders(&folders);
         let active = cx.new(|_| ActivePr::remembering_in(remembered));
-        let switching = pr_switching(&requests_to_self, &folders, active.clone(), cx);
+        let hosts = Arc::new(EveryHost::from_env());
+        web_pictures::WebPictures::install(Arc::clone(&hosts) as Arc<dyn HostPicturePort>, cx);
+        let switching = pr_switching(&requests_to_self, &folders, &hosts, active.clone(), cx);
         switching.refresh(cx);
         let review_agents = review_agent::agents_of(&switching);
         cx.set_global(switching);
@@ -197,6 +200,7 @@ pub fn serve(listener: AppListener, folders: AppFolders) {
 fn pr_switching(
     requests: &UnboundedSender<Asked>,
     folders: &AppFolders,
+    hosts: &Arc<EveryHost>,
     active: Entity<ActivePr>,
     cx: &mut App,
 ) -> PrSwitching {
@@ -204,13 +208,12 @@ fn pr_switching(
     let reopen_requests = requests.clone();
     let drop_requests = requests.clone();
     let all_folders = folders.clone();
-    let hosts = Arc::new(EveryHost::from_env());
     PrSwitching {
-        relevant: relevant_pull_requests(&hosts),
+        relevant: relevant_pull_requests(hosts),
         folders: folders.clone(),
         active,
         agents: switcher_agents(folders),
-        head_branches: head_branches(&hosts),
+        head_branches: head_branches(hosts),
         list: cx.new(|_| {
             PrSwitcher::remembering_in(RememberedPullRequestsFile::in_folders(folders), folders)
         }),
@@ -1227,6 +1230,8 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
             let action: Box<dyn Action> = match command {
                 Command::NextScreen => Box::new(GoForward),
                 Command::PreviousScreen => Box::new(GoBack),
+                Command::NextInSidebar => Box::new(GoDownSidebar),
+                Command::PreviousInSidebar => Box::new(GoUpSidebar),
                 Command::HistoryBack => Box::new(HistoryBack),
                 Command::HistoryForward => Box::new(HistoryForward),
                 Command::NextUnreadStep => Box::new(GoToNextUnread),
@@ -1264,6 +1269,7 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
                 Command::OpenOnHost => Box::new(OpenPrOnHost),
                 Command::OpenIssue => Box::new(OpenIssue),
                 Command::OpenPr => Box::new(AskToOpenPr),
+                Command::ShowTourAgent => Box::new(ShowTourAgent),
                 Command::SwitchPr => Box::new(TogglePrSwitcher),
                 Command::CloseWindow => Box::new(CloseWindow),
                 Command::Quit => Box::new(Quit),

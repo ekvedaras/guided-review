@@ -15,6 +15,37 @@ pub fn is_link(url: &str) -> bool {
     url.starts_with(SITE)
 }
 
+/// Whether fetching a picture of GitHub's store takes the reader's token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PictureAccess {
+    /// A picture pasted into PR text: GitHub hands it only to a reader of the repo, by a redirect to
+    /// a short-lived address on its file store.
+    SignedIn,
+    /// An older paste on GitHub's picture hosts, or a signed address one of them gave out.
+    Open,
+}
+
+/// How a picture at `url` is fetched, when `url` is in GitHub's picture store.
+pub fn picture_access(url: &str) -> Option<PictureAccess> {
+    if let Some(path) = url.strip_prefix(SITE) {
+        let segments: Vec<&str> = path.split('/').collect();
+        return match segments.as_slice() {
+            ["user-attachments", "assets", id, ..] | [_, _, "assets", _, id, ..]
+                if !id.is_empty() =>
+            {
+                Some(PictureAccess::SignedIn)
+            }
+            _ => None,
+        };
+    }
+    let host = url.strip_prefix("https://")?.split(['/', '?']).next()?;
+    matches!(
+        host,
+        "user-images.githubusercontent.com" | "private-user-images.githubusercontent.com"
+    )
+    .then_some(PictureAccess::Open)
+}
+
 /// `https://github.com/{owner}/{repo}/pull/{number}`, with any page of the PR after it: the PR's repo
 /// and number.
 pub fn pull_request_of(url: &str) -> anyhow::Result<(RepoName, u64)> {

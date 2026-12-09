@@ -8,6 +8,7 @@ use super::file_tree::FolderPath;
 use super::guided_tour::GuidedTourRefusal;
 use super::jump::PaletteAction;
 use super::review::ReviewCore;
+use super::review::SidebarStep;
 use super::screen::{ReadSubject, Screen};
 use crate::issue::IssueLink;
 use crate::pull_request::PullRequestUrl;
@@ -22,6 +23,9 @@ pub enum Intent {
     /// The footer's main button: ticks the step it leaves, then goes on.
     MarkReadAndGoOn,
     PreviousScreen,
+    /// `Alt+Down` and `Alt+Up`: the screen below or above in the sidebar, read or not, coming round
+    /// at its ends.
+    WalkSidebar(SidebarStep),
     /// Back, like a browser's: to the screen and place the reviewer came from.
     HistoryBack,
     /// Forward, like a browser's: undoes a Back.
@@ -71,6 +75,8 @@ pub enum Intent {
     SendTasks,
     /// A local review's ask to its agent to open the PR of its branch.
     OpenPr,
+    /// A PR its base conflicts with: asks its tour agent to rebase the branch.
+    AskToRebase,
     OpenOnHost,
     /// The host's checks page of the PR.
     OpenChecksOnHost,
@@ -118,6 +124,7 @@ impl From<PaletteAction> for Intent {
             PaletteAction::MarkDone => Self::MarkDone,
             PaletteAction::SendTasks => Self::SendTasks,
             PaletteAction::OpenPr => Self::OpenPr,
+            PaletteAction::Rebase => Self::AskToRebase,
             PaletteAction::OpenOnHost(_) => Self::OpenOnHost,
             PaletteAction::OpenIssue => Self::OpenIssue,
             PaletteAction::OpenChecksOnHost(_) => Self::OpenChecksOnHost,
@@ -161,6 +168,8 @@ pub enum Effect {
     SendTasks,
     /// Asks the local review's agent to open the PR of its branch.
     OpenPr,
+    /// Asks the PR's tour agent to rebase its branch.
+    AskToRebase,
     OpenOnHost(PullRequestUrl),
     OpenChecksOnHost(PullRequestUrl),
     OpenIssue(IssueLink),
@@ -186,6 +195,7 @@ pub enum ReviewChange {
         ticking: Option<ReadSubject>,
     },
     GoBack,
+    WalkSidebar(SidebarStep),
     HistoryBack,
     HistoryForward,
     GoToNextUnread,
@@ -281,6 +291,7 @@ impl Intent {
         let refused_while_reopening = match self {
             Self::NextScreen
             | Self::PreviousScreen
+            | Self::WalkSidebar(_)
             | Self::HistoryBack
             | Self::HistoryForward
             | Self::NextUnreadStep
@@ -313,6 +324,7 @@ impl Intent {
             | Self::FinishReview
             | Self::SendTasks
             | Self::OpenPr
+            | Self::AskToRebase
             | Self::OpenOnHost
             | Self::OpenChecksOnHost
             | Self::OpenCheck(_)
@@ -355,6 +367,7 @@ impl ReviewCore {
                 ticking: self.unread_subject_on_screen(),
             }),
             Intent::PreviousScreen => Effect::Change(ReviewChange::GoBack),
+            Intent::WalkSidebar(step) => Effect::Change(ReviewChange::WalkSidebar(step)),
             Intent::HistoryBack if self.has_history_back() => {
                 Effect::Change(ReviewChange::HistoryBack)
             }
@@ -413,11 +426,13 @@ impl ReviewCore {
                 None => Effect::OpenFinishForm,
             },
             Intent::OpenPr if self.can_open_pr() => Effect::OpenPr,
+            Intent::AskToRebase if self.can_ask_to_rebase() => Effect::AskToRebase,
             Intent::HistoryBack
             | Intent::HistoryForward
             | Intent::NextFinding
             | Intent::ToggleFindingsList
             | Intent::OpenPr
+            | Intent::AskToRebase
             | Intent::MarkDone => Effect::Nothing,
             Intent::OpenOnHost => self
                 .subject()
@@ -468,6 +483,10 @@ impl ReviewCore {
             }
             ReviewChange::GoBack => {
                 self.go_back();
+                Ok(())
+            }
+            ReviewChange::WalkSidebar(step) => {
+                self.walk_sidebar(step);
                 Ok(())
             }
             ReviewChange::HistoryBack => {

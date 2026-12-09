@@ -417,6 +417,19 @@ impl TourAgentState {
         matches!(self, Self::Agent { .. })
     }
 
+    /// Why the show-agent key has no terminal to show; `None` when it has one.
+    pub fn why_none_to_show(&self) -> Option<String> {
+        match self {
+            Self::Agent { .. } => None,
+            Self::Unknown => Some("Still looking for the tour agent".to_owned()),
+            Self::LinkOff(reason) => Some(format!("Tour agents are off: {reason}")),
+            Self::None => Some("This review has no tour agent yet".to_owned()),
+            Self::Choose(_) => {
+                Some("Several agents work in this folder: pick one in the sidebar".to_owned())
+            }
+        }
+    }
+
     /// The sidebar offers the agent picker while herdr answers.
     pub fn can_pick(&self) -> bool {
         matches!(self, Self::Agent { .. } | Self::None | Self::Choose(_))
@@ -499,24 +512,32 @@ pub enum OwnAgentHandOff {
 const MAKE_YOURS: &str =
     "Run `guided-review open` from your own Claude in herdr to make it the tour agent";
 
-fn not_asked(why: &str) -> (ToastTone, String) {
-    (
-        ToastTone::Danger,
-        format!("Could not ask to open the PR: {why}"),
-    )
-}
-
 impl OwnAgentHandOff {
     /// What the toast says after Open PR.
     pub fn open_pr_toast(&self) -> (ToastTone, String) {
+        self.toast("open the PR")
+    }
+
+    /// What the toast says after Rebase.
+    pub fn rebase_toast(&self) -> (ToastTone, String) {
+        self.toast("rebase the PR")
+    }
+
+    fn toast(&self, errand: &str) -> (ToastTone, String) {
+        let not_asked = |why: &str| {
+            (
+                ToastTone::Danger,
+                format!("Could not ask to {errand}: {why}"),
+            )
+        };
         match self {
             Self::Delivered(terminal) => (
                 ToastTone::Success,
-                format!("Asked your agent {terminal} to open the PR"),
+                format!("Asked your agent {terminal} to {errand}"),
             ),
             Self::Started(terminal) => (
                 ToastTone::Success,
-                format!("Started an agent {terminal} to open the PR"),
+                format!("Started an agent {terminal} to {errand}"),
             ),
             Self::StartedByApp(terminal) => not_asked(&format!(
                 "the agent {terminal} was started by the app and cannot change files. {MAKE_YOURS}"
@@ -926,6 +947,12 @@ impl TourAgents {
     /// Open PR: the agent's own skills open the PR of the branch, as when the reviewer types it.
     pub fn ask_to_open_pr(&self, subject: &ReviewSubject) -> OwnAgentHandOff {
         self.hand_to_own_agent(subject, "pr it")
+    }
+
+    /// Rebase, on a PR its base conflicts with: the agent's own skills rebase the branch and push
+    /// it, as when the reviewer types it.
+    pub fn ask_to_rebase(&self, subject: &ReviewSubject) -> OwnAgentHandOff {
+        self.hand_to_own_agent(subject, "rebase")
     }
 
     /// Types a message into the PR's tour agent, but only one the reviewer started: an app-started agent

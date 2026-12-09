@@ -10,6 +10,8 @@ Each removed line learns the head line it sat under by walking base and head sid
 
 The blocks are cut once, when the text of the files at head is read (`cut_markdown` in `src/viewer/display_options.rs`, reached from `Review::set_files_at_head`), not on every page build.
 
+A `mermaid` fence draws as its diagram (2026-12-09), as in the PR description: `PageRows::rendered_diagrams` lists each block's diagrams with its row, and the window keeps one `DiagramSet` for them that remeasures a block's row when its diagram is drawn.
+
 Rejected: a word-level rendered diff. Formatting a merged base/head text needs a Markdown-aware diff, and the line diff is one click away.
 
 ## Starting view

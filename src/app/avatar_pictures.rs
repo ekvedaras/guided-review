@@ -59,7 +59,7 @@ impl AvatarPictures {
     }
 }
 
-fn gpui_format(bytes: &[u8]) -> Option<ImageFormat> {
+pub(super) fn gpui_format(bytes: &[u8]) -> Option<ImageFormat> {
     match image::guess_format(bytes).ok()? {
         image::ImageFormat::Png => Some(ImageFormat::Png),
         image::ImageFormat::Jpeg => Some(ImageFormat::Jpeg),

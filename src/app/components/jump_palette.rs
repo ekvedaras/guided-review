@@ -155,7 +155,9 @@ fn action_icon(action: PaletteAction) -> Icon {
         | PaletteAction::ConvertToDraft
         | PaletteAction::MarkReadyForReview
         | PaletteAction::SwitchPr => Icon::PullRequest,
-        PaletteAction::MergeNow | PaletteAction::EnableAutoMerge => Icon::GitMerge,
+        PaletteAction::MergeNow | PaletteAction::EnableAutoMerge | PaletteAction::Rebase => {
+            Icon::GitMerge
+        }
         PaletteAction::DisableAutoMerge => Icon::Clock,
         PaletteAction::Settings => Icon::Settings,
         PaletteAction::Shortcuts => Icon::Keyboard,

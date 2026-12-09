@@ -8,8 +8,8 @@ use crate::github::GitHub;
 use crate::pull_request::{HostSite, HostedRepo, PullRequestUrl};
 use crate::review_subject::{BranchName, LocalChangeSet, ReviewSubject};
 use crate::viewer::{
-    CodeHost, HostError, NoHost, PullOfBranch, PullsOfBranchPort, RelevantPullRequests,
-    RelevantPullRequestsPort,
+    CodeHost, HostError, HostPicturePort, NoHost, PullOfBranch, PullsOfBranchPort,
+    RelevantPullRequests, RelevantPullRequestsPort,
 };
 
 pub fn adapter_of(host: HostSite) -> Arc<dyn CodeHost> {
@@ -37,20 +37,46 @@ fn local_host(change_set: &LocalChangeSet) -> NoHost {
 /// Every code host the app reads, each through its own adapter: the switcher lists the PRs of all of
 /// them, and a branch's PR or a PR's branch is looked up on the host its repo or PR is on.
 pub struct EveryHost {
-    github: Arc<dyn CodeHost>,
+    github: GitHub,
 }
 
 impl EveryHost {
     pub fn from_env() -> Self {
         Self {
-            github: adapter_of(HostSite::GitHub),
+            github: GitHub::from_env(),
         }
     }
 
     fn adapter(&self, host: HostSite) -> &dyn CodeHost {
         match host {
-            HostSite::GitHub => self.github.as_ref(),
+            HostSite::GitHub => &self.github,
         }
+    }
+
+    fn pictures(&self, host: HostSite) -> &dyn HostPicturePort {
+        match host {
+            HostSite::GitHub => &self.github,
+        }
+    }
+
+    fn host_storing(&self, url: &str) -> Option<HostSite> {
+        HostSite::ALL
+            .into_iter()
+            .find(|host| self.pictures(*host).stores(url))
+    }
+}
+
+/// A picture is fetched from the host whose store holds it, whatever host the review is on.
+impl HostPicturePort for EveryHost {
+    fn stores(&self, url: &str) -> bool {
+        self.host_storing(url).is_some()
+    }
+
+    fn picture(&self, url: &str) -> anyhow::Result<Vec<u8>> {
+        let host = self
+            .host_storing(url)
+            .ok_or_else(|| anyhow::anyhow!("no code host keeps {url}"))?;
+        self.pictures(host).picture(url)
     }
 }
 

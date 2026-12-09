@@ -787,6 +787,7 @@ impl Api {
                 "mergeStateStatus": match merging.mergeability {
                     Mergeability::Now => "CLEAN",
                     Mergeability::Blocked => "BLOCKED",
+                    Mergeability::Conflicts => "DIRTY",
                 },
                 "viewerCanEnableAutoMerge": merging.viewer_may_enable_auto_merge,
                 "viewerCanDisableAutoMerge": merging.viewer_may_disable_auto_merge,

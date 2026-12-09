@@ -23,6 +23,13 @@ use crate::viewer::viewed_sync::{Coverage, SyncOutcome, SyncRequest};
 use crate::viewer::visits::{ReadingSpot, Visit};
 use crate::viewer::work_agenda::{PUSH_DEBOUNCE, WorkKind};
 
+/// One row down or up the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SidebarStep {
+    Down,
+    Up,
+}
+
 impl ReviewCore {
     /// Where a screen sits in the reading order, without building the order; the safety net is last.
     pub fn reading_position(&self, screen: &Screen) -> Option<usize> {
@@ -86,6 +93,25 @@ impl ReviewCore {
 
     pub(super) fn go_to_screen(&mut self, screen: Screen) {
         if self.reading_order().contains(&screen) {
+            self.move_to(screen);
+        }
+    }
+
+    /// The screen below or above in the sidebar, which lists the reading order, coming round at its
+    /// ends. Unlike Next it passes no read step by and ticks nothing.
+    pub fn walk_sidebar(&mut self, step: SidebarStep) {
+        let order = self.reading_order();
+        let Some(here) = order.iter().position(|screen| screen == &self.screen) else {
+            return;
+        };
+        let count = order.len();
+        let there = match step {
+            SidebarStep::Down => (here + 1) % count,
+            SidebarStep::Up => (here + count - 1) % count,
+        };
+        if let Some(screen) = order.get(there).cloned()
+            && screen != self.screen
+        {
             self.move_to(screen);
         }
     }

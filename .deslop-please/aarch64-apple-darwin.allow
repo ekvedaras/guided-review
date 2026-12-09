@@ -11,7 +11,6 @@ tangle guided_review::viewer::replacing_jobs::AfterJob,guided_review::viewer::re
 field-leak guided_review::app::components::diagram::memory::DiagramMemory::pending_svgs
 field-leak guided_review::app::components::markdown_view::InlineText::links
 field-leak guided_review::app::components::markdown_view::InlineText::text
-field-leak guided_review::app::components::markdown_view::PreparedMarkdown::blocks
 field-leak guided_review::app::components::text_box::EditState::draft
 field-leak guided_review::app::components::text_box::EditState::focus
 field-leak guided_review::app::components::text_box::EditState::is_dragging

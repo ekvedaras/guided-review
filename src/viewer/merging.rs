@@ -55,8 +55,11 @@ pub enum AutoMerge {
 pub enum Mergeability {
     /// Nothing blocks it, so GitHub refuses auto-merge and takes a merge at once.
     Now,
-    /// Checks, reviews, rules, conflicts or a draft hold it back, or the host has not worked it out yet.
+    /// Checks, reviews, rules or a draft hold it back, or the host has not worked it out yet.
     Blocked,
+    /// The base changed the same lines: no merge goes through until the branch is rebased onto it
+    /// or merges it, and GitHub takes no auto-merge either.
+    Conflicts,
 }
 
 /// What the host says of merging the open PR, and what the viewer may do about it.
@@ -92,6 +95,7 @@ pub enum MergeRefusal {
     MayNotMerge,
     RepoDisallowsAutoMerge,
     MayNotEnableAutoMerge,
+    ConflictsBlockMerge,
 }
 
 impl fmt::Display for MergeRefusal {
@@ -101,6 +105,9 @@ impl fmt::Display for MergeRefusal {
             Self::MayNotMerge => "Only people with write access can merge the PR",
             Self::RepoDisallowsAutoMerge => "The repo does not allow auto-merge",
             Self::MayNotEnableAutoMerge => "You may not turn on auto-merge for this PR",
+            Self::ConflictsBlockMerge => {
+                "The PR conflicts with its base: rebase it before it can merge"
+            }
         })
     }
 }
@@ -114,8 +121,8 @@ pub enum MergeChange {
 }
 
 impl Merging {
-    /// Turn auto-merge off while it is on; merge now while nothing blocks the PR; else turn
-    /// auto-merge on. Each only where the host says the viewer may.
+    /// Turn auto-merge off while it is on; merge now while nothing blocks the PR; nothing while it
+    /// conflicts with its base; else turn auto-merge on. Each only where the host says the viewer may.
     pub fn offer(self) -> Result<MergeOffer, MergeRefusal> {
         match (self.mergeability, self.auto_merge) {
             (_, AutoMerge::On(_)) if self.viewer_may_disable_auto_merge => {
@@ -126,6 +133,7 @@ impl Merging {
                 Ok(MergeOffer::MergeNow)
             }
             (Mergeability::Now, AutoMerge::Off) => Err(MergeRefusal::MayNotMerge),
+            (Mergeability::Conflicts, AutoMerge::Off) => Err(MergeRefusal::ConflictsBlockMerge),
             (Mergeability::Blocked, AutoMerge::Off) if self.viewer_may_enable_auto_merge => {
                 Ok(MergeOffer::EnableAutoMerge)
             }
@@ -134,6 +142,10 @@ impl Merging {
             }
             (Mergeability::Blocked, AutoMerge::Off) => Err(MergeRefusal::MayNotEnableAutoMerge),
         }
+    }
+
+    pub fn has_conflicts(self) -> bool {
+        self.mergeability == Mergeability::Conflicts
     }
 
     /// The title bar button's words; `None` hides it, as the viewer cannot act.

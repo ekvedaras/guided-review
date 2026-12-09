@@ -177,6 +177,65 @@ fn an_unchanged_hunk_stays_same_when_a_hunk_is_added_above_it() {
 }
 
 #[test]
+fn a_line_range_follows_its_lines_when_lines_are_added_above_it() {
+    let shop = Shop::with_tour_at_first_head();
+    shop.write_tour(json!({
+        "title": "Orders",
+        "summary": ["Orders change"],
+        "steps": [{"id": "orders", "title": "Orders", "why": "because", "pieces": [
+            {"file": "config.yaml", "lines": [14, 16]},
+        ]}],
+    }));
+    shop.check();
+    shop.repo.write(
+        "config.yaml",
+        &format!("added: one\nadded: two\n{}", yaml(&[(15, "first")])),
+    );
+    let second_head = shop.repo.commit("second head");
+
+    let run = shop.repin_onto(&shop.base, &second_head);
+
+    assert!(run.success, "{}", run.stderr);
+    assert_eq!(
+        shop.pointers(),
+        vec![json!({"file": "config.yaml", "lines": [14, 18]})]
+    );
+}
+
+#[test]
+fn a_line_range_follows_its_lines_when_a_rebase_brings_lines_above_it_from_the_base() {
+    let shop = Shop::with_tour_at_first_head();
+    shop.write_tour(json!({
+        "title": "Orders",
+        "summary": ["Orders change"],
+        "steps": [{"id": "orders", "title": "Orders", "why": "because", "pieces": [
+            {"file": "config.yaml", "lines": [14, 16]},
+        ]}],
+    }));
+    shop.check();
+    shop.repo.branch_from("rebased", &shop.base);
+    shop.repo.write(
+        "config.yaml",
+        &format!("added: one\nadded: two\n{}", yaml(&[])),
+    );
+    let new_base = shop.repo.commit("main moved on");
+    shop.repo.write("app/Order.php", &order_php(2, 5, 9));
+    shop.repo.write(
+        "config.yaml",
+        &format!("added: one\nadded: two\n{}", yaml(&[(15, "first")])),
+    );
+    let rebased_head = shop.repo.commit("head again");
+
+    let run = shop.repin_onto(&new_base, &rebased_head);
+
+    assert!(run.success, "{}", run.stderr);
+    assert_eq!(
+        shop.pointers(),
+        vec![json!({"file": "config.yaml", "lines": [16, 18]})]
+    );
+}
+
+#[test]
 fn a_hunk_edited_in_place_is_changed_not_gone_and_new() {
     let shop = Shop::with_tour_at_first_head();
     shop.repo

@@ -791,6 +791,31 @@ impl ReviewSession {
         .detach();
     }
 
+    /// Rebase of a PR that conflicts with its base: the tour agent is asked off the UI thread, since
+    /// herdr is asked first.
+    pub fn ask_to_rebase(&mut self, cx: &mut Context<Self>) {
+        let agents = self.tour_work.tour_agents.clone();
+        let subject = self.review.subject().clone();
+        self.run_off_thread(
+            cx,
+            move || agents.ask_to_rebase(&subject),
+            |this, outcome, cx| {
+                let (tone, line) = outcome.rebase_toast();
+                this.toast(cx, tone, line);
+            },
+        )
+        .detach();
+    }
+
+    /// The show-agent key: the tour agent's terminal, or a toast that says why there is none to show,
+    /// since a key that does nothing reads as broken.
+    pub fn show_tour_agent_by_key(&mut self, cx: &mut Context<Self>) {
+        match self.tour_agent.why_none_to_show() {
+            None => self.show_tour_agent(cx),
+            Some(why) => self.toast(cx, ToastTone::Neutral, why),
+        }
+    }
+
     /// Sends the review in the background; `on_done` gets the answer.
     pub fn finish_review(
         &mut self,

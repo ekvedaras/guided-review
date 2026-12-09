@@ -189,6 +189,8 @@ pub enum PaletteAction {
     SendTasks,
     /// A local review's ask to its agent to open the PR of its branch.
     OpenPr,
+    /// Offered only where the PR conflicts with its base: asks its tour agent to rebase it.
+    Rebase,
     /// The PR's page on its host, named after the host.
     OpenOnHost(HostSite),
     /// The PR's checks page on its host.
@@ -245,6 +247,7 @@ impl PaletteAction {
             Self::MarkDone => "Mark review done",
             Self::SendTasks => "Send tasks",
             Self::OpenPr => "Open PR",
+            Self::Rebase => "Ask the tour agent to rebase",
             Self::OpenOnHost(HostSite::GitHub) => "Open on GitHub",
             Self::OpenChecksOnHost(HostSite::GitHub) => "Open checks on GitHub",
             Self::OpenIssue => "Open related issue",
@@ -294,6 +297,7 @@ impl PaletteAction {
             | Self::FinishReview
             | Self::MarkDone
             | Self::SendTasks
+            | Self::Rebase
             | Self::OpenOnHost(_)
             | Self::OpenChecksOnHost(_)
             | Self::CheckForUpdates

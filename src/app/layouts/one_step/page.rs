@@ -13,6 +13,7 @@ use gpui::{
 
 use super::OneStepLayout;
 use crate::app::code_selection::{CodeScope, TextSpot};
+use crate::app::components::bounds_watch::bounds_watch;
 use crate::app::components::button::{
     ButtonKind, ButtonSize, button, button_icon, button_keys, icon_label_button, joined,
 };
@@ -30,7 +31,8 @@ use crate::app::components::hidden_text_notice::hidden_text_notice;
 use crate::app::components::icon::{Icon, sized_icon};
 use crate::app::components::line_counts::{line_counts, line_counts_in_columns};
 use crate::app::components::markdown_view::{
-    InlineMarkdown, MarkdownView, PreparedMarkdown, UnderPicture, bullet, parsed_markdown,
+    InlineMarkdown, MarkdownView, PreparedMarkdown, READING_WIDTH, UnderPicture, bullet,
+    parsed_markdown,
 };
 use crate::app::components::motion::{grow_when_shown, pop_in, turn_to};
 use crate::app::components::palette::{Colors, Tone};
@@ -99,10 +101,12 @@ impl OneStepLayout {
                 .into_any_element(),
             PageRow::RouteStop(stop) => route_stop(&stop, cx).into_any_element(),
             PageRow::TourLead(lead) => div()
+                .relative()
                 .pt(colors.sizes.space.s5)
                 .pb(colors.sizes.space.s2)
                 .max_w(READING_WIDTH)
                 .flex()
+                .child(self.lead_watch(cx))
                 .children(match lead.as_ref() {
                     TourLead::Finish { steps, finish } => Some(
                         finish_card(
@@ -213,7 +217,8 @@ impl OneStepLayout {
                 &colors,
                 edges,
                 block.change,
-                MarkdownView::new(block.key.to_string(), parsed_markdown(&block.source)),
+                MarkdownView::new(block.key.to_string(), parsed_markdown(&block.source))
+                    .with_diagrams(self.rendered_diagrams.clone()),
             )
             .into_any_element(),
             PageRow::RenderedFileWaiting => {
@@ -308,7 +313,9 @@ impl OneStepLayout {
     }
 
     /// The summary keeps its reading width; the reviewer summary and the description sit beside it where
-    /// the window has room, else under it.
+    /// the window has room, else under it. With both, the description goes under the summary and the
+    /// reviewer summary beside them; without the room, the reviewer summary, the shorter read, comes
+    /// first under the summary.
     fn summary_columns(
         &mut self,
         columns: &SummaryColumns,
@@ -343,7 +350,19 @@ impl OneStepLayout {
             .map(|(summary, prepared)| self.reviewer_summary(summary, prepared, cx));
         let description =
             prepared_description.map(|description| self.description_card(description, cx));
-        let beside = (reviewer_summary.is_some() || description.is_some()).then(|| {
+        let (under, beside): (Vec<Div>, Vec<Div>) = match (reviewer_summary, description) {
+            (Some(reviewer_summary), Some(description)) if self.summary_has_room_beside.get() => {
+                (vec![description], vec![reviewer_summary])
+            }
+            (Some(reviewer_summary), Some(description)) => {
+                (vec![reviewer_summary, description], Vec::new())
+            }
+            (reviewer_summary, description) => (
+                Vec::new(),
+                reviewer_summary.into_iter().chain(description).collect(),
+            ),
+        };
+        let beside = (!beside.is_empty()).then(|| {
             div()
                 .flex_1()
                 .min_w(DESCRIPTION_MIN_WIDTH)
@@ -351,14 +370,31 @@ impl OneStepLayout {
                 .flex()
                 .flex_col()
                 .gap(colors.sizes.space.s6)
-                .children(reviewer_summary)
-                .children(description)
+                .children(beside)
         });
+        let gap = colors.sizes.space.s10;
+        let layout = cx.entity().downgrade();
+        let room_watch = bounds_watch(
+            &self.summary_has_room_beside,
+            move |bounds, window| {
+                bounds.size.width
+                    >= READING_WIDTH + gap.to_pixels(window.rem_size()) + DESCRIPTION_MIN_WIDTH
+            },
+            move |cx| {
+                let remeasured = layout.update(cx, |layout, cx| {
+                    layout.screen_list.remeasure_items(index..index + 1);
+                    cx.notify();
+                });
+                remeasured.ok();
+            },
+        );
         div()
+            .relative()
+            .child(room_watch)
             .flex()
             .flex_wrap()
             .items_start()
-            .gap_x(colors.sizes.space.s10)
+            .gap_x(gap)
             .child(
                 div()
                     .flex_none()
@@ -366,10 +402,32 @@ impl OneStepLayout {
                     .max_w(READING_WIDTH)
                     .flex()
                     .flex_col()
-                    .children(summary),
+                    .children(summary)
+                    .children(
+                        under
+                            .into_iter()
+                            .map(|part| div().mt(colors.sizes.space.s6).child(part)),
+                    ),
             )
             .children(beside)
             .into_any_element()
+    }
+
+    /// Notes, once drawn, whether the summary's lead has scrolled away above the page, for the copy
+    /// that then floats at the page's foot.
+    fn lead_watch(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let screen_list = self.screen_list.clone();
+        let arrival = self.screen_travel.arrival().count();
+        let layout = cx.entity().downgrade();
+        bounds_watch(
+            &self.lead_scrolled_away,
+            move |bounds, _| {
+                (bounds.bottom() <= screen_list.viewport_bounds().top()).then_some(arrival)
+            },
+            move |cx| {
+                layout.update(cx, |_, cx| cx.notify()).ok();
+            },
+        )
     }
 
     fn reviewer_summary(
@@ -826,8 +884,6 @@ impl OneStepLayout {
     }
 }
 
-/// Keeps prose at a readable line length on a wide window; code still takes the full width.
-const READING_WIDTH: Pixels = px(760.);
 /// Narrower than this beside the summary, the description goes under it instead.
 const DESCRIPTION_MIN_WIDTH: Pixels = px(420.);
 
@@ -1495,7 +1551,7 @@ enum ReviewAgain {
 /// The way into the tour: its start, or the first step not read yet. Finishing has its own card.
 /// Whether the lead names the step it goes to, or a label beside it already does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LeadLabel {
+pub(super) enum LeadLabel {
     Named,
     Short,
 }
@@ -1508,7 +1564,7 @@ fn next_file_screen(lead: &TourLead) -> Screen {
     }
 }
 
-fn lead_button(
+pub(super) fn lead_button(
     lead: &TourLead,
     label_kind: LeadLabel,
     id: &'static str,

@@ -7,6 +7,7 @@ use gpui::{
 };
 use std::os::unix::process::CommandExt;
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -70,8 +71,8 @@ use crate::viewer::{
     AgentReplied, AiReviewAction, CodeHost, CodeLink, Command, CommentGesture, Departure, Effect,
     FileToggle, FileView, HandOffId, InFlight, Intent, LabelSwitch, LineLocation, Overlay,
     PieceLabels, PressStep, Refusal, Reopen, ReopenAfterSave, Reopening, RestartArgs, RestartGuard,
-    RestartStep, Review, SavedChanges, Screen, ScreenTravel, SettingsSheet, ToastTone, Travel,
-    ViewSwitch, WindowMoment,
+    RestartStep, Review, SavedChanges, Screen, ScreenTravel, SettingsSheet, SidebarStep, ToastTone,
+    Travel, ViewSwitch, WindowMoment,
 };
 use crate::viewer::{FixReply, IssueDetails, NameHover, StationKind, WhyReply};
 use issue_card::IssueHover;
@@ -98,6 +99,8 @@ actions!(
     [
         GoForward,
         GoBack,
+        GoDownSidebar,
+        GoUpSidebar,
         HistoryBack,
         HistoryForward,
         ToggleJump,
@@ -128,6 +131,7 @@ actions!(
         OpenPrOnHost,
         OpenIssue,
         AskToOpenPr,
+        ShowTourAgent,
         TogglePrSwitcher,
         CloseWindow
     ]
@@ -157,6 +161,8 @@ pub struct OneStepLayout {
     on_row_gesture: OnRowGesture,
     diagrams: Entity<Diagrams>,
     description_diagrams: DiagramSet,
+    /// The diagrams of the Markdown files shown rendered.
+    rendered_diagrams: DiagramSet,
     focus: FocusHandle,
     /// The comment being written takes keys with this one.
     composer_focus: FocusHandle,
@@ -172,6 +178,11 @@ pub struct OneStepLayout {
     /// The title bar lists the review's issues, as `I` does when there are several.
     issue_list_open: bool,
     issue_card_scroll: gpui::ScrollHandle,
+    sidebar_scroll: sidebar::SidebarScroll,
+    /// Whether the summary's row, as last drawn, had room for a column beside the summary.
+    summary_has_room_beside: Rc<Cell<bool>>,
+    /// The screen arrival during which the summary's lead was last seen scrolled away above.
+    lead_scrolled_away: Rc<Cell<Option<u32>>>,
     /// The mouse is on the issue button, a row of its list, or the card of an issue.
     issue_hover: IssueHover,
     /// The description of the issue whose card shows, prepared once for as long as the card shows it.
@@ -460,6 +471,7 @@ impl OneStepLayout {
             on_row_gesture,
             diagrams,
             description_diagrams: DiagramSet::default(),
+            rendered_diagrams: DiagramSet::default(),
             focus,
             composer_focus: cx.focus_handle(),
             finding_questions: FindingQuestions::default(),
@@ -469,6 +481,9 @@ impl OneStepLayout {
             checks_hover: ChecksHover::default(),
             issue_list_open: false,
             issue_card_scroll: gpui::ScrollHandle::new(),
+            sidebar_scroll: sidebar::SidebarScroll::default(),
+            summary_has_room_beside: Rc::new(Cell::new(true)),
+            lead_scrolled_away: Rc::new(Cell::new(None)),
             issue_hover: IssueHover::default(),
             issue_card_body: std::cell::RefCell::new(None),
             on_code_gesture,
@@ -521,6 +536,30 @@ impl OneStepLayout {
         for (_, diagrams) in set.iter() {
             cx.observe(diagrams, |this, _, cx| {
                 if let Some(row) = this.session.read(cx).rows().description_row() {
+                    this.screen_list.remeasure_items(row..row + 1);
+                }
+                cx.notify();
+            })
+            .detach();
+        }
+        set
+    }
+
+    fn new_rendered_diagrams(sources: &[&str], cx: &mut Context<Self>) -> DiagramSet {
+        let set = DiagramSet::new(sources, cx);
+        for (source, diagrams) in set.iter() {
+            let source = source.to_owned();
+            cx.observe(diagrams, move |this, _, cx| {
+                let rows: Vec<usize> = this
+                    .session
+                    .read(cx)
+                    .rows()
+                    .rendered_diagrams()
+                    .into_iter()
+                    .filter(|(_, shown)| *shown == source)
+                    .map(|(row, _)| row)
+                    .collect();
+                for row in rows {
                     this.screen_list.remeasure_items(row..row + 1);
                 }
                 cx.notify();
@@ -1169,6 +1208,7 @@ impl OneStepLayout {
             Effect::OpenFinishForm => self.open_finish_form(cx),
             Effect::SendTasks => self.session.update(cx, ReviewSession::send_tasks),
             Effect::OpenPr => self.session.update(cx, ReviewSession::open_pr),
+            Effect::AskToRebase => self.session.update(cx, ReviewSession::ask_to_rebase),
             Effect::OpenOnHost(pr) => open_link(&pr.to_string(), cx),
             Effect::OpenChecksOnHost(pr) => open_link(&pr.checks_page(), cx),
             Effect::OpenCheck(url) => open_link(&url, cx),
@@ -1470,6 +1510,7 @@ impl Render for OneStepLayout {
                 area.child(screen)
                     .children(pinned_header)
                     .children(sticky_bar)
+                    .children(self.floating_lead(cx))
                     .children(self.page_scrollbar(cx))
             });
         div()
@@ -1509,6 +1550,12 @@ impl Render for OneStepLayout {
             .on_action(cx.listener(Self::go_forward))
             .on_action(cx.listener(|this, _: &GoBack, window, cx| {
                 this.act(Intent::PreviousScreen, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoDownSidebar, window, cx| {
+                this.act(Intent::WalkSidebar(SidebarStep::Down), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoUpSidebar, window, cx| {
+                this.act(Intent::WalkSidebar(SidebarStep::Up), window, cx);
             }))
             .on_action(cx.listener(|this, _: &HistoryBack, window, cx| {
                 this.act(Intent::HistoryBack, window, cx);
@@ -1609,6 +1656,10 @@ impl Render for OneStepLayout {
             }))
             .on_action(cx.listener(|this, _: &AskToOpenPr, window, cx| {
                 this.act(Intent::OpenPr, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowTourAgent, _, cx| {
+                this.session
+                    .update(cx, ReviewSession::show_tour_agent_by_key);
             }))
             .when(self.issue_list_open, |root| {
                 root.on_key_down(cx.listener(Self::pick_issue_by_key))

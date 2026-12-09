@@ -1,5 +1,6 @@
 pub mod agent_picker;
 pub mod avatar;
+pub mod bounds_watch;
 pub mod button;
 pub mod card;
 pub mod chip;

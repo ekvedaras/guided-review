@@ -250,6 +250,11 @@ impl OneStepLayout {
                 .and_then(|merging| merge_button(&colors, merging, merge_in_flight, cx))
                 .map(|button| Part::new(PartRole::Fixed, button)),
         );
+        parts.extend(
+            merging
+                .filter(|merging| merging.has_conflicts())
+                .map(|_| Part::new(PartRole::Fixed, self.conflicts_and_rebase(&colors, cx))),
+        );
         parts.push(Part::new(PartRole::Spacer, div().flex_1()));
         let action = |key: ActionKey, element: AnyElement| {
             let name = present
@@ -897,6 +902,40 @@ fn merge_button(
         }))
         .into_any_element(),
     )
+}
+
+impl OneStepLayout {
+    /// In the merge button's place while the PR conflicts with its base, which takes no merge: says
+    /// so, and Rebase asks the tour agent to rebase the branch, as Open PR asks it to open one.
+    fn conflicts_and_rebase(&self, colors: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .items_center()
+            .gap(colors.sizes.space.s2)
+            .child(closed_pr_chip(
+                colors,
+                Tone::Danger,
+                Icon::CircleAlert,
+                "Conflicts",
+            ))
+            .child(
+                icon_label_button(
+                    colors,
+                    "title-bar-rebase",
+                    ButtonKind::Toolbar,
+                    colors.sizes.toolbar,
+                    Icon::GitMerge,
+                    "Rebase",
+                )
+                .tooltip(tooltip(|_| {
+                    "Ask the tour agent to rebase the branch onto its base".into()
+                }))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.act(Intent::AskToRebase, window, cx);
+                })),
+            )
+            .into_any_element()
+    }
 }
 
 /// How far down the screen the reader is, gliding after the scroll; at the end the green fades in

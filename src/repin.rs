@@ -4,7 +4,7 @@ use std::fmt;
 use anyhow::bail;
 use serde::{Deserialize, Serialize};
 
-use crate::code_source::CodeSource;
+use crate::code_source::{CodeSource, Line};
 use crate::coverage;
 use crate::pieces::{self, ChangedFile, Piece, PieceId, PieceKind};
 use crate::pull_request::Sha;
@@ -133,14 +133,17 @@ pub fn repin(
     let moved_line_ranges = tour
         .guided()
         .map_or_default(|guided| line_ranges_in_changed_files(guided, &matching, &old, &new));
+    let moves = PointerMoves {
+        new_id_of_old_hunk: &matching.new_id_of_old_hunk,
+        gone_hunks: &matching.gone_hunks,
+        line_ranges: tour
+            .guided()
+            .map_or_default(|guided| followed_line_ranges(guided, &old_files, &new, &matching)),
+    };
 
     tour.pin_mut().move_to(new_base, new_head);
     if let Tour::Guided(guided) = tour {
-        retarget(
-            &mut guided.steps,
-            &matching.new_id_of_old_hunk,
-            &matching.gone_hunks,
-        );
+        retarget(&mut guided.steps, &moves);
     }
 
     let status_of_new = |id: &PieceId| {
@@ -204,8 +207,8 @@ fn shown_ids(step: &Step, tour: &GuidedTour, files: &[ChangedFile]) -> Vec<Piece
     ids
 }
 
-/// Line numbers are not followed to the new head, so a range in a file whose pieces changed,
-/// went away or appeared may now point at other lines.
+/// A range is moved by as far as its pieces moved, which is exact only while they came through
+/// unchanged, so a range in a file whose pieces changed, went away or appeared may need a look.
 fn line_ranges_in_changed_files(
     tour: &GuidedTour,
     matching: &Matching,
@@ -303,6 +306,22 @@ impl<'a> Matching<'a> {
         }
         matching
     }
+
+    /// The piece an old one became at the new head; `None` for one that is gone.
+    fn new_piece_of<'p>(
+        &self,
+        before: &Piece,
+        new_by_id: &HashMap<&PieceId, &'p Piece>,
+    ) -> Option<&'p Piece> {
+        if self.gone_ids.contains(&before.id) {
+            return None;
+        }
+        let id = self
+            .new_id_of_old_hunk
+            .get(&before.id)
+            .unwrap_or(&before.id);
+        new_by_id.get(id).copied()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -321,31 +340,120 @@ impl HunkPairing {
     }
 }
 
-/// Points hunk pointers at the ordinal their hunk has now; pointers to vanished hunks are dropped,
-/// because that ordinal may now belong to another hunk.
-fn retarget(
-    steps: &mut [Step],
-    new_id_of_old_hunk: &HashMap<PieceId, PieceId>,
-    gone: &HashSet<PieceId>,
-) {
-    for step in steps {
-        step.pieces.retain_mut(|pointer| {
-            let Some(old_id) = pointer.piece_id() else {
-                return true;
-            };
-            if gone.contains(&old_id) {
-                return false;
-            }
-            if let (PieceRef::Symbol { symbol, .. }, Some(new_symbol)) = (
-                &mut *pointer,
-                new_id_of_old_hunk
-                    .get(&old_id)
-                    .and_then(PieceId::symbol_path),
-            ) {
-                new_symbol.clone_into(symbol);
-            }
-            true
-        });
-        retarget(&mut step.children, new_id_of_old_hunk, gone);
+/// What becomes of each pointer of the steps at the new head.
+struct PointerMoves<'a> {
+    new_id_of_old_hunk: &'a HashMap<PieceId, PieceId>,
+    gone_hunks: &'a HashSet<PieceId>,
+    /// Each line range of the tour and the ranges that show its lines at the new head.
+    line_ranges: Vec<(PieceRef, Vec<PieceRef>)>,
+}
+
+impl PointerMoves<'_> {
+    /// A hunk pointer takes the ordinal its hunk has now; one to a vanished hunk is dropped, because
+    /// that ordinal may now belong to another hunk. A line range goes where its lines went.
+    fn of(&self, mut pointer: PieceRef) -> Vec<PieceRef> {
+        if let Some((_, moved)) = self
+            .line_ranges
+            .iter()
+            .find(|(before, _)| *before == pointer)
+        {
+            return moved.clone();
+        }
+        let Some(old_id) = pointer.piece_id() else {
+            return vec![pointer];
+        };
+        if self.gone_hunks.contains(&old_id) {
+            return Vec::new();
+        }
+        if let (PieceRef::Symbol { symbol, .. }, Some(new_symbol)) = (
+            &mut pointer,
+            self.new_id_of_old_hunk
+                .get(&old_id)
+                .and_then(PieceId::symbol_path),
+        ) {
+            new_symbol.clone_into(symbol);
+        }
+        vec![pointer]
     }
+}
+
+fn retarget(steps: &mut [Step], moves: &PointerMoves) {
+    for step in steps {
+        let pointers = std::mem::take(&mut step.pieces);
+        step.pieces = pointers
+            .into_iter()
+            .flat_map(|pointer| moves.of(pointer))
+            .collect();
+        retarget(&mut step.children, moves);
+    }
+}
+
+/// Line numbers shift when commits add or remove lines above a range, or when the base moves under a
+/// rebase or a merge of the base branch, so a range left in place would show other lines and drop
+/// the ones it showed into the safety net. Each range moves by as far as the pieces it shows moved.
+/// Where they moved apart, or added lines moved by other than removed ones, it stretches to keep them
+/// all: one range, so a piece is never split over two parts of the step. A range whose pieces are
+/// all gone is dropped, like a pointer to a vanished hunk.
+fn followed_line_ranges(
+    tour: &GuidedTour,
+    old_files: &[ChangedFile],
+    new: &[&Piece],
+    matching: &Matching,
+) -> Vec<(PieceRef, Vec<PieceRef>)> {
+    let new_by_id: HashMap<&PieceId, &Piece> =
+        new.iter().map(|piece| (&piece.id, *piece)).collect();
+    let mut followed: Vec<(PieceRef, Vec<PieceRef>)> = Vec::new();
+    for pointer in tour.steps().into_iter().flat_map(|step| &step.pieces) {
+        let PieceRef::Lines {
+            file,
+            lines: [first, last],
+        } = pointer
+        else {
+            continue;
+        };
+        if followed.iter().any(|(known, _)| known == pointer) {
+            continue;
+        }
+        let parts = coverage::shown_parts(pointer, tour, old_files);
+        if parts.is_empty() {
+            continue;
+        }
+        let kept: Vec<(&Piece, &Piece)> = parts
+            .iter()
+            .filter_map(|part| Some((part.piece, matching.new_piece_of(part.piece, &new_by_id)?)))
+            .collect();
+        let distances: Vec<i64> = kept
+            .iter()
+            .flat_map(|(before, now)| shifts(before, now))
+            .collect();
+        let moved = match (distances.iter().min(), distances.iter().max()) {
+            (Some(least), Some(most)) => vec![PieceRef::Lines {
+                file: file.clone(),
+                lines: [shifted(*first, *least), shifted(*last, *most)],
+            }],
+            _ if kept.is_empty() => Vec::new(),
+            _ => continue,
+        };
+        followed.push((pointer.clone(), moved));
+    }
+    followed
+}
+
+/// How far a piece's lines moved: added lines by their head numbers, removed lines by their base
+/// numbers, which move apart when the base moved by other lines than the head did.
+fn shifts(before: &Piece, now: &Piece) -> Vec<i64> {
+    let distance = |old: &[Line], new: &[Line]| {
+        Some(i64::from(new.first()?.number.get()) - i64::from(old.first()?.number.get()))
+    };
+    [
+        distance(&before.added_lines, &now.added_lines),
+        distance(&before.removed_lines, &now.removed_lines),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn shifted(line: u32, shift: i64) -> u32 {
+    u32::try_from((i64::from(line) + shift).max(1)).unwrap_or(line)
 }

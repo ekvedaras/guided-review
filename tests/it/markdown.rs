@@ -105,20 +105,38 @@ fn an_unclosed_details_still_ends_with_the_text_it_held() {
 }
 
 #[test]
-fn images_become_links_to_the_image() {
+fn web_pictures_stand_as_blocks_of_their_own_between_the_text_around_them() {
     let markdown = Markdown::parse(
-        "![the chart](https://img.test/a.png)\n\n<img width=\"10\" alt=\"shot\" src=\"https://img.test/b.png\">",
+        "Before ![the chart](https://img.test/a.png) after\n\n<img width=\"10\" alt=\"shot\" src=\"https://img.test/b.png\">",
     );
 
-    let first = &paragraph_runs(&markdown.blocks[0])[0];
+    assert_eq!(paragraph_runs(&markdown.blocks[0]), [plain("Before ")]);
     assert_eq!(
-        (first.text.as_str(), first.link.as_deref()),
-        ("the chart", Some("https://img.test/a.png"))
+        markdown.blocks[1],
+        Block::WebPicture {
+            url: "https://img.test/a.png".to_owned(),
+            alt: "the chart".to_owned(),
+        }
     );
-    let second = &paragraph_runs(&markdown.blocks[1])[0];
+    assert_eq!(paragraph_runs(&markdown.blocks[2]), [plain(" after")]);
     assert_eq!(
-        (second.text.as_str(), second.link.as_deref()),
-        ("shot", Some("https://img.test/b.png"))
+        markdown.blocks[3],
+        Block::WebPicture {
+            url: "https://img.test/b.png".to_owned(),
+            alt: "shot".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn a_picture_inside_a_link_stays_a_link_so_the_link_keeps_its_target() {
+    let markdown =
+        Markdown::parse("[![build](https://img.test/badge.svg)](https://ci.test/acme/shop)");
+
+    let run = &paragraph_runs(&markdown.blocks[0])[0];
+    assert_eq!(
+        (run.text.as_str(), run.link.as_deref()),
+        ("build", Some("https://ci.test/acme/shop"))
     );
 }
 
@@ -226,7 +244,7 @@ fn all_text(blocks: &[Block]) -> String {
                 text += &all_text(body);
             }
             Block::Code { text: code, .. } => text += code,
-            Block::Rule | Block::Picture { .. } | Block::Table(_) => {}
+            Block::Rule | Block::Picture { .. } | Block::WebPicture { .. } | Block::Table(_) => {}
         }
     }
     text
@@ -376,7 +394,7 @@ fn a_picture_saved_in_the_tours_folder_shows_as_a_picture_of_its_size() {
 }
 
 #[test]
-fn a_picture_on_the_web_or_missing_stays_a_link() {
+fn a_missing_picture_stays_a_link_and_a_web_picture_is_left_to_the_host() {
     let files = tour_files();
 
     let markdown = Markdown::parse_with_files(
@@ -384,12 +402,19 @@ fn a_picture_on_the_web_or_missing_stays_a_link() {
         files.path(),
     );
 
-    let links: Vec<Option<&str>> = paragraph_runs(&markdown.blocks[0])
+    assert_eq!(
+        markdown.blocks[0],
+        Block::WebPicture {
+            url: "https://example.com/a.png".to_owned(),
+            alt: "a".to_owned(),
+        }
+    );
+    let links: Vec<Option<&str>> = paragraph_runs(&markdown.blocks[1])
         .iter()
         .filter(|run| run.link.is_some())
         .map(|run| run.link.as_deref())
         .collect();
-    assert_eq!(links, [Some("https://example.com/a.png"), Some("gone.png")]);
+    assert_eq!(links, [Some("gone.png")]);
 }
 
 #[test]
