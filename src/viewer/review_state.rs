@@ -399,6 +399,7 @@ impl ReviewState {
     }
 
     /// Steps whose pieces changed or gained new ones lose their tick; it is kept as `read_before`.
+    /// A file box of a step loses its read mark the same way, and keeps it otherwise.
     pub fn record_repin(&mut self, record: RepinRecord, repin: &Repin) {
         for step in repin
             .steps
@@ -407,7 +408,14 @@ impl ReviewState {
         {
             let id = step.step.clone();
             if let Some(tick) = self.viewer.read_ticks.remove(&id) {
-                self.viewer.read_before.insert(id, tick);
+                self.viewer.read_before.insert(id.clone(), tick);
+            }
+            for piece in step
+                .pieces
+                .iter()
+                .filter(|piece| matches!(piece.status, RepinStatus::Changed | RepinStatus::New))
+            {
+                self.unmark_section_read(&id, piece.id.path());
             }
         }
         let touched_files: BTreeSet<&FilePath> = repin

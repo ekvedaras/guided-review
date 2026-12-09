@@ -2,8 +2,9 @@
 //! A file box shows or hides them as a whole. It is a display option, so hiding them changes only the
 //! look: pieces, coverage and read ticks stay as they are.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
+use super::diff_line::LineKind;
 use super::piece_diff::PieceDiff;
 use crate::file_path::FilePath;
 
@@ -33,9 +34,11 @@ impl PieceLabels {
     }
 
     /// A box that shows every piece of its file starts hidden: the pieces follow one another in the
-    /// file and its blank lines already set them apart. A box of some of them follows the size rule.
+    /// file and its blank lines already set them apart. So does a box of new code shown whole, such
+    /// as a new class with its methods: each piece starts at its own declaration, which names it as
+    /// its label would. Any other box follows the size rule.
     pub(super) fn starting_for(pieces: &[PieceDiff], shows_whole_file: bool) -> Self {
-        if shows_whole_file {
+        if shows_whole_file || shows_new_symbols_whole(pieces) {
             return Self::Hidden;
         }
         let sizes: Vec<usize> = pieces.iter().map(|piece| piece.changed_lines).collect();
@@ -48,6 +51,23 @@ impl PieceLabels {
             Self::Hidden => Self::Shown,
         }
     }
+}
+
+/// Every piece is a symbol the PR adds, and the box shows each of its lines.
+fn shows_new_symbols_whole(pieces: &[PieceDiff]) -> bool {
+    let added: BTreeSet<usize> = pieces
+        .iter()
+        .flat_map(PieceDiff::lines)
+        .filter(|line| matches!(line.kind, LineKind::Added))
+        .filter_map(|line| usize::try_from(line.location.line.get()).ok())
+        .collect();
+    !pieces.is_empty()
+        && pieces.iter().all(|piece| {
+            piece
+                .head_lines
+                .clone()
+                .is_some_and(|mut lines| lines.all(|line| added.contains(&line)))
+        })
 }
 
 /// The piece-label toggle in the header of a file box that has labels, set to what the box shows.

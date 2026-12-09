@@ -390,7 +390,7 @@ impl ReviewCore {
     /// starts open.
     pub fn is_box_folded(&self, screen: &Screen, path: &FilePath) -> bool {
         let folds_by_default = match screen {
-            Screen::Step(id) => self.is_folded(id),
+            Screen::Step(id) => self.is_folded(id) || self.is_box_read_before_new_commits(id, path),
             Screen::Summary | Screen::Overview | Screen::File(_) | Screen::SafetyNet => false,
         };
         folds_by_default
@@ -415,11 +415,18 @@ impl ReviewCore {
         }
     }
 
-    /// Whether the reviewer marked this file box of the step read at this head.
+    /// Whether the reviewer marked this file box of the step read, at this head or before new
+    /// commits that changed none of its pieces.
     pub fn is_section_read(&self, step: &StepId, path: &FilePath) -> bool {
+        self.state.section_read_tick(step, path).is_some()
+    }
+
+    /// A box read before new commits folds, as a read step does; one marked at this head stays open
+    /// under the reader.
+    fn is_box_read_before_new_commits(&self, step: &StepId, path: &FilePath) -> bool {
         self.state
             .section_read_tick(step, path)
-            .is_some_and(|tick| tick.head == self.head)
+            .is_some_and(|tick| tick.head != self.head)
     }
 
     /// A step is read once every file box it shows is: the last mark ticks it, and unmarking a box
