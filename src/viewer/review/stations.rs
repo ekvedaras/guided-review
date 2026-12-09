@@ -18,6 +18,10 @@ fn epoch_seconds(time: SystemTime) -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+/// Viewed marks go out a second after the last tick and through in a few seconds; a wait longer
+/// than this asks the reviewer to look.
+const VIEWED_MARKS_GO_THROUGH_IN: Duration = Duration::from_mins(1);
+
 fn counted(count: usize, one: &str, many: &str) -> String {
     match count {
         1 => format!("1 {one}"),
@@ -197,6 +201,11 @@ impl ReviewCore {
             .map_or(Duration::ZERO, |since| {
                 Duration::from_secs(epoch_seconds(now).saturating_sub(since))
             });
-        station(Waiting, format!("{marks} · {}", waited(time)))
+        let waiting = station(Waiting, format!("{marks} · {}", waited(time)));
+        if time <= VIEWED_MARKS_GO_THROUGH_IN {
+            waiting.settling()
+        } else {
+            waiting
+        }
     }
 }
