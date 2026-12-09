@@ -10,6 +10,7 @@ use super::jump::PaletteAction;
 use super::review::ReviewCore;
 use super::review::SidebarStep;
 use super::screen::{ReadSubject, Screen};
+use crate::findings::FindingId;
 use crate::issue::IssueLink;
 use crate::pull_request::PullRequestUrl;
 use crate::review_subject::ReviewSubject;
@@ -68,6 +69,13 @@ pub enum Intent {
     SwitchToGuidedTour,
     /// Run AI review, Run again and Try again, from the overview, the sidebar or the palette.
     RunAiReview,
+    /// `U`, the new-commits banner's button and a local review's Update: the tour moves to the new commits.
+    UpdateTour,
+    /// `Shift+U` and the refresh banner's button: the tour agent rewrites what an update left stale.
+    RefreshTour,
+    /// `Shift+X`: accepts the tour agent's fix of the finding the reviewer went to, else of the first
+    /// fixed one on the screen.
+    MarkFixed,
     FinishReview,
     /// A re-review with nothing new to send is done, from the sidebar, the finish card or the palette.
     MarkDone,
@@ -163,6 +171,11 @@ pub enum Effect {
     NextFinding,
     /// Starts the AI review's run: the review took it and the app starts the agent.
     RunAiReview,
+    /// Moves the tour to the PR's new commits, or a local review's to what its folder holds now.
+    UpdateTour,
+    /// Starts the tour agent's refresh, once an agent is picked where one must be.
+    RefreshTour,
+    MarkFixed(FindingId),
     OpenFinishForm,
     /// Hands a local review's queued tasks to its agent.
     SendTasks,
@@ -299,6 +312,7 @@ impl Intent {
             | Self::ToggleRead
             | Self::ToggleBoxRead
             | Self::MarkDone
+            | Self::MarkFixed
             | Self::ToggleWrapLines
             | Self::ToggleDiffLayout
             | Self::ToggleRenderedView
@@ -321,6 +335,8 @@ impl Intent {
             | Self::WriteGuidedTour
             | Self::SwitchToGuidedTour
             | Self::RunAiReview
+            | Self::UpdateTour
+            | Self::RefreshTour
             | Self::FinishReview
             | Self::SendTasks
             | Self::OpenPr
@@ -358,6 +374,12 @@ impl ReviewCore {
             return Effect::Refused(refusal);
         }
         match intent {
+            Intent::NextScreen if self.marks_done_on_forward() => {
+                Effect::Change(ReviewChange::MarkDone)
+            }
+            Intent::NextUnreadStep if self.marks_done_on_next_unread() => {
+                Effect::Change(ReviewChange::MarkDone)
+            }
             Intent::NextScreen => Effect::Change(ReviewChange::GoOn {
                 ticking: self
                     .unread_subject_on_screen()
@@ -427,12 +449,19 @@ impl ReviewCore {
             },
             Intent::OpenPr if self.can_open_pr() => Effect::OpenPr,
             Intent::AskToRebase if self.can_ask_to_rebase() => Effect::AskToRebase,
+            Intent::UpdateTour if self.offers_tour_update() => Effect::UpdateTour,
+            Intent::RefreshTour if self.offers_tour_refresh() => Effect::RefreshTour,
+            Intent::MarkFixed => self
+                .mark_fixed_target()
+                .map_or(Effect::Nothing, Effect::MarkFixed),
             Intent::HistoryBack
             | Intent::HistoryForward
             | Intent::NextFinding
             | Intent::ToggleFindingsList
             | Intent::OpenPr
             | Intent::AskToRebase
+            | Intent::UpdateTour
+            | Intent::RefreshTour
             | Intent::MarkDone => Effect::Nothing,
             Intent::OpenOnHost => self
                 .subject()

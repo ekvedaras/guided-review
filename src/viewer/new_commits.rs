@@ -9,6 +9,7 @@ use crate::repin::{Repin, repin};
 use crate::review_subject::ReviewSubject;
 use crate::tour::Tour;
 
+use super::draft_follow::{DraftFollower, Pinned};
 use super::finding_follow::follow_findings;
 use super::local_thread_store::LocalThreadStore;
 use super::review_state::{RepinRecord, ReviewStateFile};
@@ -29,7 +30,21 @@ pub fn repin_tour(
     let result = repin(&mut tour, source, new_base, new_head)?;
     tour.save(tour_path)?;
     let record = RepinRecord::new(&old_base, &old_head, new_base, new_head, &result);
-    state_file.update(|state| state.record_repin(record, &result))?;
+    let mut drafts = DraftFollower::new(
+        source,
+        Pinned {
+            base: &old_base,
+            head: &old_head,
+        },
+        Pinned {
+            base: new_base,
+            head: new_head,
+        },
+    );
+    state_file.update(|state| {
+        state.record_repin(record, &result);
+        state.follow_drafts(&old_head, new_head, |place| drafts.follow(place));
+    })?;
     if !subject.has_host_threads() {
         LocalThreadStore::in_file(state_file.clone()).follow_to(source, new_head)?;
     }

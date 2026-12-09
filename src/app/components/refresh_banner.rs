@@ -3,9 +3,9 @@ use gpui::{
     Window, div,
 };
 
-use crate::viewer::{JobProgress, RefreshBrief};
+use crate::viewer::{Command, JobProgress, RefreshBrief};
 
-use super::button::{ButtonKind, ButtonSize, icon_label_button};
+use super::button::{ButtonKind, ButtonSize, button_keys, icon_label_button};
 use super::chip::{dropping_in, notice_band};
 use super::icon::Icon;
 use super::motion::busy_dot;
@@ -100,6 +100,12 @@ impl RenderOnce for RefreshBanner {
                 Icon::Refresh,
                 button_label,
             )
+            .child(button_keys(
+                &colors,
+                ButtonKind::Secondary,
+                Command::RefreshTour,
+                cx,
+            ))
             .on_click(self.on_refresh)
         };
         let redo_hint = self.brief.redo_hint().filter(|_| !is_running).map(|hint| {

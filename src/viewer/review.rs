@@ -48,11 +48,12 @@ use super::comment_send::CommentRequest;
 use super::comments::Audience;
 use super::comments::{CommentPlace, CommentRefusal, SendMode, Sending};
 use super::diff_display::{DiffDisplay, FilesAtHead, FilesAtHeadRequest};
-use super::disk_news::DiskNews;
+use super::disk_news::{DiskNews, DiskOffer};
 use super::display_options::DisplayOptions;
 use super::file_tree::{FileTree, FolderPath, TreeRow};
 use super::finding_placement::{FindingHome, FindingPlacement, FindingView};
 use super::finish_review::FinishAction;
+use super::fix_requests::FixState;
 use super::guided_tour::GuidedTourProgress;
 use super::hand_offs::{AgentReplied, HandOffId};
 use super::highlight::{HighlightRequest, Highlights};
@@ -928,6 +929,21 @@ impl ReviewCore {
         true
     }
 
+    /// The finding whose fix the mark-fixed key accepts: the one the reviewer went to when the tour
+    /// agent fixed it and it is on this screen, else the first fixed one on the screen.
+    pub fn mark_fixed_target(&self) -> Option<FindingId> {
+        let fixed = || {
+            self.findings_here()
+                .iter()
+                .filter(|view| matches!(view.fix, Some(FixState::Fixed { .. })))
+                .map(|view| &view.finding.id)
+        };
+        fixed()
+            .find(|id| self.finding_cursor.as_ref() == Some(*id))
+            .or_else(|| fixed().next())
+            .cloned()
+    }
+
     /// The findings of the open screen: on their lines, or after the code.
     pub(super) fn findings_here(&self) -> &[FindingView] {
         let home = match &self.screen {
@@ -1015,6 +1031,20 @@ impl ReviewCore {
                 tour_head: self.head.clone(),
                 pr_head: pr_head.clone(),
             })
+    }
+
+    /// The tour can move to newer code: the PR has new commits, or a local review's folder changed.
+    pub fn offers_tour_update(&self) -> bool {
+        self.old_head().is_some()
+            || self
+                .disk_news()
+                .is_some_and(|news| news.offer == Some(DiskOffer::Update))
+    }
+
+    /// An update left steps stale or new pieces unplaced, and there are no newer commits to update to
+    /// first.
+    pub fn offers_tour_refresh(&self) -> bool {
+        self.old_head().is_none() && !self.refresh_brief().is_empty()
     }
 
     /// What a local review's folder is against its snapshot, once the folder was looked at.

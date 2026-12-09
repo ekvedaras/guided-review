@@ -22,6 +22,13 @@ const M: Chord = key('m');
 const SHIFT_M: Chord = M.with(Modifier::Shift);
 const X: Chord = key('x');
 const SHIFT_O: Chord = O.with(Modifier::Shift);
+/// Shift for the buttons that start an agent or end a fix: heavier than a look or a read mark.
+const U: Chord = key('u');
+const SHIFT_U: Chord = U.with(Modifier::Shift);
+const SHIFT_W: Chord = W.with(Modifier::Shift);
+const SHIFT_R: Chord = R.with(Modifier::Shift);
+const SHIFT_F: Chord = F.with(Modifier::Shift);
+const SHIFT_X: Chord = X.with(Modifier::Shift);
 const W: Chord = key('w');
 const V: Chord = key('v');
 const R: Chord = key('r');
@@ -64,6 +71,9 @@ const PRIMARY_C: Chord = primary('c');
 const PRIMARY_COMMA: Chord = primary(',');
 const PRIMARY_W: Chord = primary('w');
 const PRIMARY_Q: Chord = primary('q');
+const PRIMARY_1: Chord = primary('1');
+const PRIMARY_2: Chord = primary('2');
+const PRIMARY_3: Chord = primary('3');
 
 /// Where a command's keys work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,6 +147,7 @@ pub enum Command {
     HistoryBack,
     HistoryForward,
     NextUnreadStep,
+    NextFinding,
     FindingsList,
     CommentsList,
     FilesList,
@@ -147,6 +158,7 @@ pub enum Command {
     Jump,
     ToggleRead,
     ToggleBoxRead,
+    MarkFixed,
     CopyCode,
     AddToReview,
     CommentAndAskAgent,
@@ -155,6 +167,9 @@ pub enum Command {
     AskAgent,
     SuggestChange,
     CloseBox,
+    VerdictComment,
+    VerdictApprove,
+    VerdictRequestChanges,
     WrapLines,
     HideWhitespace,
     DiffLayout,
@@ -170,6 +185,10 @@ pub enum Command {
     OpenIssue,
     OpenPr,
     ShowTourAgent,
+    UpdateTour,
+    RefreshTour,
+    WriteGuidedTour,
+    RunAiReview,
     SwitchPr,
     ToggleDraft,
     ToggleAutoMerge,
@@ -225,7 +244,7 @@ impl Command {
         }
     }
 
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 54] = [
         Self::NextScreen,
         Self::PreviousScreen,
         Self::NextInSidebar,
@@ -233,6 +252,7 @@ impl Command {
         Self::HistoryBack,
         Self::HistoryForward,
         Self::NextUnreadStep,
+        Self::NextFinding,
         Self::FindingsList,
         Self::CommentsList,
         Self::FilesList,
@@ -243,6 +263,7 @@ impl Command {
         Self::Jump,
         Self::ToggleRead,
         Self::ToggleBoxRead,
+        Self::MarkFixed,
         Self::CopyCode,
         Self::AddToReview,
         Self::CommentAndAskAgent,
@@ -251,6 +272,9 @@ impl Command {
         Self::AskAgent,
         Self::SuggestChange,
         Self::CloseBox,
+        Self::VerdictComment,
+        Self::VerdictApprove,
+        Self::VerdictRequestChanges,
         Self::WrapLines,
         Self::HideWhitespace,
         Self::DiffLayout,
@@ -266,6 +290,10 @@ impl Command {
         Self::OpenIssue,
         Self::OpenPr,
         Self::ShowTourAgent,
+        Self::UpdateTour,
+        Self::RefreshTour,
+        Self::WriteGuidedTour,
+        Self::RunAiReview,
         Self::SwitchPr,
         Self::ToggleDraft,
         Self::ToggleAutoMerge,
@@ -283,6 +311,7 @@ impl Command {
             Self::HistoryBack => &[PRIMARY_OPEN_BRACKET],
             Self::HistoryForward => &[PRIMARY_CLOSE_BRACKET],
             Self::NextUnreadStep => &[N],
+            Self::NextFinding => &[SHIFT_F],
             Self::FindingsList => &[F],
             Self::CommentsList => &[C],
             Self::FilesList => &[T],
@@ -299,6 +328,7 @@ impl Command {
             Self::Jump => &[PRIMARY_K],
             Self::ToggleRead => &[M],
             Self::ToggleBoxRead => &[X],
+            Self::MarkFixed => &[SHIFT_X],
             Self::CopyCode => &[PRIMARY_C],
             Self::AddToReview
             | Self::CommentAndAskAgent
@@ -307,6 +337,9 @@ impl Command {
             | Self::AskAgent
             | Self::SuggestChange => self.default_chords_for(SendChoice::default()),
             Self::CloseBox => &[ESCAPE],
+            Self::VerdictComment => &[PRIMARY_1],
+            Self::VerdictApprove => &[PRIMARY_2],
+            Self::VerdictRequestChanges => &[PRIMARY_3],
             Self::WrapLines => &[W],
             Self::HideWhitespace => &[S],
             Self::DiffLayout => &[V],
@@ -316,6 +349,10 @@ impl Command {
             Self::OpenIssue => &[I],
             Self::OpenPr => &[P],
             Self::ShowTourAgent => &[A],
+            Self::UpdateTour => &[U],
+            Self::RefreshTour => &[SHIFT_U],
+            Self::WriteGuidedTour => &[SHIFT_W],
+            Self::RunAiReview => &[SHIFT_R],
             Self::SwitchPr => &[PRIMARY_P],
             Self::ToggleDraft => &[D],
             Self::ToggleAutoMerge => &[SHIFT_M],
@@ -334,6 +371,7 @@ impl Command {
             Self::HistoryBack => "history_back",
             Self::HistoryForward => "history_forward",
             Self::NextUnreadStep => "next_unread_step",
+            Self::NextFinding => "next_finding",
             Self::FindingsList => "findings_list",
             Self::CommentsList => "comments_list",
             Self::FilesList => "files_list",
@@ -344,6 +382,7 @@ impl Command {
             Self::Jump => "jump",
             Self::ToggleRead => "toggle_read",
             Self::ToggleBoxRead => "toggle_box_read",
+            Self::MarkFixed => "mark_fixed",
             Self::CopyCode => "copy_code",
             Self::AddToReview => "add_to_review",
             Self::CommentAndAskAgent => "comment_and_ask_agent",
@@ -352,6 +391,9 @@ impl Command {
             Self::AskAgent => "ask_agent_only",
             Self::SuggestChange => "suggest_change",
             Self::CloseBox => "close_box",
+            Self::VerdictComment => "verdict_comment",
+            Self::VerdictApprove => "verdict_approve",
+            Self::VerdictRequestChanges => "verdict_request_changes",
             Self::WrapLines => "wrap_lines",
             Self::HideWhitespace => "hide_whitespace",
             Self::DiffLayout => "diff_layout",
@@ -367,6 +409,10 @@ impl Command {
             Self::OpenIssue => "open_issue",
             Self::OpenPr => "open_pr",
             Self::ShowTourAgent => "show_tour_agent",
+            Self::UpdateTour => "update_tour",
+            Self::RefreshTour => "refresh_tour",
+            Self::WriteGuidedTour => "write_guided_tour",
+            Self::RunAiReview => "run_ai_review",
             Self::SwitchPr => "switch_pr",
             Self::ToggleDraft => "toggle_draft",
             Self::ToggleAutoMerge => "toggle_auto_merge",
@@ -400,6 +446,7 @@ impl Command {
             | Self::NextInSidebar
             | Self::PreviousInSidebar
             | Self::NextUnreadStep
+            | Self::NextFinding
             | Self::FindingsList
             | Self::CommentsList
             | Self::FilesList
@@ -409,6 +456,7 @@ impl Command {
             | Self::ReadUp
             | Self::ToggleRead
             | Self::ToggleBoxRead
+            | Self::MarkFixed
             | Self::WrapLines
             | Self::HideWhitespace
             | Self::DiffLayout
@@ -423,6 +471,10 @@ impl Command {
             | Self::OpenIssue
             | Self::OpenPr
             | Self::ShowTourAgent
+            | Self::UpdateTour
+            | Self::RefreshTour
+            | Self::WriteGuidedTour
+            | Self::RunAiReview
             | Self::ToggleDraft
             | Self::ToggleAutoMerge => KeyScope::Page,
             Self::Jump
@@ -438,7 +490,10 @@ impl Command {
             | Self::CommentAndAskAgentNow
             | Self::AskAgent
             | Self::SuggestChange
-            | Self::CloseBox => KeyScope::TextBox,
+            | Self::CloseBox
+            | Self::VerdictComment
+            | Self::VerdictApprove
+            | Self::VerdictRequestChanges => KeyScope::TextBox,
             Self::CopyCode => KeyScope::NotTyping,
         }
     }
@@ -452,6 +507,7 @@ impl Command {
             | Self::HistoryBack
             | Self::HistoryForward
             | Self::NextUnreadStep
+            | Self::NextFinding
             | Self::FindingsList
             | Self::CommentsList
             | Self::FilesList
@@ -460,14 +516,19 @@ impl Command {
             | Self::ReadDown
             | Self::ReadUp
             | Self::Jump => ShortcutGroup::Navigate,
-            Self::ToggleRead | Self::ToggleBoxRead | Self::CopyCode => ShortcutGroup::Read,
+            Self::ToggleRead | Self::ToggleBoxRead | Self::MarkFixed | Self::CopyCode => {
+                ShortcutGroup::Read
+            }
             Self::AddToReview
             | Self::CommentAndAskAgent
             | Self::CommentNow
             | Self::CommentAndAskAgentNow
             | Self::AskAgent
             | Self::SuggestChange
-            | Self::CloseBox => ShortcutGroup::Comment,
+            | Self::CloseBox
+            | Self::VerdictComment
+            | Self::VerdictApprove
+            | Self::VerdictRequestChanges => ShortcutGroup::Comment,
             Self::WrapLines
             | Self::HideWhitespace
             | Self::DiffLayout
@@ -483,6 +544,10 @@ impl Command {
             | Self::OpenIssue
             | Self::OpenPr
             | Self::ShowTourAgent
+            | Self::UpdateTour
+            | Self::RefreshTour
+            | Self::WriteGuidedTour
+            | Self::RunAiReview
             | Self::SwitchPr
             | Self::ToggleDraft
             | Self::ToggleAutoMerge
@@ -502,7 +567,10 @@ impl Command {
             }
             Self::HistoryBack => "Back to where you came from, like the mouse's back button",
             Self::HistoryForward => "Forward again after Back, like the mouse's forward button",
-            Self::NextUnreadStep => "Next unread step",
+            Self::NextUnreadStep => {
+                "Next unread step; once every step is read, marks a re-review done where it may be"
+            }
+            Self::NextFinding => "Go to the next finding of the AI review, most severe first",
             Self::FindingsList => "List the findings of the AI review",
             Self::CommentsList => "List every comment thread, to go to one",
             Self::FilesList => "List the changed files as a tree, to go to one",
@@ -513,6 +581,9 @@ impl Command {
             Self::Jump => "Jump to a step, file, symbol or action",
             Self::ToggleRead => "Mark the step as read, or unread",
             Self::ToggleBoxRead => "Mark the focused change's file box as read, or unread",
+            Self::MarkFixed => {
+                "Accept the tour agent's fix of the finding you went to, or the first fixed one on screen"
+            }
             Self::CopyCode => "Copy the selected code",
             Self::AddToReview => "Add the comment or reply to your review",
             Self::CommentAndAskAgent => "Add it and ask your agent",
@@ -521,6 +592,9 @@ impl Command {
             Self::AskAgent => "Ask your agent without posting anything",
             Self::SuggestChange => "Put the commented lines in the box as a suggestion",
             Self::CloseBox => "Leave the box you are typing in",
+            Self::VerdictComment => "In Finish review, send the review as a comment",
+            Self::VerdictApprove => "In Finish review, approve",
+            Self::VerdictRequestChanges => "In Finish review, request changes",
             Self::WrapLines => "Wrap long lines",
             Self::HideWhitespace => "Hide whitespace-only changes",
             Self::DiffLayout => "Show the diff side by side, or in one column",
@@ -537,6 +611,10 @@ impl Command {
             Self::SwitchPr => "Switch to another pull request or local review",
             Self::OpenPr => "Ask your agent to open a pull request for the branch",
             Self::ShowTourAgent => "Show the tour agent's terminal",
+            Self::UpdateTour => "Update the tour to the new commits",
+            Self::RefreshTour => "Ask the tour agent to refresh the steps an update left stale",
+            Self::WriteGuidedTour => "Ask the tour agent to write a guided tour, or try again",
+            Self::RunAiReview => "Run the AI review, or run it again",
             Self::ToggleDraft => {
                 "Convert the pull request to a draft, or mark it ready; press again to confirm"
             }

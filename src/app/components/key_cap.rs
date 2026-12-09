@@ -40,6 +40,19 @@ pub fn key_cap(colors: &Colors, key: KeyLabel) -> impl IntoElement {
 }
 
 pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl IntoElement {
+    let (cap, face) = cap_shell(colors, ground);
+    cap.child(label_of(key, face))
+}
+
+fn label_of(key: KeyLabel, face: gpui::Rgba) -> gpui::AnyElement {
+    match key {
+        KeyLabel::Text(name) => div().child(name).into_any_element(),
+        KeyLabel::Icon(icon) => sized_icon(icon, face, px(11.)).into_any_element(),
+    }
+}
+
+/// An empty cap on its ground, with the colour its faces take.
+fn cap_shell(colors: &Colors, ground: CapGround) -> (Div, gpui::Rgba) {
     let cap = div()
         .min_w(px(18.))
         .h(colors.sizes.control.key)
@@ -66,24 +79,24 @@ pub fn key_cap_on(colors: &Colors, key: KeyLabel, ground: CapGround) -> impl Int
             colors.on_accent_fill,
         ),
     };
-    match key {
-        KeyLabel::Text(name) => cap.child(name),
-        KeyLabel::Icon(icon) => cap.child(sized_icon(icon, face, px(11.))),
-    }
+    (cap, face)
 }
 
-/// The caps of one chord, side by side.
+/// One chord as one cap, its modifiers and key joined as the OS writes them (`⌘P`, `Ctrl+P`), so it
+/// reads as keys held together, not pressed one after another.
 pub fn chord_caps(colors: &Colors, chord: Chord, ground: CapGround) -> Div {
+    let (cap, face) = cap_shell(colors, ground);
+    let joiner = Os::RUNNING.key_spelling().joiner;
+    let faces = chord.caps().enumerate().flat_map(|(at, key)| {
+        let join = (at > 0 && !joiner.is_empty()).then(|| div().child(joiner).into_any_element());
+        join.into_iter()
+            .chain(std::iter::once(label_of(KeyLabel::of(key), face)))
+    });
     div()
         .flex()
         .flex_none()
         .items_center()
-        .gap(colors.sizes.space.s0p5)
-        .children(
-            chord
-                .caps()
-                .map(|cap| key_cap_on(colors, KeyLabel::of(cap), ground)),
-        )
+        .child(cap.gap(px(1.)).children(faces))
 }
 
 /// Keys, then what they do.

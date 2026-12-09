@@ -15,8 +15,8 @@ use guided_review::review_subject::{ReviewSubject, WorkTreeRoot};
 use guided_review::tour::{Tour, ToursOnDisk};
 use guided_review::viewer::{AfterJob, JobOutcome, Problem, ReplacingJob, StartedJob};
 use guided_review::viewer::{
-    Destination, DiskNews, DiskOffer, IdeCaveat, PieceDiff, ProblemKind, Review, ReviewStateFile,
-    Side, WorkKind,
+    Destination, DiskNews, DiskOffer, Effect, IdeCaveat, Intent, PieceDiff, ProblemKind, Review,
+    ReviewStateFile, Side, WindowMoment, WorkKind,
 };
 
 /// `feature` one commit past `main` that adds the cart, with the README changed and not committed.
@@ -99,6 +99,22 @@ fn writing_a_file_says_changed_on_disk_with_update() {
     check_on_focus(&mut opened, Instant::now());
 
     assert_eq!(news(&opened.review), Some(changed_on_disk()));
+}
+
+#[test]
+fn u_updates_a_local_review_whose_folder_changed() {
+    let feature = Feature::with_work_in_progress();
+    let mut opened = feature.open();
+    feature.repo.write("notes.txt", "a new file\n");
+
+    check_on_focus(&mut opened, Instant::now());
+
+    assert_eq!(
+        opened
+            .review
+            .decide(Intent::UpdateTour, WindowMoment::default()),
+        Effect::UpdateTour
+    );
 }
 
 #[test]

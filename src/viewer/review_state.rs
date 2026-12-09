@@ -1024,6 +1024,38 @@ impl ReviewState {
         Some(self.typed.comment_drafts.remove(at))
     }
 
+    /// Drafts written at `from` move to the place `follow` finds for them at `to`. A draft it finds
+    /// no place for, or whose place another draft holds, keeps its old head.
+    pub(super) fn follow_drafts(
+        &mut self,
+        from: &Sha,
+        to: &Sha,
+        mut follow: impl FnMut(&CommentPlace) -> Option<CommentPlace>,
+    ) {
+        let mut taken: Vec<CommentPlace> = self
+            .typed
+            .comment_drafts
+            .iter()
+            .map(|draft| draft.place.clone())
+            .collect();
+        for draft in self
+            .typed
+            .comment_drafts
+            .iter_mut()
+            .filter(|draft| draft.written_at.as_ref() == Some(from))
+        {
+            let Some(place) = follow(&draft.place) else {
+                continue;
+            };
+            if place != draft.place && taken.contains(&place) {
+                continue;
+            }
+            taken.push(place.clone());
+            draft.place = place;
+            draft.written_at = Some(to.clone());
+        }
+    }
+
     pub(super) fn queue_comment(&mut self, queued: QueuedComment) {
         self.viewer.comment_queue.push(queued);
     }

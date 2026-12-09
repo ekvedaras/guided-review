@@ -133,6 +133,12 @@ actions!(
         AskToOpenPr,
         ShowTourAgent,
         TogglePrSwitcher,
+        UpdateTour,
+        RefreshTour,
+        WriteGuidedTour,
+        RunAiReview,
+        GoToNextFinding,
+        MarkFindingFixed,
         CloseWindow
     ]
 );
@@ -969,6 +975,16 @@ impl OneStepLayout {
         }
     }
 
+    /// Refresh, from its banner and its key: the tour agent rewrites the stale steps, once it is picked
+    /// where one must be.
+    fn refresh_tour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session.read(cx).tour_agent_must_be_picked() {
+            self.open_agent_picker(crate::viewer::AgentRole::Tour, window, cx);
+        } else {
+            self.session.update(cx, ReviewSession::refresh_tour);
+        }
+    }
+
     /// Run AI review, from the summary, the sidebar and the palette: the review takes the asking, and the
     /// session starts the review agent.
     fn run_ai_review(&mut self, cx: &mut Context<Self>) {
@@ -1244,6 +1260,14 @@ impl OneStepLayout {
             },
             Effect::WriteGuidedTour => self.write_guided_tour(cx),
             Effect::RunAiReview => self.run_ai_review(cx),
+            Effect::UpdateTour => self.session.update(cx, ReviewSession::repin),
+            Effect::RefreshTour => self.refresh_tour(window, cx),
+            Effect::MarkFixed(finding) => {
+                let marked = self
+                    .session
+                    .update(cx, |session, cx| session.mark_fixed(&finding, cx));
+                self.finding_refused(marked, cx);
+            }
             Effect::Refused(Refusal::AiReview(refusal)) => {
                 post_toast(cx, ToastTone::Neutral, refusal.reason().to_owned());
             }
@@ -1599,6 +1623,24 @@ impl Render for OneStepLayout {
             .on_action(cx.listener(|this, _: &TogglePieceLabels, window, cx| {
                 this.act(Intent::TogglePieceLabels, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &UpdateTour, window, cx| {
+                this.act(Intent::UpdateTour, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &RefreshTour, window, cx| {
+                this.act(Intent::RefreshTour, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &WriteGuidedTour, window, cx| {
+                this.act(Intent::WriteGuidedTour, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &RunAiReview, window, cx| {
+                this.act(Intent::RunAiReview, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoToNextFinding, window, cx| {
+                this.act(Intent::NextFinding, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &MarkFindingFixed, window, cx| {
+                this.act(Intent::MarkFixed, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &ToggleDraft, window, cx| {
                 this.act(Intent::ToggleDraft, window, cx);
             }))
@@ -1714,8 +1756,8 @@ impl Render for OneStepLayout {
                         NewCommitsBanner::new(
                             old_head,
                             repin_progress,
-                            cx.listener(|this, _, _, cx| {
-                                this.session.update(cx, ReviewSession::repin);
+                            cx.listener(|this, _, window, cx| {
+                                this.act(Intent::UpdateTour, window, cx);
                             }),
                         )
                     }))
@@ -1747,15 +1789,7 @@ impl Render for OneStepLayout {
                                     brief,
                                     refresh_progress,
                                     cx.listener(|this, _, window, cx| {
-                                        if this.session.read(cx).tour_agent_must_be_picked() {
-                                            this.open_agent_picker(
-                                                crate::viewer::AgentRole::Tour,
-                                                window,
-                                                cx,
-                                            );
-                                        } else {
-                                            this.session.update(cx, ReviewSession::refresh_tour);
-                                        }
+                                        this.act(Intent::RefreshTour, window, cx);
                                     }),
                                     cx.listener(|this, _, _, cx| {
                                         this.session.read(cx).cancel_refresh();
