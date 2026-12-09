@@ -126,6 +126,7 @@ enum Scene {
     BasicGuidedWriting,
     BasicGuidedWritingNoStep,
     TitleBarMerging,
+    TitleBarConflicts,
     FoldedMarkdownParts,
     StationsBusy,
     GithubCardLongState,
@@ -148,7 +149,7 @@ enum Scene {
 }
 
 impl Scene {
-    const ALL: [Self; 88] = [
+    const ALL: [Self; 89] = [
         Self::Settings,
         Self::SettingsCodeLook,
         Self::StationWorking,
@@ -223,6 +224,7 @@ impl Scene {
         Self::BasicGuidedWriting,
         Self::BasicGuidedWritingNoStep,
         Self::TitleBarMerging,
+        Self::TitleBarConflicts,
         Self::FoldedMarkdownParts,
         Self::StationsBusy,
         Self::GithubCardLongState,
@@ -313,6 +315,7 @@ impl Scene {
             Self::SettingsComments => "90-settings-comments",
             Self::CommentComposerNowPrimary => "91-comment-composer-now-primary",
             Self::TitleBarMerging => "92-title-bar-merging",
+            Self::TitleBarConflicts => "111-title-bar-conflicts",
             Self::FoldedMarkdownParts => "93-folded-markdown-parts",
             Self::StationsBusy => "95-sidebar-stations-busy",
             Self::GithubCardLongState => "101-sidebar-github-card-long-state",
@@ -445,6 +448,14 @@ impl Scene {
                 Checks::Passing,
                 Merging {
                     mergeability: Mergeability::Now,
+                    ..blocked
+                },
+            ),
+            Self::TitleBarConflicts => status(
+                Readiness::Ready,
+                Checks::Passing,
+                Merging {
+                    mergeability: Mergeability::Conflicts,
                     ..blocked
                 },
             ),
@@ -1449,6 +1460,7 @@ impl OneStepLayout {
             | Scene::TitleBarAutoMergeOn
             | Scene::TitleBarMergeNow
             | Scene::TitleBarMerging
+            | Scene::TitleBarConflicts
             | Scene::TitleBarChecksList
             | Scene::TitleBarMerged
             | Scene::TitleBarClosed => {
@@ -1747,6 +1759,7 @@ impl OneStepLayout {
             | Scene::TitleBarAutoMergeOn
             | Scene::TitleBarMergeNow
             | Scene::TitleBarMerging
+            | Scene::TitleBarConflicts
             | Scene::TitleBarChecksList
             | Scene::TitleBarMerged
             | Scene::TitleBarClosed => {

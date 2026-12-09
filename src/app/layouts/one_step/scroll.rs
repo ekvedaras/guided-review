@@ -71,11 +71,16 @@ impl OneStepLayout {
 
     /// The summary's way into the tour, at the page's foot once its own button has scrolled away
     /// above, so the reader need not scroll back up after the description.
+    /// The lead's own watch sees it leave only while the summary's row is drawn; a jump far down
+    /// draws that row no more, so the row being above the page counts too.
     pub(super) fn floating_lead(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.lead_scrolled_away.get() != Some(self.screen_travel.arrival().count()) {
+        self.page_top.set(self.screen_list.viewport_bounds().top());
+        let (row, lead) = self.session.read(cx).rows().summary_lead()?;
+        let is_away = self.lead_scrolled_away.get() == Some(self.screen_travel.arrival().count())
+            || self.screen_list.item_is_above_viewport(row) == Some(true);
+        if !is_away {
             return None;
         }
-        let lead = self.session.read(cx).rows().summary_lead()?;
         let colors = Colors::active(cx);
         let button = lead_button(&lead, LeadLabel::Named, "floating-lead", cx)?;
         Some(

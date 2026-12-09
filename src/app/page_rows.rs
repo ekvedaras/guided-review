@@ -149,8 +149,10 @@ impl PageRows {
             .map_or_default(|(_, description)| description.diagrams())
     }
 
-    pub fn summary_lead(&self) -> Option<Arc<crate::viewer::TourLead>> {
-        self.page.as_deref()?.summary_lead().cloned()
+    /// The summary's way into the tour, with the row it sits in.
+    pub fn summary_lead(&self) -> Option<(usize, Arc<crate::viewer::TourLead>)> {
+        let (row, lead) = self.page.as_deref()?.summary_lead()?;
+        Some((row, Arc::clone(lead)))
     }
 
     /// The Mermaid text in the rendered Markdown files on show, each with its block's row.

@@ -183,6 +183,9 @@ pub struct OneStepLayout {
     summary_has_room_beside: Rc<Cell<bool>>,
     /// The screen arrival during which the summary's lead was last seen scrolled away above.
     lead_scrolled_away: Rc<Cell<Option<u32>>>,
+    /// The page's top as the last render found it, for what is drawn inside the page's list, which
+    /// cannot ask the list while it lays itself out.
+    page_top: Rc<Cell<Pixels>>,
     /// The mouse is on the issue button, a row of its list, or the card of an issue.
     issue_hover: IssueHover,
     /// The description of the issue whose card shows, prepared once for as long as the card shows it.
@@ -484,6 +487,7 @@ impl OneStepLayout {
             sidebar_scroll: sidebar::SidebarScroll::default(),
             summary_has_room_beside: Rc::new(Cell::new(true)),
             lead_scrolled_away: Rc::new(Cell::new(None)),
+            page_top: Rc::new(Cell::new(Pixels::ZERO)),
             issue_hover: IssueHover::default(),
             issue_card_body: std::cell::RefCell::new(None),
             on_code_gesture,

@@ -416,14 +416,12 @@ impl OneStepLayout {
     /// Notes, once drawn, whether the summary's lead has scrolled away above the page, for the copy
     /// that then floats at the page's foot.
     fn lead_watch(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let screen_list = self.screen_list.clone();
+        let page_top = Rc::clone(&self.page_top);
         let arrival = self.screen_travel.arrival().count();
         let layout = cx.entity().downgrade();
         bounds_watch(
             &self.lead_scrolled_away,
-            move |bounds, _| {
-                (bounds.bottom() <= screen_list.viewport_bounds().top()).then_some(arrival)
-            },
+            move |bounds, _| (bounds.bottom() <= page_top.get()).then_some(arrival),
             move |cx| {
                 layout.update(cx, |_, cx| cx.notify()).ok();
             },
