@@ -4,9 +4,9 @@ use gpui::{
 };
 
 use crate::pull_request::Sha;
-use crate::viewer::{JobProgress, OldHead};
+use crate::viewer::{Command, JobProgress, OldHead};
 
-use super::button::{ButtonKind, ButtonSize, icon_label_button};
+use super::button::{ButtonKind, ButtonSize, button_keys, icon_label_button};
 use super::chip::{dropping_in, notice_band};
 use super::icon::Icon;
 use super::palette::{Colors, Tone};
@@ -60,6 +60,12 @@ impl RenderOnce for NewCommitsBanner {
                 Icon::Refresh,
                 button_label,
             )
+            .child(button_keys(
+                &colors,
+                ButtonKind::Secondary,
+                Command::UpdateTour,
+                cx,
+            ))
             .on_click(self.on_repin)
         });
         let error = match &self.progress {

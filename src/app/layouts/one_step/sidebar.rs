@@ -62,9 +62,16 @@ impl OneStepLayout {
                 },
             )
             .when(!is_updating, |button| {
-                button.on_click(cx.listener(|this, _, _, cx| {
-                    this.session.update(cx, ReviewSession::repin);
-                }))
+                button
+                    .child(button_keys(
+                        colors,
+                        ButtonKind::Secondary,
+                        Command::UpdateTour,
+                        cx,
+                    ))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.act(Intent::UpdateTour, window, cx);
+                    }))
             }),
             DiskOffer::DropReview => icon_label_button(
                 colors,

@@ -68,6 +68,7 @@ use components::comment_composer::CommentComposer;
 use components::comments_sheet::CommentsSheet;
 use components::files_sheet::FilesSheet;
 use components::findings_sheet::FindingsSheet;
+use components::finish_review;
 use components::jump_palette::JumpPalette;
 use components::palette::{Colors, Theme};
 use components::picture_zoom::PictureZoom;
@@ -77,12 +78,13 @@ use components::shortcuts_sheet::ShortcutsSheet;
 use components::text_box;
 use layouts::one_step::{
     AskToOpenPr, CloseWindow, Collaborators, CopySelection, FocusNextChange, FocusPreviousChange,
-    GoBack, GoDownSidebar, GoForward, GoToNextUnread, GoUpSidebar, HistoryBack, HistoryForward,
-    KeptSession, OneStepLayout, OpenIssue, OpenPrOnHost, ReadDown, ReadUp, ShowMoreAbove,
-    ShowMoreBelow, ShowTourAgent, ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead,
-    ToggleCommentsList, ToggleDiffLayout, ToggleDraft, ToggleFilesList, ToggleFindingsList,
-    ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead, ToggleRenderedView,
-    ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines,
+    GoBack, GoDownSidebar, GoForward, GoToNextFinding, GoToNextUnread, GoUpSidebar, HistoryBack,
+    HistoryForward, KeptSession, MarkFindingFixed, OneStepLayout, OpenIssue, OpenPrOnHost,
+    ReadDown, ReadUp, RefreshTour, RunAiReview, ShowMoreAbove, ShowMoreBelow, ShowTourAgent,
+    ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead, ToggleCommentsList, ToggleDiffLayout,
+    ToggleDraft, ToggleFilesList, ToggleFindingsList, ToggleFold, ToggleJump, TogglePieceLabels,
+    TogglePrSwitcher, ToggleRead, ToggleRenderedView, ToggleSettings, ToggleShortcuts,
+    ToggleWhitespace, ToggleWrapLines, UpdateTour, WriteGuidedTour,
 };
 use review_session::TourWork;
 use settings_window::SettingsWindow;
@@ -1235,6 +1237,15 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
                 Command::HistoryBack => Box::new(HistoryBack),
                 Command::HistoryForward => Box::new(HistoryForward),
                 Command::NextUnreadStep => Box::new(GoToNextUnread),
+                Command::NextFinding => Box::new(GoToNextFinding),
+                Command::MarkFixed => Box::new(MarkFindingFixed),
+                Command::UpdateTour => Box::new(UpdateTour),
+                Command::RefreshTour => Box::new(RefreshTour),
+                Command::WriteGuidedTour => Box::new(WriteGuidedTour),
+                Command::RunAiReview => Box::new(RunAiReview),
+                Command::VerdictComment => Box::new(finish_review::PickComment),
+                Command::VerdictApprove => Box::new(finish_review::PickApprove),
+                Command::VerdictRequestChanges => Box::new(finish_review::PickRequestChanges),
                 Command::NextChange => Box::new(FocusNextChange),
                 Command::PreviousChange => Box::new(FocusPreviousChange),
                 Command::ReadDown => Box::new(ReadDown),

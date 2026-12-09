@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::OneStepLayout;
-use crate::app::components::button::{ButtonKind, ButtonSize, icon_label_button};
+use crate::app::components::button::{ButtonKind, ButtonSize, button_keys, icon_label_button};
 use crate::app::components::finding_view::FindingBox;
 use crate::app::components::findings_sheet::{FindingsEvent, FindingsSheet};
 use crate::app::components::icon::Icon;
@@ -15,7 +15,7 @@ use crate::app::components::palette::Colors;
 use crate::app::components::toast_stack::post_toast;
 use crate::app::review_session::ReviewSession;
 use crate::findings::FindingId;
-use crate::viewer::{CommentPlace, ToastTone};
+use crate::viewer::{Command, CommentPlace, ToastTone};
 use crate::viewer::{
     DEFAULT_WHY_QUESTION, FindingRefusal, FindingRow, FixNote, FixTiming, FixesOffer, WhyAsked,
 };
@@ -55,8 +55,18 @@ impl OneStepLayout {
             .items_center()
             .gap(colors.sizes.space.s2)
             .when(finding.can_mark_fixed, |actions| {
+                let takes_the_key = self.session.read(cx).review().mark_fixed_target().as_ref()
+                    == Some(&finding.id);
                 actions.child(
                     small_button("mark-fixed", ButtonKind::Primary, Icon::Check, "Mark fixed")
+                        .when(takes_the_key, |button| {
+                            button.child(button_keys(
+                                colors,
+                                ButtonKind::Primary,
+                                Command::MarkFixed,
+                                cx,
+                            ))
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let marked = this
                                 .session
@@ -398,7 +408,11 @@ impl OneStepLayout {
         self.finding_refused(sent, cx);
     }
 
-    fn finding_refused(&mut self, done: Result<(), FindingRefusal>, cx: &mut Context<Self>) {
+    pub(super) fn finding_refused(
+        &mut self,
+        done: Result<(), FindingRefusal>,
+        cx: &mut Context<Self>,
+    ) {
         if let Err(refusal) = done {
             post_toast(cx, ToastTone::Neutral, refusal.to_string());
         }

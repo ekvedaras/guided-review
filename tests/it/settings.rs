@@ -732,13 +732,13 @@ fn keys_in_the_config_load_as_each_command_s_keys_and_save_untouched() {
 fn a_new_key_is_written_under_keys_as_its_one_text_and_the_rest_keeps_its_comments() {
     let (home, mut settings) = loaded_from(KEYED_CONFIG);
 
-    settings.set_key(Command::WrapLines, chord("shift-w"));
-    assert_eq!(settings.key_chords(Command::WrapLines), [chord("shift-w")]);
+    settings.set_key(Command::WrapLines, chord("shift-z"));
+    assert_eq!(settings.key_chords(Command::WrapLines), [chord("shift-z")]);
     assert!(matches!(settings.save().unwrap(), SaveOutcome::Written(_)));
 
     assert_eq!(
         config_text(home.path()),
-        "nickname = \"sonnet\"\n\n# my keys\n[keys]\nnext_screen = [\"space\", \"j\"] # like a pager\nwrap_lines = \"shift-w\"\n"
+        "nickname = \"sonnet\"\n\n# my keys\n[keys]\nnext_screen = [\"space\", \"j\"] # like a pager\nwrap_lines = \"shift-z\"\n"
     );
 }
 
@@ -806,11 +806,11 @@ fn keys_the_config_holds_wrongly_are_problems_on_open_until_reset_or_removed() {
 fn the_keymap_of_settings_is_the_keys_as_edited() {
     let (_home, mut settings) = loaded_from(KEYED_CONFIG);
 
-    settings.set_key(Command::WrapLines, chord("shift-w"));
+    settings.set_key(Command::WrapLines, chord("shift-z"));
 
     assert_eq!(
         settings.keymap().chords(Command::WrapLines),
-        [chord("shift-w")]
+        [chord("shift-z")]
     );
     assert_eq!(
         settings.keymap().chords(Command::NextScreen),
@@ -1316,7 +1316,7 @@ fn saving_what_is_read_at_render_or_per_action_needs_no_reopen() {
     let (_home, mut settings) = loaded_from("");
     let folder: Codebase = "acme/shop".parse().unwrap();
 
-    settings.set_key(Command::WrapLines, chord("shift-w"));
+    settings.set_key(Command::WrapLines, chord("shift-z"));
     settings.set_primary_comment_action(SendAction::CommentNow);
     settings.set_more_lines_text("35");
     settings.set_merge_method(MergeMethod::Squash);

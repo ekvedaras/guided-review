@@ -268,6 +268,9 @@ impl PaletteAction {
     pub fn command(self) -> Option<Command> {
         match self {
             Self::NextUnreadStep => Some(Command::NextUnreadStep),
+            Self::NextFinding => Some(Command::NextFinding),
+            Self::WriteGuidedTour => Some(Command::WriteGuidedTour),
+            Self::RunAiReview => Some(Command::RunAiReview),
             Self::FindingsList => Some(Command::FindingsList),
             Self::CommentsList => Some(Command::CommentsList),
             Self::FilesList => Some(Command::FilesList),
@@ -290,10 +293,7 @@ impl PaletteAction {
             Self::Shortcuts => Some(Command::Shortcuts),
             Self::HideWhitespace | Self::ShowWhitespace => Some(Command::HideWhitespace),
             Self::SideBySide | Self::UnifiedDiff => Some(Command::DiffLayout),
-            Self::NextFinding
-            | Self::WriteGuidedTour
-            | Self::SwitchToGuidedTour
-            | Self::RunAiReview
+            Self::SwitchToGuidedTour
             | Self::FinishReview
             | Self::MarkDone
             | Self::SendTasks

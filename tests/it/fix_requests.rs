@@ -14,9 +14,9 @@ use guided_review::prompt_safety::OUTSIDE_TEXT_IS_DATA;
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::Tour;
 use guided_review::viewer::{
-    AgentStatus, FindingRefusal, FixNote, FixReply, FixState, FixTiming, FixesOffer, PageRow,
-    Review, StationHealth, StationKind, TerminalId, TourAgentPort, TourAgentState, TourAgents,
-    WhyAuthor, WorkPorts,
+    AgentStatus, Effect, FindingRefusal, FixNote, FixReply, FixState, FixTiming, FixesOffer,
+    Intent, PageRow, Review, StationHealth, StationKind, TerminalId, TourAgentPort, TourAgentState,
+    TourAgents, WhyAuthor, WindowMoment, WorkPorts,
 };
 use serde_json::{Value, json};
 
@@ -1079,6 +1079,58 @@ fn the_fix_request_asks_the_tour_agent_to_say_what_it_did() {
         panic!("{calls:?}");
     };
     assert!(text.contains("--fixed <commit sha> --body -"), "{text}");
+}
+
+fn all_fixed_by_the_tour_agent(shop: &Shop, review: &mut Review, findings: &[&str]) {
+    let ids: Vec<FindingId> = findings.iter().map(|finding| id(finding)).collect();
+    review.fix_findings(&ids);
+    shop.deliver(review, &agents_of(&idle_agent()));
+    for finding in &ids {
+        review
+            .fix_replied(
+                finding,
+                &FixReply::Fixed {
+                    commit: "abc1234".to_owned(),
+                    summary: None,
+                },
+            )
+            .unwrap();
+    }
+}
+
+fn mark_fixed_key(review: &Review) -> Effect {
+    review.decide(Intent::MarkFixed, WindowMoment::default())
+}
+
+#[test]
+fn the_mark_fixed_key_accepts_the_first_fix_on_the_screen() {
+    let shop = Shop::with_findings(&[on_line("a", 1, "First."), on_line("b", 2, "Second.")]);
+    let mut review = shop.open();
+
+    all_fixed_by_the_tour_agent(&shop, &mut review, &["b"]);
+
+    assert_eq!(mark_fixed_key(&review), Effect::MarkFixed(id("b")));
+}
+
+#[test]
+fn the_mark_fixed_key_accepts_the_fix_of_the_finding_gone_to() {
+    let shop = Shop::with_findings(&[on_line("a", 1, "First."), on_line("b", 2, "Second.")]);
+    let mut review = shop.open();
+    all_fixed_by_the_tour_agent(&shop, &mut review, &["a", "b"]);
+
+    review.go_to_finding(&id("b"));
+
+    assert_eq!(mark_fixed_key(&review), Effect::MarkFixed(id("b")));
+}
+
+#[test]
+fn the_mark_fixed_key_does_nothing_while_no_finding_on_the_screen_is_fixed() {
+    let shop = Shop::with_findings(&[on_line("a", 1, "First.")]);
+    let mut review = shop.open();
+
+    review.fix_findings(&[id("a")]);
+
+    assert_eq!(mark_fixed_key(&review), Effect::Nothing);
 }
 
 fn can_mark_fixed(review: &Review, finding: &str) -> bool {

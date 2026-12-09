@@ -25,6 +25,7 @@ mod diff_layout;
 mod diff_line;
 mod disk_news;
 mod display_options;
+mod draft_follow;
 mod file_block;
 mod file_code;
 mod file_kind;

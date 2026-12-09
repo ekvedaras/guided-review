@@ -1662,6 +1662,8 @@ fn finish_card(
             FinishAction::SendTasks => (Icon::Send, "Send tasks", Intent::SendTasks),
             FinishAction::MarkDone => (Icon::CircleCheck, "Mark done", Intent::MarkDone),
         };
+        let keys = (finish == FinishAction::MarkDone)
+            .then(|| button_keys(&colors, ButtonKind::Primary, Command::NextUnreadStep, cx));
         icon_label_button(
             &colors,
             SharedString::from(format!("{id}-finish")),
@@ -1670,6 +1672,7 @@ fn finish_card(
             icon,
             label,
         )
+        .children(keys)
         .on_click(cx.listener(move |this, _, window, cx| {
             this.act(intent, window, cx);
         }))

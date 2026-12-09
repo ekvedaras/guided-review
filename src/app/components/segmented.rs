@@ -17,6 +17,7 @@ pub struct Segment {
     id: SharedString,
     label: SharedString,
     icon: Option<Icon>,
+    keys: Option<AnyElement>,
     on_pick: OnPick,
 }
 
@@ -30,12 +31,19 @@ impl Segment {
             id: id.into(),
             label: label.into(),
             icon: None,
+            keys: None,
             on_pick: Box::new(on_pick),
         }
     }
 
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// The keys that pick this option, at its trailing end.
+    pub fn keys(mut self, keys: impl IntoElement) -> Self {
+        self.keys = Some(keys.into_any_element());
         self
     }
 }
@@ -217,6 +225,11 @@ impl RenderOnce for Segmented {
                             .map(|icon| sized_icon(icon, text, px(14.)).flex_none()),
                     )
                     .child(segment.label)
+                    .children(
+                        segment
+                            .keys
+                            .map(|keys| div().ml_auto().flex_none().child(keys)),
+                    )
             });
         div()
             .id(self.id)

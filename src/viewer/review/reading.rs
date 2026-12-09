@@ -12,6 +12,7 @@ use crate::coverage;
 use crate::file_path::FilePath;
 use crate::tour::{Step, Tour};
 use crate::viewer::files_list::{FilePlace, FilesList, ListedFile};
+use crate::viewer::finish_review::FinishAction;
 use crate::viewer::host_outage::Affected;
 use crate::viewer::jump::JumpTarget;
 use crate::viewer::page::Page;
@@ -198,6 +199,17 @@ impl ReviewCore {
             }
             _ => false,
         }
+    }
+
+    /// Every screen is read and the re-review may be marked done: N, finding nothing unread, marks it
+    /// done, as the end card's button does.
+    pub fn marks_done_on_next_unread(&self) -> bool {
+        self.finish_action() == Some(FinishAction::MarkDone) && self.progress().is_complete()
+    }
+
+    /// The same for the forward key, where no screen is left to go on to.
+    pub fn marks_done_on_forward(&self) -> bool {
+        self.marks_done_on_next_unread() && self.onward_screen().is_none()
     }
 
     pub fn tour_lead(&self) -> TourLead {

@@ -12,8 +12,9 @@ use guided_review::repin::RepinStatus;
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::{GuidedTour, Tour};
 use guided_review::viewer::{
-    CommentGesture, CommentPlace, CommentRefusal, PageRow, PieceDiff, Problem, Review,
-    ReviewStateFile, Screen, Side, StepId, TextBox, ThreadId, ViewedState, repin_tour,
+    CommentGesture, CommentPlace, CommentRefusal, CommentResult, Effect, Intent, PageRow,
+    PieceDiff, Problem, Review, ReviewStateFile, Screen, SendMode, Side, StepId, TextBox, ThreadId,
+    ViewedState, WindowMoment, repin_tour,
 };
 use guided_review::viewer::{JobOutcome, ReplacingJob};
 use serde_json::json;
@@ -159,6 +160,23 @@ impl Shop {
         )
         .unwrap();
     }
+}
+
+#[test]
+fn u_updates_the_tour_once_the_pr_has_new_commits() {
+    let shop = Shop::with_tour_at_first_head();
+    let mut review = shop.open();
+    assert_eq!(
+        review.decide(Intent::UpdateTour, WindowMoment::default()),
+        Effect::Nothing
+    );
+
+    review.pr_head_is(Sha::new(&shop.commit_second_head()));
+
+    assert_eq!(
+        review.decide(Intent::UpdateTour, WindowMoment::default()),
+        Effect::UpdateTour
+    );
 }
 
 #[test]
@@ -434,6 +452,71 @@ fn since_the_read_a_head_line_takes_a_comment_and_an_older_head_line_says_why_no
         }
     );
     assert_eq!(drafts(&review).len(), 1);
+}
+
+fn draft_on(review: &mut Review, step: &str, text: &str, body: &str) -> CommentPlace {
+    review.go_to(&step.into());
+    let place = drag_over(review, text).unwrap().unwrap();
+    review
+        .type_in(&TextBox::Draft(place.clone()), body)
+        .unwrap();
+    place
+}
+
+fn place_of(review: &mut Review, step: &str, text: &str) -> CommentPlace {
+    review.go_to(&step.into());
+    let at = review
+        .current_step()
+        .unwrap()
+        .pieces
+        .iter()
+        .flat_map(PieceDiff::lines)
+        .find(|line| line.text.trim() == text)
+        .unwrap()
+        .location
+        .clone();
+    CommentPlace::Lines {
+        start: at.clone(),
+        end: at,
+    }
+}
+
+#[test]
+fn a_draft_on_lines_new_commits_left_alone_follows_them_to_the_new_head_and_can_be_sent() {
+    let shop = Shop::with_tour_at_first_head();
+    draft_on(&mut shop.open(), "keep", "return 9;", "Why nine?");
+    shop.repo.write(
+        "app/Order.php",
+        &order_php(2, 5, 9).replacen("class Order", "// Orders\nclass Order", 1),
+    );
+    let second_head = shop.repo.commit("second head");
+    shop.repin_onto(&second_head);
+    let mut review = shop.open();
+    let moved_to = place_of(&mut review, "keep", "return 9;");
+
+    let draft = drafts(&review).remove(0);
+    assert_eq!(draft.place, moved_to);
+    assert_eq!(draft.written_at, Some(Sha::new(&second_head)));
+    let host = FakeHost::with_pull(&shop.base, &second_head, &SentLog::default());
+    assert_eq!(
+        review
+            .send_comment(&moved_to, SendMode::AddToReview, &host)
+            .unwrap(),
+        Some(CommentResult::Sent)
+    );
+}
+
+#[test]
+fn a_draft_on_lines_new_commits_changed_keeps_its_old_head_to_be_placed_again() {
+    let shop = Shop::with_tour_at_first_head();
+    let place = draft_on(&mut shop.open(), "total", "return 2;", "Why two?");
+    let second_head = shop.commit_second_head();
+
+    shop.repin_onto(&second_head);
+
+    let draft = drafts(&shop.open()).remove(0);
+    assert_eq!(draft.place, place);
+    assert_eq!(draft.written_at, Some(Sha::new(&shop.first_head)));
 }
 
 #[test]

@@ -10,8 +10,8 @@ use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::GuidedTour;
 use guided_review::viewer::Capability;
 use guided_review::viewer::{
-    Effect, FinishAction, Intent, Problem, Reaction, ReactionChange, Review, ReviewOutcome,
-    ReviewStateFile, ReviewVerdict, SubmittedReview, WindowMoment, WorkKind,
+    Effect, FinishAction, Intent, Problem, Reaction, ReactionChange, Review, ReviewChange,
+    ReviewOutcome, ReviewStateFile, ReviewVerdict, SubmittedReview, WindowMoment, WorkKind,
 };
 use serde_json::json;
 
@@ -346,6 +346,38 @@ fn mark_done_is_not_offered_while_a_pending_review_waits_to_be_sent() {
     pull.come_to_front(&mut review, &host);
 
     assert!(!review.can_mark_done());
+}
+
+#[test]
+fn once_every_step_is_read_n_and_the_forward_key_mark_a_re_review_done() {
+    let pull = Pull::new();
+    let host = pull.host().with_last_review(earlier_review(&pull.base));
+    let mut review = pull.open();
+    pull.come_to_front(&mut review, &host);
+    review.go_to(&"a".into());
+
+    review.tick(&"a".into()).unwrap();
+
+    for intent in [Intent::NextUnreadStep, Intent::NextScreen] {
+        assert_eq!(
+            review.decide(intent, WindowMoment::default()),
+            Effect::Change(ReviewChange::MarkDone),
+            "{intent:?}"
+        );
+    }
+}
+
+#[test]
+fn while_a_step_is_unread_n_does_not_mark_a_re_review_done() {
+    let pull = Pull::new();
+    let host = pull.host().with_last_review(earlier_review(&pull.base));
+    let mut review = pull.open();
+    pull.come_to_front(&mut review, &host);
+
+    assert_eq!(
+        review.decide(Intent::NextUnreadStep, WindowMoment::default()),
+        Effect::Change(ReviewChange::GoToNextUnread)
+    );
 }
 
 #[test]

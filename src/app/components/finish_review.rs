@@ -2,17 +2,17 @@ use crate::app::components::palette::WithTextSize;
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, Context, Entity, FocusHandle, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    App, ClickEvent, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, actions, div, px,
 };
 
 use gpui::prelude::FluentBuilder;
 
-use crate::viewer::{ApproveWarning, FinishResult, ReviewVerdict};
+use crate::viewer::{ApproveWarning, Command, FinishResult, ReviewVerdict};
 
 use crate::app::sidebar_rows::SidebarFinish;
 
-use super::button::{ButtonKind, ButtonSize, button, button_icon};
+use super::button::{ButtonKind, ButtonSize, button, button_icon, button_keys};
 use super::icon::Icon;
 use super::motion::{BOX_RISE, Edge, STATE, busy_dot, slide_in};
 use super::palette::{Colors, Tone};
@@ -20,6 +20,12 @@ use super::segmented::{Segment, SegmentLayout, Segmented};
 use super::selectable_text::SelectableText;
 use super::text_box::{Field, TextBox};
 use super::text_input::Lines;
+use crate::app::keymap::keymap;
+
+actions!(
+    finish_review,
+    [PickComment, PickApprove, PickRequestChanges]
+);
 
 /// Sends the review and calls back with how it went. The layout owns the review and the network.
 pub type OnFinish =
@@ -159,6 +165,24 @@ fn tone_of(verdict: ReviewVerdict) -> Tone {
     }
 }
 
+/// The key that picks the verdict while the form's body takes the typing.
+fn command_of(verdict: ReviewVerdict) -> Command {
+    match verdict {
+        ReviewVerdict::Comment => Command::VerdictComment,
+        ReviewVerdict::Approve => Command::VerdictApprove,
+        ReviewVerdict::RequestChanges => Command::VerdictRequestChanges,
+    }
+}
+
+fn pick(ui: &Entity<FinishUi>, verdict: ReviewVerdict, finishing: Finishing, cx: &mut App) {
+    if finishing.offers(verdict) {
+        update(ui, cx, |ui| {
+            ui.verdict = verdict;
+            ui.is_confirming_approval = false;
+        });
+    }
+}
+
 fn label(verdict: ReviewVerdict) -> &'static str {
     match verdict {
         ReviewVerdict::Comment => "Comment",
@@ -207,12 +231,34 @@ fn body_box(
     focus: &FocusHandle,
     body: &str,
     on_body_edit: &OnBodyEdit,
+    on_submit: impl Fn(&mut Window, &mut App) + 'static,
 ) -> TextBox {
     let (on_cancel, on_body_edit) = (ui.clone(), Rc::clone(on_body_edit));
     TextBox::new("finish-review-body-text", focus, body, Lines::Multi)
         .label("Review summary")
         .on_edit(move |body, _, cx| on_body_edit(body, cx))
+        .on_submit(on_submit)
         .on_cancel(move |_, cx| update(&on_cancel, cx, |ui| ui.is_open = false))
+}
+
+/// Submit review, from its button and from the send key in the body: an approval over unread steps
+/// asks once more first.
+fn submit_or_confirm(
+    ui: &Entity<FinishUi>,
+    body: String,
+    warning: Option<ApproveWarning>,
+    on_finish: &OnFinish,
+    cx: &mut App,
+) {
+    let state = ui.read(cx);
+    let must_confirm = state.verdict == ReviewVerdict::Approve
+        && warning.is_some()
+        && !state.is_confirming_approval;
+    if must_confirm {
+        update(ui, cx, |ui| ui.is_confirming_approval = true);
+    } else {
+        submit(ui, body, on_finish, cx);
+    }
 }
 
 impl RenderOnce for FinishReviewDialog {
@@ -262,7 +308,16 @@ impl RenderOnce for FinishReviewDialog {
         let body = if is_busy {
             div().child(self.body.clone()).into_any_element()
         } else {
-            body_box(&ui, &focus, &self.body, &self.on_body_edit).into_any_element()
+            let (submit_ui, on_finish, text, warning) = (
+                ui.clone(),
+                Rc::clone(&self.on_finish),
+                self.body.clone(),
+                self.warning,
+            );
+            body_box(&ui, &focus, &self.body, &self.on_body_edit, move |_, cx| {
+                submit_or_confirm(&submit_ui, text.clone(), warning, &on_finish, cx);
+            })
+            .into_any_element()
         };
 
         let finish = self.finish;
@@ -347,10 +402,14 @@ impl RenderOnce for FinishReviewDialog {
                 } else {
                     ButtonKind::Primary
                 };
+                let keys = self
+                    .is_everything_read
+                    .then(|| button_keys(&colors, kind, Command::NextUnreadStep, cx));
                 button(&colors, "mark-done", kind, ButtonSize::Regular)
                     .w_full()
                     .child(button_icon(&colors, kind, ButtonSize::Regular, Icon::Check))
                     .child("Mark done")
+                    .children(keys)
                     .aria_label("Mark done")
                     .on_click(move |_, window, cx| on_mark_done(window, cx))
             });
@@ -416,6 +475,11 @@ impl RenderOnce for FinishReviewDialog {
             .iter()
             .map(|&choice| {
                 let ui = ui.clone();
+                let kind = if choice == verdict {
+                    ButtonKind::Pressed
+                } else {
+                    ButtonKind::Ghost
+                };
                 Segment::new(
                     SharedString::from(format!("verdict-{choice:?}")),
                     label(choice),
@@ -427,6 +491,7 @@ impl RenderOnce for FinishReviewDialog {
                     },
                 )
                 .icon(icon_of(choice))
+                .keys(button_keys(&colors, kind, command_of(choice), cx))
             })
             .collect();
         let verdicts = Segmented::new("verdict", SegmentLayout::Column, segments)
@@ -438,7 +503,12 @@ impl RenderOnce for FinishReviewDialog {
             .flatten();
         let must_confirm = unread_warning.is_some() && !is_confirming;
         let submit_button = {
-            let (ui, on_finish, text) = (ui.clone(), Rc::clone(&self.on_finish), self.body.clone());
+            let (ui, on_finish, text, warning) = (
+                ui.clone(),
+                Rc::clone(&self.on_finish),
+                self.body.clone(),
+                self.warning,
+            );
             button(
                 &colors,
                 "submit-review",
@@ -461,12 +531,14 @@ impl RenderOnce for FinishReviewDialog {
             } else {
                 "Submit review"
             })
+            .child(button_keys(
+                &colors,
+                ButtonKind::Primary,
+                Command::from(keymap(cx).send_choice().primary()),
+                cx,
+            ))
             .on_click(move |_: &ClickEvent, _, cx| {
-                if must_confirm {
-                    update(&ui, cx, |ui| ui.is_confirming_approval = true);
-                } else {
-                    submit(&ui, text.clone(), &on_finish, cx);
-                }
+                submit_or_confirm(&ui, text.clone(), warning, &on_finish, cx);
             })
         };
         let warning_text = unread_warning.filter(|_| is_confirming).map(|warning| {
@@ -475,7 +547,18 @@ impl RenderOnce for FinishReviewDialog {
                 .text_color(colors.danger)
                 .child(unread_warning_text(&warning))
         });
+        let finishing = self.finishing;
+        let (comment_ui, approve_ui, changes_ui) = (ui.clone(), ui.clone(), ui.clone());
         let form = div()
+            .on_action(move |_: &PickComment, _, cx| {
+                pick(&comment_ui, ReviewVerdict::Comment, finishing, cx);
+            })
+            .on_action(move |_: &PickApprove, _, cx| {
+                pick(&approve_ui, ReviewVerdict::Approve, finishing, cx);
+            })
+            .on_action(move |_: &PickRequestChanges, _, cx| {
+                pick(&changes_ui, ReviewVerdict::RequestChanges, finishing, cx);
+            })
             .flex()
             .flex_col()
             .gap(colors.sizes.space.s2)

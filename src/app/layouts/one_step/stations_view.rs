@@ -10,7 +10,7 @@ use gpui::{
 
 use super::{OneStepLayout, ai_review_icon};
 use crate::app::components::button::{
-    ButtonKind, ButtonSize, button_keys, icon_button, icon_label_button,
+    ButtonKind, ButtonSize, button, button_icon, button_keys, icon_button, icon_label_button,
 };
 use crate::app::components::guided_tour_banner::switch_button;
 use crate::app::components::icon::{Icon, sized_icon};
@@ -418,14 +418,26 @@ impl OneStepLayout {
         let run_again = (kind == StationKind::AiReview
             && sidebar.ai_review.action == Some(AiReviewAction::RunAgain))
         .then(|| {
-            icon_button(
+            button(
                 colors,
                 "sidebar-run-ai-review-again",
                 ButtonKind::Ghost,
                 ButtonSize::Small,
-                Icon::Refresh,
-                "Run again",
             )
+            .aria_label("Run again")
+            .tooltip(tooltip(|_| "Run again".into()))
+            .child(button_icon(
+                colors,
+                ButtonKind::Ghost,
+                ButtonSize::Small,
+                Icon::Refresh,
+            ))
+            .child(button_keys(
+                colors,
+                ButtonKind::Ghost,
+                Command::RunAiReview,
+                cx,
+            ))
             .on_click(cx.listener(|this, _, window, cx| {
                 this.act(Intent::RunAiReview, window, cx);
             }))
@@ -695,6 +707,12 @@ impl OneStepLayout {
                 Icon::ArrowRight,
                 "Next finding",
             )
+            .child(button_keys(
+                colors,
+                ButtonKind::Secondary,
+                Command::NextFinding,
+                cx,
+            ))
             .on_click(cx.listener(|this, _, window, cx| {
                 this.act(Intent::NextFinding, window, cx);
             }))
@@ -711,6 +729,12 @@ impl OneStepLayout {
                     ai_review_icon(action),
                     action.label(),
                 )
+                .child(button_keys(
+                    colors,
+                    ButtonKind::Secondary,
+                    Command::RunAiReview,
+                    cx,
+                ))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.act(Intent::RunAiReview, window, cx);
                 }))
@@ -859,11 +883,18 @@ impl OneStepLayout {
                 "Write guided tour",
             );
             match offer {
-                WriteOffer::Available => {
-                    div().child(button.on_click(cx.listener(|this, _, window, cx| {
-                        this.act(Intent::WriteGuidedTour, window, cx);
-                    })))
-                }
+                WriteOffer::Available => div().child(
+                    button
+                        .child(button_keys(
+                            colors,
+                            ButtonKind::Secondary,
+                            Command::WriteGuidedTour,
+                            cx,
+                        ))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.act(Intent::WriteGuidedTour, window, cx);
+                        })),
+                ),
                 WriteOffer::Refused(refusal) => div()
                     .flex()
                     .flex_col()
@@ -891,6 +922,12 @@ impl OneStepLayout {
                     Icon::Refresh,
                     "Try again",
                 )
+                .child(button_keys(
+                    colors,
+                    ButtonKind::Secondary,
+                    Command::WriteGuidedTour,
+                    cx,
+                ))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.act(Intent::WriteGuidedTour, window, cx);
                 }))

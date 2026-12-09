@@ -39,6 +39,25 @@ fn with_no_keys_table_every_command_has_its_default_keys() {
 }
 
 #[test]
+fn the_tour_ai_review_and_finish_buttons_have_keys_of_their_own() {
+    let keymap = keymap_of("").unwrap();
+
+    for (command, key) in [
+        (Command::UpdateTour, "u"),
+        (Command::RefreshTour, "shift-u"),
+        (Command::WriteGuidedTour, "shift-w"),
+        (Command::RunAiReview, "shift-r"),
+        (Command::NextFinding, "shift-f"),
+        (Command::MarkFixed, "shift-x"),
+        (Command::VerdictComment, "primary-1"),
+        (Command::VerdictApprove, "primary-2"),
+        (Command::VerdictRequestChanges, "primary-3"),
+    ] {
+        assert_eq!(keys(&keymap, command), [key], "{command:?}");
+    }
+}
+
+#[test]
 fn a_chord_is_read_in_any_modifier_order_and_written_in_one() {
     assert_eq!(
         chord("shift-primary-enter").written(),
@@ -86,7 +105,7 @@ fn every_chord_the_app_can_read_is_one_gpui_can_bind() {
 #[test]
 fn a_command_named_in_the_keys_table_takes_only_its_new_keys() {
     let keymap = keymap_of(
-        "[keys]\nwrap_lines = \"y\"\nnext_screen = [\"space\", \"n\"]\nnext_unread_step = \"u\"",
+        "[keys]\nwrap_lines = \"y\"\nnext_screen = [\"space\", \"n\"]\nnext_unread_step = \"z\"",
     )
     .unwrap();
 
@@ -231,9 +250,9 @@ fn resolved(config: &str) -> (Keymap, Vec<KeyProblem>) {
 #[test]
 fn one_bad_line_leaves_the_good_lines_in_force() {
     let (keymap, problems) =
-        resolved("[keys]\nwrap = \"l\"\njump = \"cmd-\"\nnext_unread_step = \"u\"\nquit = 7");
+        resolved("[keys]\nwrap = \"l\"\njump = \"cmd-\"\nnext_unread_step = \"z\"\nquit = 7");
 
-    assert_eq!(keys(&keymap, Command::NextUnreadStep), ["u"]);
+    assert_eq!(keys(&keymap, Command::NextUnreadStep), ["z"]);
     assert_eq!(keys(&keymap, Command::Jump), ["primary-k"]);
     assert_eq!(keys(&keymap, Command::Quit), ["primary-q"]);
     assert_eq!(problems.len(), 3);

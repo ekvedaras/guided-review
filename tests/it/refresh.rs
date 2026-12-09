@@ -8,7 +8,7 @@ use guided_review::prompt_safety::OUTSIDE_TEXT_IS_DATA;
 use guided_review::pull_request::{PullRequestUrl, Sha};
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::{GuidedTour, Tour};
-use guided_review::viewer::{Cancel, JobOutcome, ReplacingJob};
+use guided_review::viewer::{Cancel, Effect, Intent, JobOutcome, ReplacingJob, WindowMoment};
 use guided_review::viewer::{
     PickCodeSource, Problem, RefreshWriter, Review, ReviewStateFile, TourRefresher, repin_tour,
 };
@@ -180,6 +180,36 @@ fn done_clears_the_marks_and_the_brief() {
         brief.stdout.contains("nothing to refresh"),
         "{}",
         brief.stdout
+    );
+}
+
+impl Shop {
+    fn open(&self) -> Review {
+        Review::open(
+            GuidedTour::load(&self.tour_path()).unwrap(),
+            &self.source(),
+            self.state_file(),
+            crate::support::fake_ports::every_capability(),
+        )
+        .unwrap()
+    }
+}
+
+#[test]
+fn shift_u_refreshes_only_a_tour_an_update_left_stale() {
+    let shop = Shop::with_tour_at_first_head();
+    assert_eq!(
+        shop.open()
+            .decide(Intent::RefreshTour, WindowMoment::default()),
+        Effect::Nothing
+    );
+
+    shop.repin_onto_head_with_a_new_class();
+
+    assert_eq!(
+        shop.open()
+            .decide(Intent::RefreshTour, WindowMoment::default()),
+        Effect::RefreshTour
     );
 }
 
