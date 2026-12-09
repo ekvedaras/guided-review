@@ -335,6 +335,7 @@ pub use used_findings::UsedFinding;
 pub use viewed_sync::{SyncOutcome, SyncRequest};
 pub use visits::ReadingSpot;
 pub use work_agenda::{
-    AGENT_LINK_RECHECK, AGENT_START_RETRY, AfterLanding, PULL_OF_BRANCH_RETRY, PUSH_DEBOUNCE,
-    WORKING_TREE_RECHECK, Work, WorkKind, WorkOutcome, WorkPorts,
+    AGENT_LINK_RECHECK, AGENT_START_RETRY, AGENT_TURN_READ_DELAY, AfterLanding, HOST_RECHECK,
+    PULL_OF_BRANCH_RETRY, PUSH_DEBOUNCE, WORKING_TREE_RECHECK, Work, WorkKind, WorkOutcome,
+    WorkPorts,
 };

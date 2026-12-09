@@ -4,13 +4,13 @@ use std::time::{Duration, Instant};
 
 use crate::pr_status::{PR, Pull};
 use crate::support::fake_ports::{FakeHost, HostCall, HostFault, blocked_merging};
-use crate::support::work::drive_without_agents;
+use crate::support::work::{drive_without_agents, work_due_next};
 use guided_review::build::Build;
 use guided_review::viewer::Capability;
 use guided_review::viewer::{
     AutoMerge, Checks, Command, Effect, Intent, MergeChange, MergeMethod, MergeMethods, MergeOffer,
     MergeRefusal, Mergeability, Merging, OpenPrStatus, PaletteAction, PrStatus, PressStep, Problem,
-    Readiness, Review, WindowMoment,
+    Readiness, Review, WindowMoment, WorkKind,
 };
 
 #[test]
@@ -403,7 +403,10 @@ fn a_merged_or_closed_pr_says_so_and_neither_key_nor_the_palette_offers_a_change
             })
             .collect();
         assert_eq!(offered, [], "{label}");
-        assert_eq!(review.next_due(), None, "{label}");
+        assert!(
+            !work_due_next(&mut review).contains(&WorkKind::PullPrStatus),
+            "{label}"
+        );
     }
 }
 

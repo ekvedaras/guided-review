@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use guided_review::code_source::CodeSource;
-use guided_review::viewer::{AfterLanding, CodeHost, Review, TourAgents, WorkKind, WorkPorts};
+use guided_review::viewer::{
+    AfterLanding, CodeHost, Review, TourAgents, Work, WorkKind, WorkPorts,
+};
 
 use super::fake_tour_agent::FakeTourAgent;
 
@@ -44,6 +46,13 @@ pub fn drive_without_agents(
         agents: &agents,
     };
     kinds(&drive_until_idle(review, &ports, now))
+}
+
+/// The work the review wants next, started as the app would start it when its timer fires.
+pub fn work_due_next(review: &mut Review) -> Vec<WorkKind> {
+    review
+        .next_due()
+        .map_or_default(|due| review.due_work(due).iter().map(Work::kind).collect())
 }
 
 pub fn kinds(ran: &[(WorkKind, AfterLanding)]) -> Vec<WorkKind> {
