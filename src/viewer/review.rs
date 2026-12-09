@@ -329,6 +329,8 @@ pub struct ReviewCore {
     replies_after_repin: Vec<(HandOffId, AgentReplied)>,
     /// The last news of the tour agent said tour agents cannot be reached. Not saved.
     agent_link_is_off: bool,
+    /// The tour agent was last seen in a turn, so its next idle ends one. Not saved.
+    tour_agent_is_in_turn: bool,
     /// The review agent's findings, read from their file. Not saved: the file is the state.
     ai_review: AiReview,
     ai_review_run: AiReviewRun,
@@ -713,6 +715,7 @@ impl ReviewCore {
             reviewing_mark,
             replies_after_repin: Vec::new(),
             agent_link_is_off: false,
+            tour_agent_is_in_turn: false,
             ai_review: AiReview::NotRun,
             ai_review_run: AiReviewRun::NotRun,
             review_agent: ReviewAgentLife::Gone,

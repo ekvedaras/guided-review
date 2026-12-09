@@ -5,14 +5,14 @@ use std::time::{Duration, Instant};
 
 use crate::support::FixtureRepo;
 use crate::support::fake_ports::{FakeHost, HostCall, HostFault, ReadFailure, SentLog};
-use crate::support::work::drive_without_agents;
+use crate::support::work::{drive_without_agents, work_due_next};
 use guided_review::build::Build;
 use guided_review::local_git::LocalGit;
 use guided_review::tour::GuidedTour;
 use guided_review::viewer::{
     CHECKS_SHOWN, CheckRun, CheckState, Checks, Command, Effect, Intent, OpenPrStatus,
     PaletteAction, PrStatus, PressStep, Problem, Read, Readiness, Review, ReviewStateFile,
-    WindowMoment,
+    WindowMoment, WorkKind,
 };
 use serde_json::json;
 
@@ -230,7 +230,7 @@ fn checks_that_are_running_are_read_again_every_30_seconds_until_they_are_done()
         open_part(&review).map(|status| status.checks),
         Some(Checks::Failing)
     );
-    assert_eq!(review.next_due(), None);
+    assert!(!work_due_next(&mut review).contains(&WorkKind::PullPrStatus));
 }
 
 #[test]
@@ -242,7 +242,10 @@ fn checks_that_are_not_running_are_not_read_again_by_themselves() {
 
         pull.read(&mut review, &host, Instant::now());
 
-        assert_eq!(review.next_due(), None, "{checks:?}");
+        assert!(
+            !work_due_next(&mut review).contains(&WorkKind::PullPrStatus),
+            "{checks:?}"
+        );
     }
 }
 

@@ -5,7 +5,8 @@ use crate::support::work::drive_without_agents;
 use guided_review::local_git::LocalGit;
 use guided_review::tour::GuidedTour;
 use guided_review::viewer::{
-    Problem, Review, ReviewStateFile, TourAgents, Work, WorkKind, WorkPorts,
+    AGENT_TURN_READ_DELAY, AgentStatus, HOST_RECHECK, Problem, Review, ReviewStateFile, TerminalId,
+    TourAgentState, TourAgents, Work, WorkKind, WorkPorts,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -194,4 +195,84 @@ fn a_review_reopened_in_place_of_another_lands_the_work_the_other_started() {
     );
     pull.land(&mut reopened, sync, &pull.host());
     assert!(kinds_of(&reopened.due_work(now)).contains(&WorkKind::SyncViewed));
+}
+
+fn agent_is(review: &mut Review, status: AgentStatus) {
+    review.tour_agent_is(&TourAgentState::Agent {
+        terminal: TerminalId::new("t1"),
+        status,
+    });
+}
+
+/// Opens the review and runs everything its open asks for, so only what follows is due.
+fn opened_and_read(pull: &Pull, now: Instant) -> Review {
+    let mut review = pull.open();
+    review.pull_from_host();
+    drive_without_agents(&mut review, &pull.host(), &pull.source(), now);
+    review
+}
+
+fn due_at(review: &mut Review, at: Instant) -> Vec<WorkKind> {
+    kinds_of(&review.due_work(at))
+}
+
+#[test]
+fn an_open_pr_review_reads_its_head_and_threads_again_every_little_while() {
+    let pull = Pull::new();
+    let now = Instant::now();
+    let mut review = opened_and_read(&pull, now);
+
+    assert_eq!(due_at(&mut review, now + HOST_RECHECK / 2), []);
+    assert_eq!(
+        due_at(&mut review, now + HOST_RECHECK),
+        [WorkKind::CheckPrHead, WorkKind::PullThreads]
+    );
+}
+
+#[test]
+fn the_reads_again_keep_coming_after_the_first() {
+    let pull = Pull::new();
+    let now = Instant::now();
+    let mut review = opened_and_read(&pull, now);
+    review.due_work(now);
+    let later = now + HOST_RECHECK;
+    drive_without_agents(&mut review, &pull.host(), &pull.source(), later);
+
+    review.due_work(later);
+
+    assert_eq!(
+        due_at(&mut review, later + HOST_RECHECK),
+        [WorkKind::CheckPrHead, WorkKind::PullThreads]
+    );
+}
+
+#[test]
+fn the_tour_agent_ending_its_turn_reads_the_head_and_threads_soon_after() {
+    let pull = Pull::new();
+    let now = Instant::now();
+    let mut review = opened_and_read(&pull, now);
+    agent_is(&mut review, AgentStatus::Working);
+    drive_without_agents(&mut review, &pull.host(), &pull.source(), now);
+
+    agent_is(&mut review, AgentStatus::Idle);
+    review.due_work(now);
+
+    assert_eq!(
+        due_at(&mut review, now + AGENT_TURN_READ_DELAY),
+        [WorkKind::CheckPrHead, WorkKind::PullThreads]
+    );
+}
+
+#[test]
+fn an_agent_seen_idle_again_without_working_reads_nothing_early() {
+    let pull = Pull::new();
+    let now = Instant::now();
+    let mut review = opened_and_read(&pull, now);
+    agent_is(&mut review, AgentStatus::Idle);
+    drive_without_agents(&mut review, &pull.host(), &pull.source(), now);
+
+    agent_is(&mut review, AgentStatus::Idle);
+    review.due_work(now);
+
+    assert_eq!(due_at(&mut review, now + AGENT_TURN_READ_DELAY), []);
 }

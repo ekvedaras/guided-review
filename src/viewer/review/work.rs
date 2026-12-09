@@ -8,10 +8,10 @@ use crate::viewer::host_outage::Read;
 use crate::viewer::problems::{Problem, ProblemKind};
 use crate::viewer::related_issues::RelatedIssues;
 use crate::viewer::reviewing_mark::ReviewingMarkRemoval;
-use crate::viewer::tour_agent::{TourAgentState, TourKind};
+use crate::viewer::tour_agent::{AgentStatus, TourAgentState, TourKind};
 use crate::viewer::work_agenda::{
-    AGENT_LINK_RECHECK, AGENT_START_RETRY, AfterLanding, Done, Job, WORKING_TREE_RECHECK, Work,
-    WorkKind, WorkOutcome,
+    AGENT_LINK_RECHECK, AGENT_START_RETRY, AGENT_TURN_READ_DELAY, AfterLanding, Done, HOST_RECHECK,
+    Job, WORKING_TREE_RECHECK, Work, WorkKind, WorkOutcome,
 };
 
 impl ReviewCore {
@@ -173,8 +173,16 @@ impl ReviewCore {
             return AfterLanding::Nothing;
         }
         match done {
-            Done::PrHead(Ok(tips)) => self.pr_head_is(tips.head),
-            Done::PrHead(Err(error)) => self.could_not_read(Read::PrHead, &error),
+            Done::PrHead(read) => {
+                // A failed read is tried again by the outage's back-off instead.
+                match read {
+                    Ok(tips) => {
+                        self.pr_head_is(tips.head);
+                        self.read_from_host_in(WorkKind::CheckPrHead, HOST_RECHECK);
+                    }
+                    Err(error) => self.could_not_read(Read::PrHead, &error),
+                }
+            }
             Done::WorkingTree(on_disk) => {
                 match on_disk {
                     Ok(on_disk) => {
@@ -220,11 +228,14 @@ impl ReviewCore {
             Done::SyncViewed(outcome) => {
                 self.apply_sync(outcome).ok();
             }
-            Done::Threads(Ok((threads, followed))) => {
-                self.set_threads(&threads);
-                self.set_followed_lines(followed);
-            }
-            Done::Threads(Err(error)) => self.threads_not_read(&error),
+            Done::Threads(read) => match read {
+                Ok((threads, followed)) => {
+                    self.set_threads(&threads);
+                    self.set_followed_lines(followed);
+                    self.read_from_host_in(WorkKind::PullThreads, HOST_RECHECK);
+                }
+                Err(error) => self.threads_not_read(&error),
+            },
             Done::PendingReview { exists, authored } => {
                 match exists {
                     Ok(exists) => self.pending_review_is(exists),
@@ -318,6 +329,7 @@ impl ReviewCore {
                 .want_in(WorkKind::CheckAgentLink, AGENT_LINK_RECHECK);
         }
         if let TourAgentState::Agent { status, .. } = state {
+            self.follow_agent_turn(*status);
             self.record_hand_offs(|hand_offs| hand_offs.agent_status_is(*status))
                 .ok();
             if !self.state.fix_requests().is_empty() {
@@ -329,6 +341,26 @@ impl ReviewCore {
             self.work.want(WorkKind::TakeSeenMarksOff);
         }
         self.work.want(WorkKind::DeliverHandOff);
+    }
+
+    /// A turn of the tour agent often ends with a push and a reply, which are read shortly after.
+    fn follow_agent_turn(&mut self, status: AgentStatus) {
+        let was_in_turn = std::mem::replace(
+            &mut self.tour_agent_is_in_turn,
+            matches!(status, AgentStatus::Working | AgentStatus::WaitingForYou),
+        );
+        if was_in_turn && !self.tour_agent_is_in_turn {
+            for kind in [WorkKind::CheckPrHead, WorkKind::PullThreads] {
+                self.read_from_host_in(kind, AGENT_TURN_READ_DELAY);
+            }
+        }
+    }
+
+    /// Only a PR review reads again on a timer: a local review has its own look at its folder.
+    fn read_from_host_in(&mut self, kind: WorkKind, delay: std::time::Duration) {
+        if self.subject.pull_request().is_some() {
+            self.work.want_in(kind, delay);
+        }
     }
 
     /// Retry beside the message of an off link: looks at herdr now, not when the timer says.

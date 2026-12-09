@@ -39,6 +39,12 @@ pub const AGENT_START_RETRY: Duration = Duration::from_secs(3);
 pub const AGENT_LINK_RECHECK: Duration = Duration::from_secs(30);
 /// How often a local review's folder is looked at again while the review is open.
 pub const WORKING_TREE_RECHECK: Duration = Duration::from_secs(30);
+/// How often an open PR review reads its head and threads again, so a push or a reply shows without
+/// the window losing and taking the focus.
+pub const HOST_RECHECK: Duration = Duration::from_secs(120);
+/// How long after the tour agent's turn ends its push and reply are read: an agent may go idle a moment
+/// before GitHub has what it sent.
+pub const AGENT_TURN_READ_DELAY: Duration = Duration::from_secs(5);
 /// How long to wait before looking again for the PR of a local review's branch after the host did not answer.
 pub const PULL_OF_BRANCH_RETRY: Duration = Duration::from_secs(60);
 

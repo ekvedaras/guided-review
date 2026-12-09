@@ -1,7 +1,7 @@
 use crate::support::FixtureRepo;
 use crate::support::fake_ports::{FakeHost, SentLog};
 use crate::support::fake_tour_agent::FakeTourAgent;
-use crate::support::work::{drive_until_idle, kinds};
+use crate::support::work::{drive_until_idle, kinds, work_due_next};
 use guided_review::local_git::LocalGit;
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::GuidedTour;
@@ -208,7 +208,10 @@ fn a_recovered_link_clears_the_message_and_turns_tour_agent_features_back_on() {
         ran,
         [(WorkKind::CheckAgentLink, AfterLanding::TourAgentIs(back))]
     );
-    assert_eq!(review.next_due(), None, "nothing is checked any more");
+    assert!(
+        !work_due_next(&mut review).contains(&WorkKind::CheckAgentLink),
+        "nothing is checked any more"
+    );
     agents.show(&pr()).unwrap();
 }
 
