@@ -781,15 +781,33 @@ fn web_picture(
             // GitHub keeps screenshots at the screen's pixels, twice the points of a Retina screen.
             let width = (shown.width as f32 / 2.).min(PICTURE_ROOM);
             let ratio = shown.width as f32 / shown.height.max(1) as f32;
-            let link = url.to_string();
+            let zoomed = ZoomedPicture {
+                path: Arc::from(Path::new(url.as_ref())),
+                drawn: Some(Arc::clone(&shown.image)),
+                ratio,
+                pixel_width: shown.width as f32,
+            };
+            let on_page = Rc::new(Cell::new(None));
+            let measured = Rc::clone(&on_page);
             div()
                 .id(SharedString::from(format!("web-picture-{key}")))
+                .relative()
                 .self_start()
                 .max_w_full()
                 .cursor_pointer()
-                .role(gpui::Role::Link)
-                .aria_label("Open picture")
-                .on_click(move |_, _, cx| open_link(&link, cx))
+                .role(gpui::Role::Button)
+                .aria_label("Zoom picture")
+                .on_click(move |_, window, cx| {
+                    zoom_picture(zoomed.clone(), on_page.get(), window, cx);
+                })
+                .child(
+                    canvas(
+                        move |bounds, _, _| measured.set(Some(bounds)),
+                        |_, (), _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
                 .child(
                     img(shown.image)
                         .w(px(width))
