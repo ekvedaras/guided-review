@@ -5,11 +5,11 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use gpui::{
-    Context, Entity, FontWeight, InteractiveElement, IntoElement, ListOffset, MouseButton,
-    ParentElement, Pixels, Styled, Window, div, px,
+    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ListOffset,
+    MouseButton, ParentElement, Pixels, Styled, Window, div, px,
 };
 
-use super::page::{step_place, tick_button};
+use super::page::{LeadLabel, lead_button, step_place, tick_button};
 use super::{OneStepLayout, PAGE_TOP, STICKY_STEP_BAR_HEIGHT};
 use crate::app::components::button::ButtonSize;
 use crate::app::components::diagram::Diagrams;
@@ -67,6 +67,38 @@ impl OneStepLayout {
             Edge::Top,
             BANNER_DROP,
         )))
+    }
+
+    /// The summary's way into the tour, at the page's foot once its own button has scrolled away
+    /// above, so the reader need not scroll back up after the description.
+    /// The lead's own watch sees it leave only while the summary's row is drawn; a jump far down
+    /// draws that row no more, so the row being above the page counts too.
+    pub(super) fn floating_lead(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.page_top.set(self.screen_list.viewport_bounds().top());
+        let (row, lead) = self.session.read(cx).rows().summary_lead()?;
+        let is_away = self.lead_scrolled_away.get() == Some(self.screen_travel.arrival().count())
+            || self.screen_list.item_is_above_viewport(row) == Some(true);
+        if !is_away {
+            return None;
+        }
+        let colors = Colors::active(cx);
+        let button = lead_button(&lead, LeadLabel::Named, "floating-lead", cx)?;
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(colors.sizes.space.s6)
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .rounded(colors.control_corner(colors.button_height(ButtonSize::Large)))
+                        .shadow(colors.sticky_shadow())
+                        .child(button),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The header of the file box the reader is in stays under the step bar while its code
@@ -313,6 +345,11 @@ impl OneStepLayout {
             .map(str::to_owned)
             .collect();
         let description_is_off_view = is_off_view(rows.description_row());
+        let rendered_diagrams: Vec<(String, bool)> = rows
+            .rendered_diagrams()
+            .into_iter()
+            .map(|(row, source)| (source, is_off_view(Some(row))))
+            .collect();
 
         Self::show_one(
             &self.diagrams,
@@ -327,6 +364,20 @@ impl OneStepLayout {
         }
         for (source, diagrams) in self.description_diagrams.clone().iter() {
             Self::show_one(diagrams, Some(source), description_is_off_view, window, cx);
+        }
+        let sources: Vec<&str> = rendered_diagrams
+            .iter()
+            .map(|(source, _)| source.as_str())
+            .collect();
+        if !self.rendered_diagrams.is_of(&sources) {
+            self.rendered_diagrams = Self::new_rendered_diagrams(&sources, cx);
+        }
+        for (source, diagrams) in self.rendered_diagrams.clone().iter() {
+            let is_off_view = rendered_diagrams
+                .iter()
+                .filter(|(shown, _)| shown == source)
+                .all(|(_, is_off_view)| *is_off_view);
+            Self::show_one(diagrams, Some(source), is_off_view, window, cx);
         }
     }
 

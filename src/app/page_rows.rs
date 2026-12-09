@@ -15,7 +15,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::app::components::markdown_view::{OpenDetails, PreparedMarkdown};
+use crate::app::components::markdown_view::{OpenDetails, PreparedMarkdown, parsed_markdown};
 use crate::findings::FindingId;
 use crate::viewer::{
     BoxEdges, HiddenText, JumpTarget, LineKind, Page, PageRow, PinnedHeader, Review, RowSelection,
@@ -147,6 +147,27 @@ impl PageRows {
             .as_deref()
             .and_then(Page::description)
             .map_or_default(|(_, description)| description.diagrams())
+    }
+
+    /// The summary's way into the tour, with the row it sits in.
+    pub fn summary_lead(&self) -> Option<(usize, Arc<crate::viewer::TourLead>)> {
+        let (row, lead) = self.page.as_deref()?.summary_lead()?;
+        Some((row, Arc::clone(lead)))
+    }
+
+    /// The Mermaid text in the rendered Markdown files on show, each with its block's row.
+    pub fn rendered_diagrams(&self) -> Vec<(usize, String)> {
+        self.page.as_deref().map_or_default(|page| {
+            page.rendered_blocks()
+                .flat_map(|(row, block)| {
+                    parsed_markdown(&block.source)
+                        .diagrams()
+                        .into_iter()
+                        .map(|diagram| (row, diagram.to_owned()))
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        })
     }
 
     pub fn prepared_reviewer_summary(&self) -> Option<Rc<PreparedMarkdown>> {

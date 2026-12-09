@@ -176,6 +176,25 @@ fn a_second_run_that_went_idle_without_findings_done_is_a_failed_run_when_the_re
 }
 
 #[test]
+fn findings_done_while_the_app_shows_another_review_is_no_failed_run_when_the_review_opens_again() {
+    let mut desk = Desk::new();
+    desk.run();
+    let path = Tour::findings_path_for(&desk.repo.folders(), &pr());
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let file = json!({"pr": PR, "base": desk.base, "head": desk.head, "findings": [a_nit()]});
+    std::fs::write(path, file.to_string()).unwrap();
+
+    guided_review::findings_done::findings_done(&desk.repo.folders(), &pr()).unwrap();
+    let mut reopened = open_review(&pr(), desk.repo.path(), &desk.repo.folders())
+        .unwrap()
+        .review;
+    reopened.ai_review_agent_resumed(TerminalId::new("t1"), Some(AgentStatus::Idle));
+
+    assert_eq!(reopened.ai_review_run(), &AiReviewRun::NotRun);
+    assert_eq!(reopened.ai_review().counts().nit, 1);
+}
+
+#[test]
 fn a_run_whose_terminal_is_gone_does_not_offer_show_agent_but_a_stopped_agent_does() {
     let mut desk = Desk::new();
     desk.run();

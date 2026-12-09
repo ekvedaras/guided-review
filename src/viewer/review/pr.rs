@@ -17,6 +17,7 @@ use crate::viewer::hidden_text::HiddenText;
 use crate::viewer::host_outage::Affected;
 use crate::viewer::host_outage::Read;
 use crate::viewer::markdown::Markdown;
+use crate::viewer::merging::Merging;
 use crate::viewer::ports::{HostError, PullOfBranch};
 use crate::viewer::pr_notes::{Note, NoteSubject, NotesButton, ToNotes, ToNotesOutcome};
 #[cfg(feature = "snapshots")]
@@ -125,6 +126,11 @@ impl ReviewCore {
     /// A local review whose branch has no open PR yet, so its agent can be asked to open one.
     pub fn can_open_pr(&self) -> bool {
         self.branch_link.can_open_pr()
+    }
+
+    /// An open PR its base conflicts with, so its tour agent can be asked to rebase it.
+    pub fn can_ask_to_rebase(&self) -> bool {
+        self.merging().is_some_and(Merging::has_conflicts)
     }
 
     /// The PR's body, under the summary: the one the host gave last, until it answers again.

@@ -56,6 +56,9 @@ pub struct Station {
     pub health: StationHealth,
     /// A few words on how it stands, as "3 findings" or "new commits".
     pub state: String,
+    /// It waits for something that goes through by itself, as viewed marks on their way to the
+    /// host: its icon says so, and no card opens on it or asks for the reviewer.
+    pub settles_by_itself: bool,
 }
 
 impl Station {
@@ -66,6 +69,14 @@ impl Station {
             short_name: kind.short_name(),
             health,
             state: state.into(),
+            settles_by_itself: false,
+        }
+    }
+
+    pub fn settling(self) -> Self {
+        Self {
+            settles_by_itself: true,
+            ..self
         }
     }
 
@@ -79,7 +90,8 @@ impl Station {
     }
 
     pub fn needs_you(&self) -> bool {
-        matches!(self.health, StationHealth::Failed | StationHealth::Waiting)
+        !self.settles_by_itself
+            && matches!(self.health, StationHealth::Failed | StationHealth::Waiting)
     }
 }
 
@@ -110,7 +122,9 @@ impl Stations {
         }
         self.stations
             .iter()
-            .filter(|station| station.health <= StationHealth::Working)
+            .filter(|station| {
+                station.health <= StationHealth::Working && !station.settles_by_itself
+            })
             .min_by_key(|station| station.health)
             .map_or_else(
                 || {
@@ -186,6 +200,7 @@ impl Stations {
                 many => format!("{} problems", many.len()),
             };
             station.health = StationHealth::Failed;
+            station.settles_by_itself = false;
         }
         self
     }

@@ -399,6 +399,7 @@ impl ReviewState {
     }
 
     /// Steps whose pieces changed or gained new ones lose their tick; it is kept as `read_before`.
+    /// A file box of a step loses its read mark the same way, and keeps it otherwise.
     pub fn record_repin(&mut self, record: RepinRecord, repin: &Repin) {
         for step in repin
             .steps
@@ -407,7 +408,14 @@ impl ReviewState {
         {
             let id = step.step.clone();
             if let Some(tick) = self.viewer.read_ticks.remove(&id) {
-                self.viewer.read_before.insert(id, tick);
+                self.viewer.read_before.insert(id.clone(), tick);
+            }
+            for piece in step
+                .pieces
+                .iter()
+                .filter(|piece| matches!(piece.status, RepinStatus::Changed | RepinStatus::New))
+            {
+                self.unmark_section_read(&id, piece.id.path());
             }
         }
         let touched_files: BTreeSet<&FilePath> = repin
@@ -1159,6 +1167,17 @@ impl ReviewStateFile {
     /// of a move writes a stale copy of the other's sections.
     pub(super) fn decline_move_to(&self, pr: &PullRequestUrl) -> anyhow::Result<()> {
         self.update(|state| state.decline_move_to(pr))
+    }
+
+    /// The review agent said findings-done while the app did not show the review, so no open review
+    /// heard it: the run is closed on disk, or an idle agent found again later reads as one that
+    /// stopped before it reported.
+    pub fn close_ai_run(&self) -> anyhow::Result<()> {
+        self.update_if(|state| {
+            let was_open = state.ai_run_is_open();
+            state.ai_run_is(false);
+            was_open
+        })
     }
 
     pub fn exists(&self) -> bool {

@@ -175,10 +175,14 @@ fn the_page_keys_are_all_single_keys_or_arrows_so_g_fits_them() {
     for command in Command::ALL {
         if command.scope() == KeyScope::Page {
             for chord in command.default_chords() {
-                let shifted = chord.keystroke().starts_with("shift-");
-                assert_eq!(
-                    chord.caps().count(),
-                    if shifted { 2 } else { 1 },
+                let keystroke = chord.keystroke();
+                let shifted = keystroke.starts_with("shift-");
+                let arrow = ["-up", "-down", "-left", "-right"]
+                    .iter()
+                    .any(|arrow| keystroke.ends_with(arrow));
+                let modifiers = chord.caps().count() - 1;
+                assert!(
+                    modifiers <= usize::from(shifted || arrow),
                     "{command:?} is a chord on the page"
                 );
             }

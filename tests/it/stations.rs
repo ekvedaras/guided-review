@@ -313,6 +313,41 @@ fn viewed_marks_waiting_for_github_say_how_many_and_for_how_long() {
 }
 
 #[test]
+fn viewed_marks_on_their_way_ask_nothing_of_the_reviewer_until_they_wait_over_a_minute() {
+    let (_repo, mut review) = shop_review();
+    let start = SystemTime::now();
+    review.tick(&"readme".into()).unwrap();
+    review.time_viewed_wait(start).unwrap();
+    let host_needs_you = |stations: &Stations| {
+        stations
+            .also_needing_you(StationKind::AiReview)
+            .any(|station| station.kind == StationKind::Host)
+    };
+
+    let soon = review.stations(&TourAgentState::None, start + Duration::from_secs(5));
+    assert_eq!(station(&soon, StationKind::Host).0, StationHealth::Waiting);
+    assert!(!host_needs_you(&soon), "the icon alone says the marks wait");
+
+    let late = review.stations(&TourAgentState::None, start + Duration::from_secs(61));
+    assert!(host_needs_you(&late));
+}
+
+#[test]
+fn the_card_does_not_open_on_a_station_that_settles_by_itself() {
+    let stations = Stations::new(vec![
+        Station::new(StationKind::AiReview, StationHealth::NotStarted, "not run"),
+        Station::new(
+            StationKind::Host,
+            StationHealth::Waiting,
+            "1 viewed mark waiting",
+        )
+        .settling(),
+    ]);
+
+    assert_eq!(stations.open(None), StationKind::AiReview);
+}
+
+#[test]
 fn how_long_marks_waited_is_said_in_minutes_then_hours() {
     assert_eq!(waited(Duration::from_secs(20)), "under a minute");
     assert_eq!(waited(Duration::from_secs(4 * 60 + 59)), "4 min");

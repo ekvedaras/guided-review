@@ -23,6 +23,13 @@ use crate::viewer::viewed_sync::{Coverage, SyncOutcome, SyncRequest};
 use crate::viewer::visits::{ReadingSpot, Visit};
 use crate::viewer::work_agenda::{PUSH_DEBOUNCE, WorkKind};
 
+/// One row down or up the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SidebarStep {
+    Down,
+    Up,
+}
+
 impl ReviewCore {
     /// Where a screen sits in the reading order, without building the order; the safety net is last.
     pub fn reading_position(&self, screen: &Screen) -> Option<usize> {
@@ -86,6 +93,25 @@ impl ReviewCore {
 
     pub(super) fn go_to_screen(&mut self, screen: Screen) {
         if self.reading_order().contains(&screen) {
+            self.move_to(screen);
+        }
+    }
+
+    /// The screen below or above in the sidebar, which lists the reading order, coming round at its
+    /// ends. Unlike Next it passes no read step by and ticks nothing.
+    pub fn walk_sidebar(&mut self, step: SidebarStep) {
+        let order = self.reading_order();
+        let Some(here) = order.iter().position(|screen| screen == &self.screen) else {
+            return;
+        };
+        let count = order.len();
+        let there = match step {
+            SidebarStep::Down => (here + 1) % count,
+            SidebarStep::Up => (here + count - 1) % count,
+        };
+        if let Some(screen) = order.get(there).cloned()
+            && screen != self.screen
+        {
             self.move_to(screen);
         }
     }
@@ -364,7 +390,7 @@ impl ReviewCore {
     /// starts open.
     pub fn is_box_folded(&self, screen: &Screen, path: &FilePath) -> bool {
         let folds_by_default = match screen {
-            Screen::Step(id) => self.is_folded(id),
+            Screen::Step(id) => self.is_folded(id) || self.is_box_read_before_new_commits(id, path),
             Screen::Summary | Screen::Overview | Screen::File(_) | Screen::SafetyNet => false,
         };
         folds_by_default
@@ -389,11 +415,18 @@ impl ReviewCore {
         }
     }
 
-    /// Whether the reviewer marked this file box of the step read at this head.
+    /// Whether the reviewer marked this file box of the step read, at this head or before new
+    /// commits that changed none of its pieces.
     pub fn is_section_read(&self, step: &StepId, path: &FilePath) -> bool {
+        self.state.section_read_tick(step, path).is_some()
+    }
+
+    /// A box read before new commits folds, as a read step does; one marked at this head stays open
+    /// under the reader.
+    fn is_box_read_before_new_commits(&self, step: &StepId, path: &FilePath) -> bool {
         self.state
             .section_read_tick(step, path)
-            .is_some_and(|tick| tick.head == self.head)
+            .is_some_and(|tick| tick.head != self.head)
     }
 
     /// A step is read once every file box it shows is: the last mark ticks it, and unmarking a box

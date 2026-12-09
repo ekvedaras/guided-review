@@ -60,6 +60,47 @@ fn read_merging(pull: &Pull, merging: Merging) -> (Review, FakeHost, Instant) {
 }
 
 #[test]
+fn a_pr_that_conflicts_with_its_base_offers_no_merge_and_asks_the_tour_agent_to_rebase() {
+    let pull = Pull::new();
+    let (review, _, _) = read_merging(
+        &pull,
+        Merging {
+            mergeability: Mergeability::Conflicts,
+            ..blocked_merging()
+        },
+    );
+
+    let merging = review.merging().unwrap();
+    assert_eq!(merging.button_label(), None);
+    assert_eq!(merging.offer(), Err(MergeRefusal::ConflictsBlockMerge));
+    assert_eq!(
+        review.decide(Intent::AskToRebase, WindowMoment::default()),
+        Effect::AskToRebase
+    );
+    assert!(
+        review
+            .palette_actions(Build::Local)
+            .contains(&PaletteAction::Rebase)
+    );
+}
+
+#[test]
+fn a_pr_with_no_conflicts_offers_no_rebase() {
+    let pull = Pull::new();
+    let (review, _, _) = read_merging(&pull, blocked_merging());
+
+    assert_eq!(
+        review.decide(Intent::AskToRebase, WindowMoment::default()),
+        Effect::Nothing
+    );
+    assert!(
+        !review
+            .palette_actions(Build::Local)
+            .contains(&PaletteAction::Rebase)
+    );
+}
+
+#[test]
 fn a_host_without_merging_offers_no_button_key_or_palette_action() {
     let pull = Pull::new();
     let host = pull.host().without(Capability::Merging);
@@ -561,7 +602,7 @@ fn the_preferred_method_is_used_where_the_repo_allows_it_else_its_first_allowed_
 }
 
 #[test]
-fn github_merge_states_are_merge_now_or_blocked() {
+fn github_merge_states_are_merge_now_blocked_or_conflicts() {
     for status in ["CLEAN", "UNSTABLE", "HAS_HOOKS"] {
         assert_eq!(
             names::mergeability_of(status),
@@ -569,7 +610,8 @@ fn github_merge_states_are_merge_now_or_blocked() {
             "{status}"
         );
     }
-    for status in ["BLOCKED", "BEHIND", "DIRTY", "DRAFT", "UNKNOWN"] {
+    assert_eq!(names::mergeability_of("DIRTY"), Mergeability::Conflicts);
+    for status in ["BLOCKED", "BEHIND", "DRAFT", "UNKNOWN"] {
         assert_eq!(
             names::mergeability_of(status),
             Mergeability::Blocked,

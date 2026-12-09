@@ -14,6 +14,7 @@ mod names;
 mod pr;
 mod pr_controls;
 mod reading;
+pub use reading::SidebarStep;
 mod run_ai_review;
 mod stations;
 mod work;
@@ -1691,6 +1692,7 @@ impl ReviewCore {
                     .flat_map(PrControls::palette_actions),
             )
             .chain(self.can_open_pr().then_some(PaletteAction::OpenPr))
+            .chain(self.can_ask_to_rebase().then_some(PaletteAction::Rebase))
             .chain((!self.related_issues().is_empty()).then_some(PaletteAction::OpenIssue))
             .chain(self.subject.pull_request().into_iter().flat_map(|pr| {
                 [

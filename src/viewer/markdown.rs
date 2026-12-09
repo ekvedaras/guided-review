@@ -114,6 +114,12 @@ pub enum Block {
         width: u32,
         height: u32,
     },
+    /// A picture at a web address, where a block may stand. It shows where a code host's store
+    /// keeps it (`HostPictures`); anywhere else its alt text links to it.
+    WebPicture {
+        url: String,
+        alt: String,
+    },
 }
 
 /// A GitHub table: a header row and body rows of cells, each cell inline text.
@@ -151,7 +157,8 @@ pub struct Run {
     pub italic: bool,
     pub strikethrough: bool,
     pub code: bool,
-    /// Images become links to the image, so the app never loads them.
+    /// A picture that cannot stand as a block of its own, in a link, table or heading, becomes a
+    /// link to it.
     pub link: Option<String>,
 }
 
@@ -568,6 +575,10 @@ impl Builder {
                             return;
                         }
                         Some(Err(unreadable)) => format!("file://{}", unreadable.display()),
+                        None if self.takes_web_picture(&url) => {
+                            self.push_web_picture(url, alt);
+                            return;
+                        }
                         None => url,
                     };
                     let text = if alt.is_empty() {
@@ -575,6 +586,8 @@ impl Builder {
                     } else {
                         alt
                     };
+                    // A picture in a link, like a CI badge, opens where the link goes.
+                    let link = self.style.links.last().cloned().unwrap_or(link);
                     self.runs.push(Run {
                         text,
                         link: Some(link),
@@ -635,6 +648,10 @@ impl Builder {
             ("br", _) => self.push_text("\n", false),
             ("img", false) => {
                 if let Some(src) = attribute(tag, "src") {
+                    if self.takes_web_picture(&src) {
+                        self.push_web_picture(src, attribute(tag, "alt").unwrap_or_default());
+                        return;
+                    }
                     let text = attribute(tag, "alt").filter(|alt| !alt.is_empty());
                     self.runs.push(Run {
                         text: text.unwrap_or_else(|| "image".to_owned()),
@@ -741,6 +758,20 @@ impl Builder {
             frame,
             blocks: Vec::new(),
         });
+    }
+
+    /// Not in a link, whose target the picture would hide, nor in a table cell or heading, which
+    /// hold only text.
+    fn takes_web_picture(&self, url: &str) -> bool {
+        url.starts_with("https://")
+            && self.style.links.is_empty()
+            && self.table.is_none()
+            && self.heading.is_none()
+    }
+
+    fn push_web_picture(&mut self, url: String, alt: String) {
+        self.flush_runs();
+        self.push_block(Block::WebPicture { url, alt });
     }
 
     fn file_named(&self, url: &str) -> Option<PathBuf> {

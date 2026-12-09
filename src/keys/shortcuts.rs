@@ -43,6 +43,10 @@ const UP: Chord = Chord::key(Key::Up);
 const DOWN: Chord = Chord::key(Key::Down);
 const LEFT: Chord = Chord::key(Key::Left);
 const RIGHT: Chord = Chord::key(Key::Right);
+/// Alt, as the bare up and down arrows read through the focused change.
+const ALT_UP: Chord = UP.with(Modifier::Alt);
+const ALT_DOWN: Chord = DOWN.with(Modifier::Alt);
+const A: Chord = key('a');
 const PRIMARY_ENTER: Chord = Chord::key(Key::Enter).with(Modifier::Primary);
 const PRIMARY_SHIFT_ENTER: Chord = PRIMARY_ENTER.with(Modifier::Shift);
 const PRIMARY_ALT_ENTER: Chord = PRIMARY_ENTER.with(Modifier::Alt);
@@ -126,6 +130,10 @@ impl ShortcutGroup {
 pub enum Command {
     NextScreen,
     PreviousScreen,
+    /// The screen below in the sidebar, the first after the last, whether read or not.
+    NextInSidebar,
+    /// The screen above in the sidebar, the last before the first.
+    PreviousInSidebar,
     HistoryBack,
     HistoryForward,
     NextUnreadStep,
@@ -161,6 +169,7 @@ pub enum Command {
     OpenOnHost,
     OpenIssue,
     OpenPr,
+    ShowTourAgent,
     SwitchPr,
     ToggleDraft,
     ToggleAutoMerge,
@@ -216,9 +225,11 @@ impl Command {
         }
     }
 
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 45] = [
         Self::NextScreen,
         Self::PreviousScreen,
+        Self::NextInSidebar,
+        Self::PreviousInSidebar,
         Self::HistoryBack,
         Self::HistoryForward,
         Self::NextUnreadStep,
@@ -254,6 +265,7 @@ impl Command {
         Self::OpenOnHost,
         Self::OpenIssue,
         Self::OpenPr,
+        Self::ShowTourAgent,
         Self::SwitchPr,
         Self::ToggleDraft,
         Self::ToggleAutoMerge,
@@ -266,6 +278,8 @@ impl Command {
         match self {
             Self::NextScreen => &[RIGHT, J],
             Self::PreviousScreen => &[LEFT, K],
+            Self::NextInSidebar => &[ALT_DOWN],
+            Self::PreviousInSidebar => &[ALT_UP],
             Self::HistoryBack => &[PRIMARY_OPEN_BRACKET],
             Self::HistoryForward => &[PRIMARY_CLOSE_BRACKET],
             Self::NextUnreadStep => &[N],
@@ -301,6 +315,7 @@ impl Command {
             Self::OpenOnHost => &[G],
             Self::OpenIssue => &[I],
             Self::OpenPr => &[P],
+            Self::ShowTourAgent => &[A],
             Self::SwitchPr => &[PRIMARY_P],
             Self::ToggleDraft => &[D],
             Self::ToggleAutoMerge => &[SHIFT_M],
@@ -314,6 +329,8 @@ impl Command {
         match self {
             Self::NextScreen => "next_screen",
             Self::PreviousScreen => "previous_screen",
+            Self::NextInSidebar => "next_in_sidebar",
+            Self::PreviousInSidebar => "previous_in_sidebar",
             Self::HistoryBack => "history_back",
             Self::HistoryForward => "history_forward",
             Self::NextUnreadStep => "next_unread_step",
@@ -349,6 +366,7 @@ impl Command {
             Self::OpenOnHost => "open_on_host",
             Self::OpenIssue => "open_issue",
             Self::OpenPr => "open_pr",
+            Self::ShowTourAgent => "show_tour_agent",
             Self::SwitchPr => "switch_pr",
             Self::ToggleDraft => "toggle_draft",
             Self::ToggleAutoMerge => "toggle_auto_merge",
@@ -379,6 +397,8 @@ impl Command {
         match self {
             Self::NextScreen
             | Self::PreviousScreen
+            | Self::NextInSidebar
+            | Self::PreviousInSidebar
             | Self::NextUnreadStep
             | Self::FindingsList
             | Self::CommentsList
@@ -402,6 +422,7 @@ impl Command {
             | Self::OpenOnHost
             | Self::OpenIssue
             | Self::OpenPr
+            | Self::ShowTourAgent
             | Self::ToggleDraft
             | Self::ToggleAutoMerge => KeyScope::Page,
             Self::Jump
@@ -426,6 +447,8 @@ impl Command {
         match self {
             Self::NextScreen
             | Self::PreviousScreen
+            | Self::NextInSidebar
+            | Self::PreviousInSidebar
             | Self::HistoryBack
             | Self::HistoryForward
             | Self::NextUnreadStep
@@ -459,6 +482,7 @@ impl Command {
             | Self::OpenOnHost
             | Self::OpenIssue
             | Self::OpenPr
+            | Self::ShowTourAgent
             | Self::SwitchPr
             | Self::ToggleDraft
             | Self::ToggleAutoMerge
@@ -472,6 +496,10 @@ impl Command {
         match self {
             Self::NextScreen => "Next screen; marks the step read once you saw its end",
             Self::PreviousScreen => "Previous screen",
+            Self::NextInSidebar => "Next screen in the sidebar, round to the first after the last",
+            Self::PreviousInSidebar => {
+                "Previous screen in the sidebar, round to the last before the first"
+            }
             Self::HistoryBack => "Back to where you came from, like the mouse's back button",
             Self::HistoryForward => "Forward again after Back, like the mouse's forward button",
             Self::NextUnreadStep => "Next unread step",
@@ -508,6 +536,7 @@ impl Command {
             Self::OpenIssue => "Open the related issue, or list them when there are several",
             Self::SwitchPr => "Switch to another pull request or local review",
             Self::OpenPr => "Ask your agent to open a pull request for the branch",
+            Self::ShowTourAgent => "Show the tour agent's terminal",
             Self::ToggleDraft => {
                 "Convert the pull request to a draft, or mark it ready; press again to confirm"
             }

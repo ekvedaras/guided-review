@@ -5,8 +5,10 @@ use crate::app::components::palette::WithTextSize;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    PathPromptOptions, SharedString, Stateful, StatefulInteractiveElement, Styled, div, px,
+    PathPromptOptions, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    div, px,
 };
+use std::cell::Cell;
 
 use super::OneStepLayout;
 use crate::app::components::button::{
@@ -323,6 +325,7 @@ impl OneStepLayout {
             .filter(|(index, place)| places.get(*index) == Some(place))
             .map(|(_, place)| place);
         let last_index = places.len().saturating_sub(1);
+        let current_row = places.iter().position(|place| *place == RowPlace::Current);
         let mut places = places.into_iter();
         let summary_place = places.next().unwrap_or(RowPlace::Apart);
         let step_places: Vec<RowPlace> = places.by_ref().take(sidebar.steps.len()).collect();
@@ -581,7 +584,8 @@ impl OneStepLayout {
                     .child(summary_row)
                     .children(step_rows)
                     .children(tree_row_elements)
-                    .children(safety_net_row),
+                    .children(safety_net_row)
+                    .map(|list| self.sidebar_scroll.track(list, current_row)),
             )
             .children(update_button(&colors, cx))
             .child(self.settings_row(&colors, cx))
@@ -725,4 +729,25 @@ fn progress_meter(colors: &Colors, progress: ReadProgress, unit: ReadUnit) -> im
                     share,
                 )),
         )
+}
+
+/// The sidebar's list, scrolled so the current row shows whenever the current row changes, by key,
+/// click or a link; between changes the reader scrolls it freely.
+#[derive(Default)]
+pub(super) struct SidebarScroll {
+    handle: ScrollHandle,
+    followed_row: Cell<Option<usize>>,
+}
+
+impl SidebarScroll {
+    /// Scrolls `list`, whose rows are its children, to show `current_row` when that is not the row it
+    /// showed last.
+    fn track(&self, list: Stateful<Div>, current_row: Option<usize>) -> Stateful<Div> {
+        if self.followed_row.replace(current_row) != current_row
+            && let Some(row) = current_row
+        {
+            self.handle.scroll_to_item(row);
+        }
+        list.track_scroll(&self.handle)
+    }
 }

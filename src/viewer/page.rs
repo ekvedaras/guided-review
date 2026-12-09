@@ -344,6 +344,34 @@ impl Page {
         self.diagram.as_deref()
     }
 
+    /// The way into the tour the summary offers under its route, when this is the summary, with
+    /// the row of the summary's columns it sits in.
+    pub fn summary_lead(&self) -> Option<(usize, &Arc<crate::viewer::TourLead>)> {
+        self.rows
+            .iter()
+            .enumerate()
+            .find_map(|(at, row)| match row {
+                PageRow::SummaryColumns(columns) => {
+                    columns.summary.iter().find_map(|inner| match inner {
+                        PageRow::TourLead(lead) => Some((at, lead)),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            })
+    }
+
+    /// The blocks of the rendered Markdown files on the page, each with its row.
+    pub fn rendered_blocks(&self) -> impl Iterator<Item = (usize, &crate::viewer::RenderedBlock)> {
+        self.rows
+            .iter()
+            .enumerate()
+            .filter_map(|(index, row)| match row {
+                PageRow::RenderedBlock(block) => Some((index, block.as_ref())),
+                _ => None,
+            })
+    }
+
     pub fn diagram_row(&self) -> Option<usize> {
         self.rows
             .iter()

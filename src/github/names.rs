@@ -38,10 +38,11 @@ pub fn state_of_status_context(state: &str) -> CheckState {
 }
 
 /// From `mergeStateStatus`. `UNSTABLE` (checks that are not required fail) and `HAS_HOOKS` merge
-/// like `CLEAN`.
+/// like `CLEAN`; `DIRTY` is GitHub's word for conflicts with the base.
 pub fn mergeability_of(merge_state_status: &str) -> Mergeability {
     match merge_state_status {
         "CLEAN" | "UNSTABLE" | "HAS_HOOKS" => Mergeability::Now,
+        "DIRTY" => Mergeability::Conflicts,
         _ => Mergeability::Blocked,
     }
 }

@@ -44,6 +44,7 @@ mod hand_offs;
 mod hidden_text;
 mod highlight;
 mod host_outage;
+mod host_pictures;
 mod image_preview;
 mod intent;
 mod jump;
@@ -204,6 +205,9 @@ pub use highlight::{
 };
 pub use host_outage::Read;
 pub use host_outage::{Affected, Outage, OutageCause, backoff};
+pub use host_pictures::{
+    FetchedHostPicture, HostPicture, HostPictureFetch, HostPicturePort, HostPictures,
+};
 pub use image_preview::{
     ImageCache, ImageMark, ImagePreview, ImagePreviewRequest, ImageSide, LoadedImage,
 };
@@ -288,8 +292,8 @@ pub use replacing_jobs::{
 };
 pub use review::{
     DEFAULT_WHY_QUESTION, FindingRefusal, FindingsBatch, OldHead, ReadProgress, ReadUnit,
-    ReadingPlace, Review, RouteStop, SafetyNetSize, SidebarEntry, StepId, SummaryStats, TourLead,
-    UnreadFile, UnreadStep, WhyAsked,
+    ReadingPlace, Review, RouteStop, SafetyNetSize, SidebarEntry, SidebarStep, StepId,
+    SummaryStats, TourLead, UnreadFile, UnreadStep, WhyAsked,
 };
 pub use review_agents::ReviewAgents;
 pub use review_builder::ReviewBuilder;

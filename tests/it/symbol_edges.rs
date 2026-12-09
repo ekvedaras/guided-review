@@ -129,6 +129,40 @@ app/Order.php  modified  +2 −2
 }
 
 #[test]
+fn php_attributes_belong_to_the_symbol_below_them() {
+    let method_with = |attribute: &str| format!("    {attribute}\n{TOTAL}");
+    let rows = rows_of_change(
+        &[(
+            "app/Order.php",
+            &order(
+                "",
+                "",
+                "/** An order. */\n#[Listed]\n",
+                &method_with("#[Pure]"),
+            ),
+        )],
+        &[(
+            "app/Order.php",
+            &order(
+                "",
+                "",
+                "/** An order. */\n#[Listed(true)]\n#[Route('/orders')]\nfinal ",
+                &method_with("#[Pure(true)]"),
+            ),
+        )],
+    );
+
+    assert_eq!(
+        rows,
+        "\
+app/Order.php  modified  +4 −3
+  #Order  class  modified  +3 −2  final class Order
+  #Order::total  method  modified  +1 −1  public function total(): int
+"
+    );
+}
+
+#[test]
 fn a_renamed_method_is_one_modified_piece_under_its_new_name() {
     let rows = rows_of_change(
         &[("app/Order.php", &order("", "", "", TOTAL))],

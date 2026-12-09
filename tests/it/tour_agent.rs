@@ -562,3 +562,20 @@ fn every_task_a_tour_agent_gets_says_that_outside_text_is_data() {
         assert!(!task.contains('\n') && !task.contains('\\'), "{task}");
     }
 }
+
+#[test]
+fn rebase_types_rebase_into_the_prs_tour_agent() {
+    let fake = Arc::new(FakeTourAgent::new().with_terminal("t1", Some(PR), AgentStatus::Idle));
+
+    let outcome = agents(&fake).ask_to_rebase(&pr());
+
+    assert_eq!(outcome, OwnAgentHandOff::Delivered(TerminalId::new("t1")));
+    assert!(fake.calls().contains(&TourAgentCall::Send {
+        terminal: TerminalId::new("t1"),
+        text: "rebase".to_owned(),
+    }));
+    assert_eq!(
+        outcome.rebase_toast().1,
+        "Asked your agent t1 to rebase the PR"
+    );
+}

@@ -18,6 +18,7 @@ use std::sync::Arc;
 use crate::app::active_session::{details_are_open, toggle_details};
 use crate::app::code_links::open_link;
 use crate::app::prose_selection::ProseSelections;
+use crate::app::web_pictures::{WebPicture, WebPictures};
 use crate::image_facts::{PixelSize, is_svg_path};
 use crate::viewer::{
     Block, Capture, ColumnAlignment, FenceLine, Markdown, Run, Span, Table, byte_runs, fence_lines,
@@ -106,6 +107,10 @@ thread_local! {
     static PARSED_INLINE: RefCell<ParsedTexts<InlineText>> = RefCell::new(ParsedTexts::new());
 }
 
+/// Keeps prose at a readable line length in a wide window, in comments and findings as on the page;
+/// code, diagrams and tables still take the full width.
+pub const READING_WIDTH: gpui::Pixels = px(760.);
+
 /// The markdown of `source`, parsed on its first draw and shared after that.
 pub fn parsed_markdown(source: &str) -> Rc<PreparedMarkdown> {
     PARSED_MARKDOWN.with_borrow_mut(|parsed| {
@@ -187,6 +192,11 @@ enum PreparedBlock {
     },
     Rule,
     Table(PreparedTable),
+    /// Drawn while it is fetched, and once fetched; else its alt text links to it.
+    WebPicture {
+        url: SharedString,
+        alt: Rc<InlineText>,
+    },
     Picture {
         path: Arc<Path>,
         /// An SVG drawn by the app, since gpui draws the emoji in it as boxes. `None` for any
@@ -402,6 +412,18 @@ fn prepare_block(block: &Block) -> PreparedBlock {
             ratio: *width as f32 / (*height).max(1) as f32,
             widest: *width as f32 / 2.,
         },
+        Block::WebPicture { url, alt } => PreparedBlock::WebPicture {
+            url: SharedString::from(url.clone()),
+            alt: Rc::new(InlineText::of(&[Run {
+                text: if alt.is_empty() {
+                    "image".to_owned()
+                } else {
+                    alt.clone()
+                },
+                link: Some(url.clone()),
+                ..Run::default()
+            }])),
+        },
     }
 }
 
@@ -603,14 +625,17 @@ fn block_element(
 ) -> AnyElement {
     let colors = Colors::active(cx);
     match block {
-        PreparedBlock::Text { text, scale } => inline_text(
-            &colors,
-            text,
-            key,
-            *scale,
-            embeds.selectable_as.as_ref(),
-            cx,
-        ),
+        PreparedBlock::Text { text, scale } => div()
+            .max_w(READING_WIDTH)
+            .child(inline_text(
+                &colors,
+                text,
+                key,
+                *scale,
+                embeds.selectable_as.as_ref(),
+                cx,
+            ))
+            .into_any_element(),
         PreparedBlock::List {
             first_number,
             items,
@@ -663,6 +688,7 @@ fn block_element(
             .into_any_element(),
         PreparedBlock::Details { summary, body } => details(summary, body, key, embeds, window, cx),
         PreparedBlock::Rule => div().h(px(1.)).bg(colors.subtle_border).into_any_element(),
+        PreparedBlock::WebPicture { url, alt } => web_picture(&colors, url, alt, key, embeds, cx),
         PreparedBlock::Table(table) => {
             table_view(&colors, table, key, embeds.selectable_as.as_ref(), cx)
         }
@@ -719,6 +745,75 @@ fn block_element(
                         .under_picture
                         .as_ref()
                         .and_then(|under| under(path, cx)),
+                )
+                .into_any_element()
+        }
+    }
+}
+
+/// A picture of the code host's store at its own size, as GitHub draws it, up to the picture room;
+/// a click opens it on the host. Until it is fetched, room for it says so.
+fn web_picture(
+    colors: &Colors,
+    url: &SharedString,
+    alt: &Rc<InlineText>,
+    key: &str,
+    embeds: &Embeds,
+    cx: &mut App,
+) -> AnyElement {
+    match WebPictures::picture(url, cx) {
+        WebPicture::Link => inline_text(colors, alt, key, 1.0, embeds.selectable_as.as_ref(), cx),
+        WebPicture::Fetching => div()
+            .w(px(PICTURE_ROOM / 2.))
+            .h(px(PICTURE_ROOM / 4.))
+            .max_w_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(colors.radii.inner))
+            .border_1()
+            .border_color(colors.subtle_border)
+            .bg(colors.surface)
+            .text_color(colors.muted_text)
+            .child("Loading picture…")
+            .into_any_element(),
+        WebPicture::Shown(shown) => {
+            // GitHub keeps screenshots at the screen's pixels, twice the points of a Retina screen.
+            let width = (shown.width as f32 / 2.).min(PICTURE_ROOM);
+            let ratio = shown.width as f32 / shown.height.max(1) as f32;
+            let zoomed = ZoomedPicture {
+                path: Arc::from(Path::new(url.as_ref())),
+                drawn: Some(Arc::clone(&shown.image)),
+                ratio,
+                pixel_width: shown.width as f32,
+            };
+            let on_page = Rc::new(Cell::new(None));
+            let measured = Rc::clone(&on_page);
+            div()
+                .id(SharedString::from(format!("web-picture-{key}")))
+                .relative()
+                .self_start()
+                .max_w_full()
+                .cursor_pointer()
+                .role(gpui::Role::Button)
+                .aria_label("Zoom picture")
+                .on_click(move |_, window, cx| {
+                    zoom_picture(zoomed.clone(), on_page.get(), window, cx);
+                })
+                .child(
+                    canvas(
+                        move |bounds, _, _| measured.set(Some(bounds)),
+                        |_, (), _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+                .child(
+                    img(shown.image)
+                        .w(px(width))
+                        .h(px(width / ratio))
+                        .max_w_full()
+                        .rounded(px(colors.radii.inner)),
                 )
                 .into_any_element()
         }
@@ -1004,7 +1099,7 @@ fn runs_of(blocks: &[Block]) -> Vec<Run> {
                     }])
                 })
                 .collect(),
-            Block::Picture { alt, .. } => vec![Run {
+            Block::Picture { alt, .. } | Block::WebPicture { alt, .. } => vec![Run {
                 text: alt.clone(),
                 ..Run::default()
             }],

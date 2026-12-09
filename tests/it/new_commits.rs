@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::support::app_path::AppPath;
 use crate::support::fake_ports::{FakeHost, SentLog};
-use crate::support::{FixtureRepo, drafts, on_github};
+use crate::support::{FixtureRepo, drafts, file_path, on_github};
 use guided_review::local_git::LocalGit;
 use guided_review::opened_subject::TourRepinner;
 use guided_review::pull_request::{PullRequestUrl, Sha};
@@ -13,7 +13,7 @@ use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::{GuidedTour, Tour};
 use guided_review::viewer::{
     CommentGesture, CommentPlace, CommentRefusal, PageRow, PieceDiff, Problem, Review,
-    ReviewStateFile, Side, StepId, TextBox, ThreadId, ViewedState, repin_tour,
+    ReviewStateFile, Screen, Side, StepId, TextBox, ThreadId, ViewedState, repin_tour,
 };
 use guided_review::viewer::{JobOutcome, ReplacingJob};
 use serde_json::json;
@@ -65,23 +65,41 @@ impl Shop {
             base,
             first_head,
         };
+        shop.write_steps(&json!([
+            {"id": "total", "title": "Total", "pieces": [{"file": "app/Order.php", "symbol": "Order::total"}]},
+            {"id": "tax", "title": "Tax", "pieces": [{"file": "app/Order.php", "symbol": "Order::tax"}]},
+            {"id": "keep", "title": "Keep", "pieces": [{"file": "app/Order.php", "symbol": "Order::keep"}]},
+            {"id": "config", "title": "Config", "pieces": [{"file": "config.yaml"}]},
+            {"id": "readme", "title": "Readme", "pieces": [{"file": "readme.txt"}]},
+            {"id": "old", "title": "Old", "pieces": [{"file": "old.txt"}]},
+        ]));
+        shop
+    }
+
+    /// The tour at the first head, with these steps.
+    fn write_steps(&self, steps: &serde_json::Value) {
         let tour = json!({
             "pr": PR,
-            "base": shop.base,
-            "head": shop.first_head,
+            "base": self.base,
+            "head": self.first_head,
             "title": "Orders",
-            "steps": [
-                {"id": "total", "title": "Total", "pieces": [{"file": "app/Order.php", "symbol": "Order::total"}]},
-                {"id": "tax", "title": "Tax", "pieces": [{"file": "app/Order.php", "symbol": "Order::tax"}]},
-                {"id": "keep", "title": "Keep", "pieces": [{"file": "app/Order.php", "symbol": "Order::keep"}]},
-                {"id": "config", "title": "Config", "pieces": [{"file": "config.yaml"}]},
-                {"id": "readme", "title": "Readme", "pieces": [{"file": "readme.txt"}]},
-                {"id": "old", "title": "Old", "pieces": [{"file": "old.txt"}]},
-            ],
+            "steps": steps,
         });
-        let path = shop.tour_path();
+        let path = self.tour_path();
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, tour.to_string()).unwrap();
+    }
+
+    /// A tour of one step, "orders", that shows `Order::total`, which the second head changes,
+    /// and `readme.txt`, which it leaves alone.
+    fn with_orders_step() -> Self {
+        let shop = Self::with_tour_at_first_head();
+        shop.write_steps(&json!([
+            {"id": "orders", "title": "Orders", "pieces": [
+                {"file": "app/Order.php", "symbol": "Order::total"},
+                {"file": "readme.txt"},
+            ]},
+        ]));
         shop
     }
 
@@ -141,6 +159,42 @@ impl Shop {
         )
         .unwrap();
     }
+}
+
+#[test]
+fn a_box_read_before_new_commits_that_did_not_change_it_stays_read_and_starts_folded() {
+    let shop = Shop::with_orders_step();
+    let (orders, readme) = (StepId::from("orders"), file_path("readme.txt"));
+    let screen = Screen::Step(orders.clone());
+    let mut review = shop.open();
+    review.toggle_section_read(&orders, &readme).unwrap();
+    assert!(
+        !review.is_box_folded(&screen, &readme),
+        "a box marked now stays open under the reader"
+    );
+    drop(review);
+
+    let second_head = shop.commit_second_head();
+    shop.repin_onto(&second_head);
+    let review = shop.open();
+
+    assert!(review.is_section_read(&orders, &readme));
+    assert!(review.is_box_folded(&screen, &readme));
+    assert!(!review.is_box_folded(&screen, &file_path("app/Order.php")));
+}
+
+#[test]
+fn a_box_read_before_new_commits_that_changed_it_is_unread_and_open() {
+    let shop = Shop::with_orders_step();
+    let (orders, order) = (StepId::from("orders"), file_path("app/Order.php"));
+    shop.open().toggle_section_read(&orders, &order).unwrap();
+
+    let second_head = shop.commit_second_head();
+    shop.repin_onto(&second_head);
+    let review = shop.open();
+
+    assert!(!review.is_section_read(&orders, &order));
+    assert!(!review.is_box_folded(&Screen::Step(orders), &order));
 }
 
 fn ticked(review: &Review) -> Vec<String> {

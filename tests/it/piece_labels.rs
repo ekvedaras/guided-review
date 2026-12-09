@@ -231,6 +231,33 @@ fn a_box_that_shows_every_piece_of_its_file_starts_with_no_labels_even_when_the_
     assert_eq!(markers_of(&review, "app/Large.php"), Vec::<String>::new());
 }
 
+/// `app/Offer.php` is new: its namespace and imports, then a class of two methods.
+fn new_offer() -> Pull {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("README.md", "# Shop\n");
+    let base = repo.commit("base");
+    repo.write(
+        "app/Offer.php",
+        "<?php\n\nnamespace App;\n\nuse App\\Cart;\n\nfinal class Offer\n{\n    public function total(): int\n    {\n        $a = 1;\n        $b = 2;\n        return $a + $b;\n    }\n\n    public function tax(): int\n    {\n        $a = 3;\n        $b = 4;\n        return $a * $b;\n    }\n}\n",
+    );
+    let head = repo.commit("head");
+    Pull { repo, base, head }
+}
+
+#[test]
+fn a_box_that_shows_a_new_class_whole_starts_with_no_labels_though_its_imports_are_elsewhere() {
+    let review = new_offer().open_pieces(&[
+        ("app/Offer.php", "Offer"),
+        ("app/Offer.php", "Offer::total"),
+        ("app/Offer.php", "Offer::tax"),
+    ]);
+
+    assert_eq!(
+        labels_of(&review, "app/Offer.php"),
+        Some(PieceLabels::Hidden)
+    );
+}
+
 #[test]
 fn the_reviewers_choice_wins_over_the_whole_file_default() {
     let pull = Pull::new();
