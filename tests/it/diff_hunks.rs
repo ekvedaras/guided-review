@@ -512,6 +512,36 @@ fn a_gap_names_no_method_when_the_change_shows_its_first_line() {
 }
 
 #[test]
+fn a_gap_names_no_method_that_only_the_context_over_the_change_is_in() {
+    let mut lines = vec![
+        "<?php".to_owned(),
+        String::new(),
+        "final class Cart".to_owned(),
+        "{".to_owned(),
+        "    public function count(): int".to_owned(),
+        "    {".to_owned(),
+    ];
+    lines.extend(body_lines(|n| format!("        $v{n} = {n};")));
+    lines.extend([
+        "        return 0;".to_owned(),
+        "    }".to_owned(),
+        String::new(),
+        "    public function total(): int".to_owned(),
+        "    {".to_owned(),
+        "        return 1;".to_owned(),
+        "    }".to_owned(),
+        "}".to_owned(),
+    ]);
+    let review =
+        changing_one_line("app/Cart.php", &lines, 31).open_step(json!([{"file": "app/Cart.php"}]));
+
+    let top = hidden_lines_before(&shown_hunks(&review), 0).unwrap();
+
+    assert_eq!(top.count, Some(27), "the end of count shows from line 28");
+    assert_eq!(top.scope, None, "the change is in total, which shows");
+}
+
+#[test]
 fn showing_the_method_of_a_gap_shows_its_lines_from_the_docblock_down() {
     let mut review = change_deep_in_a_method(23).open_step(json!([{"file": "app/Cart.php"}]));
     let scope = hidden_lines_before(&shown_hunks(&review), 0)

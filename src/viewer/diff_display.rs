@@ -216,7 +216,7 @@ pub struct DiffHunk {
     /// `None` at the top of the file or next to another change.
     pub more_above: Option<MoreContext>,
     pub more_below: Option<MoreContext>,
-    /// The innermost declaration its first head line sits in.
+    /// The innermost declaration its first change sits in.
     pub enclosing: Option<Declaration>,
 }
 
@@ -305,6 +305,16 @@ impl DiffHunk {
         self.rows
             .iter()
             .filter(|row| row.location.side == Side::Head)
+            .map(|row| usize::from(row.location.line))
+    }
+
+    /// The head line of its first change; a removed line counts as the head line under it.
+    fn first_changed_head_line(&self) -> Option<usize> {
+        let first_change = self.rows.iter().position(DiffLine::is_change)?;
+        self.rows
+            .iter()
+            .skip(first_change)
+            .find(|row| row.location.side == Side::Head)
             .map(|row| usize::from(row.location.line))
     }
 
@@ -448,7 +458,7 @@ impl DiffDisplay<'_> {
                         .filter_map(|&line| file_lines.context_row(line)),
                 );
                 hunk.enclosing = hunk
-                    .first_head_line()
+                    .first_changed_head_line()
                     .and_then(|line| file_lines.at_head?.declaration_around(line))
                     .cloned();
                 hunk
