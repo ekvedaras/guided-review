@@ -15,8 +15,8 @@ use gpui::{
 use crate::app::code_links::{open_code, open_code_hint, open_code_label};
 use crate::app::components::tooltip::tooltip;
 use crate::viewer::{
-    BlockChange, BoxEdges, CodeLink, HiddenLines, HoveredName, LineKind, LineLocation, MoreContext,
-    NameUnderPointer, PieceLabel, ShownLine,
+    BlockChange, BoxEdges, CodeLink, HiddenLines, HiddenScope, HoveredName, LineKind, LineLocation,
+    MoreContext, NameUnderPointer, PieceLabel, ShownLine,
 };
 
 use super::button::{ButtonKind, ButtonSize, icon_button};
@@ -24,10 +24,12 @@ use super::chip::chip;
 use super::icon::{Icon, sized_icon};
 use super::palette::{Colors, Tone, inside_edge};
 
-/// What a gap row asks for: a few more lines from one side, or every hidden line.
+/// What a gap row asks for: a few more lines from one side, every hidden line, or the lines of the
+/// declaration the change below sits in.
 pub enum GapAsk<'a> {
     More(&'a MoreContext),
     All(&'a HiddenLines),
+    Scope(&'a HiddenScope),
 }
 
 pub type OnGapAsk = Rc<dyn Fn(GapAsk, &mut Window, &mut App)>;
@@ -846,6 +848,29 @@ pub fn hunk_gap(
             .on_click(move |_, window, cx| on_ask(GapAsk::All(&gap), window, cx))
         })
     });
+    let scope = gap.scope.as_ref().map(|scope| {
+        let (scope, on_ask) = (scope.clone(), Rc::clone(on_ask));
+        let hint = SharedString::from(format!("Show {} from its first line", scope.signature));
+        div()
+            .id(SharedString::from(format!("{id}-scope")))
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .font_family(colors.fonts.code)
+            .text_color(colors.text)
+            .cursor_pointer()
+            .hover(|name| name.text_color(colors.accent))
+            .tooltip(tooltip({
+                let hint = hint.clone();
+                move |_| hint.clone()
+            }))
+            .role(gpui::Role::Button)
+            .aria_label(hint)
+            .child(SharedString::from(&*scope.signature))
+            .on_click(move |_, window, cx| on_ask(GapAsk::Scope(&scope), window, cx))
+    });
     let has_asks = down.is_some() || up.is_some();
     let band = round_inside(colors, edges, div())
         .id(id)
@@ -863,6 +888,7 @@ pub fn hunk_gap(
         .when(!has_asks, |band| {
             band.child(sized_icon(Icon::Ellipsis, colors.muted_text, px(12.)))
         })
-        .child(div().pl(colors.sizes.space.s1).child(label));
+        .child(div().flex_none().pl(colors.sizes.space.s1).child(label))
+        .children(scope);
     box_row(colors, edges).child(band)
 }

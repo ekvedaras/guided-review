@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::diff_display::{ChangeId, DiffHunk, MoreContext};
+use super::diff_display::{ChangeId, Declaration, DiffHunk, MoreContext};
 use super::diff_line::{DiffLine, LineKind};
 use super::line_location::{LineLocation, Side};
 use super::piece_diff::PieceDiff;
@@ -162,6 +162,7 @@ struct Edges<'a> {
     changes: &'a [ChangeId],
     more_above: &'a Option<MoreContext>,
     more_below: &'a Option<MoreContext>,
+    enclosing: &'a Option<Declaration>,
 }
 
 /// The joined hunks, and for each of their rows the piece it belongs to: a changed row to the
@@ -182,6 +183,7 @@ fn joined(pieces: &[PieceDiff]) -> (Vec<DiffHunk>, Vec<Option<usize>>) {
                 changes: &hunk.changes,
                 more_above: &hunk.more_above,
                 more_below: &hunk.more_below,
+                enclosing: &hunk.enclosing,
             });
         }
         rows.extend(placed);
@@ -224,6 +226,10 @@ fn joined(pieces: &[PieceDiff]) -> (Vec<DiffHunk>, Vec<Option<usize>>) {
                 .iter()
                 .find(|edge| edge.last == last)
                 .and_then(|edge| edge.more_below.clone()),
+            enclosing: edges
+                .iter()
+                .find(|edge| edge.first == first)
+                .and_then(|edge| edge.enclosing.clone()),
         })
         .collect();
     (hunks, owners)

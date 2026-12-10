@@ -166,8 +166,8 @@ pub use comments_list::{
     CommentsList, CommentsListRow, CommentsRowMarks, CommentsSection, ScreenGroup, ThreadVisit,
 };
 pub use diff_display::{
-    ChangeId, DiffHunk, Edge, FilesAtHead, FilesAtHeadRequest, HiddenLines, MoreContext,
-    hidden_lines_after, hidden_lines_before,
+    ChangeId, Declaration, DiffHunk, Edge, FilesAtHead, FilesAtHeadRequest, HiddenLines,
+    HiddenScope, MoreContext, hidden_lines_after, hidden_lines_before,
 };
 pub use diff_fence::{FenceLine, fence_lines};
 pub use diff_line::{DiffLine, LineKind, RowView};

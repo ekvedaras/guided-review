@@ -1,11 +1,14 @@
 use std::collections::{BTreeSet, HashMap};
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 use crate::code_source::{CodeSource, FileAt, FileStatus, Line};
 use crate::file_path::FilePath;
+use crate::language::Language;
 use crate::line_number::LineNumber;
 use crate::pieces::{ChangedFile, PieceId};
 use crate::pull_request::Sha;
+use crate::symbols::Symbols;
 
 use super::code_link::CodeLinks;
 use super::diff_line::{DiffLine, LineKind, RowView};
@@ -60,7 +63,7 @@ impl FilesAtHeadRequest {
             .iter()
             .filter_map(|path| {
                 let text = source.file_at(&self.head, path).ok()?;
-                Some((path.clone(), FileText::of(text)))
+                Some((path.clone(), FileText::of(path, text)))
             })
             .collect();
         FilesAtHead {
@@ -82,10 +85,40 @@ struct FileText {
     text: String,
     /// Byte ranges of the lines, without their line breaks, as `str::lines` cuts them.
     lines: Box<[(u32, u32)]>,
+    declarations: Box<[Declaration]>,
+}
+
+/// A class, method or function of a file at head, which a change can sit in.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Declaration {
+    /// The declaration as one line: `public function total(): int`.
+    signature: Arc<str>,
+    /// Its docblock's first line, else its own.
+    first_line: usize,
+    declaration_line: usize,
+    last_line: usize,
+}
+
+impl Declaration {
+    fn declarations_of(path: &FilePath, text: &str) -> Box<[Self]> {
+        let Some(language) = Language::for_pieces(path.as_str()) else {
+            return Box::default();
+        };
+        Symbols::find(text, language)
+            .into_symbols()
+            .into_iter()
+            .map(|symbol| Self {
+                signature: symbol.signature.into(),
+                first_line: symbol.first_line,
+                declaration_line: symbol.declaration_line,
+                last_line: symbol.last_line,
+            })
+            .collect()
+    }
 }
 
 impl FileText {
-    fn of(text: String) -> Self {
+    fn of(path: &FilePath, text: String) -> Self {
         let mut lines = Vec::new();
         let mut at = 0;
         for piece in text.split_inclusive('\n') {
@@ -99,9 +132,18 @@ impl FileText {
             at += piece.len();
         }
         Self {
+            declarations: Declaration::declarations_of(path, &text),
             text,
             lines: lines.into(),
         }
+    }
+
+    /// The innermost declaration whose lines, docblock included, hold `line`.
+    fn declaration_around(&self, line: usize) -> Option<&Declaration> {
+        self.declarations
+            .iter()
+            .filter(|declaration| (declaration.first_line..=declaration.last_line).contains(&line))
+            .max_by_key(|declaration| declaration.first_line)
     }
 
     fn line_count(&self) -> usize {
@@ -175,6 +217,8 @@ pub struct DiffHunk {
     /// `None` at the top of the file or next to another change.
     pub more_above: Option<MoreContext>,
     pub more_below: Option<MoreContext>,
+    /// The innermost declaration its first head line sits in.
+    pub enclosing: Option<Declaration>,
 }
 
 /// The unchanged lines a file box does not show, between two of its changes or at either end, and the
@@ -187,6 +231,36 @@ pub struct HiddenLines {
     pub before_below: Option<MoreContext>,
     /// How many lines are hidden, when the shown lines tell.
     pub count: Option<usize>,
+    /// The declaration the change below sits in, when the gap hides where it starts.
+    pub scope: Option<HiddenScope>,
+}
+
+/// The declaration a change sits in, named on the gap that hides its first line, and the ask that
+/// shows it from its docblock down.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HiddenScope {
+    pub signature: Arc<str>,
+    pub(super) more: MoreContext,
+    /// Up to the change's first shown line.
+    pub(super) lines: usize,
+}
+
+impl HiddenScope {
+    /// `None` unless the declaration starts below `shown_above`, the last line shown over the gap.
+    fn over(below: &DiffHunk, shown_above: usize) -> Option<Self> {
+        let declaration = below.enclosing.as_ref()?;
+        let first_shown = below.first_head_line()?;
+        let hides_declaration =
+            (shown_above + 1..first_shown).contains(&declaration.declaration_line);
+        if !hides_declaration {
+            return None;
+        }
+        Some(Self {
+            signature: Arc::clone(&declaration.signature),
+            more: below.more_above.clone()?,
+            lines: first_shown - declaration.first_line.max(shown_above + 1),
+        })
+    }
 }
 
 /// The gap over `hunks[index]`; none over a change at the top of its file.
@@ -199,6 +273,7 @@ pub fn hidden_lines_before(hunks: &[DiffHunk], index: usize) -> Option<HiddenLin
             count: below
                 .first_head_line()
                 .and_then(|first| first.checked_sub(1)),
+            scope: HiddenScope::over(below, 0),
         });
     };
     let count = match (above.last_head_line(), below.first_head_line()) {
@@ -209,6 +284,9 @@ pub fn hidden_lines_before(hunks: &[DiffHunk], index: usize) -> Option<HiddenLin
         after_above: above.more_below.clone(),
         before_below: below.more_above.clone(),
         count,
+        scope: above
+            .last_head_line()
+            .and_then(|shown_above| HiddenScope::over(below, shown_above)),
     })
 }
 
@@ -219,6 +297,7 @@ pub fn hidden_lines_after(hunks: &[DiffHunk]) -> Option<HiddenLines> {
         after_above: Some(more),
         before_below: None,
         count: None,
+        scope: None,
     })
 }
 
@@ -355,6 +434,7 @@ impl DiffDisplay<'_> {
                         changes: vec![segment.id.clone()],
                         more_above: segment.more_above.clone(),
                         more_below: segment.more_below.clone(),
+                        enclosing: None,
                     };
                     hunks.push((hunk, segment));
                 }
@@ -368,6 +448,10 @@ impl DiffDisplay<'_> {
                         .iter()
                         .filter_map(|&line| file_lines.context_row(line)),
                 );
+                hunk.enclosing = hunk
+                    .first_head_line()
+                    .and_then(|line| file_lines.at_head?.declaration_around(line))
+                    .cloned();
                 hunk
             })
             .collect()
@@ -565,7 +649,8 @@ mod tests {
     #[test]
     fn a_file_text_cuts_lines_as_str_lines_does() {
         for text in ["", "a", "a\n", "a\r\nb", "a\n\nb\r\n", "é\nx\r", "\n\n"] {
-            let file = FileText::of(text.to_owned());
+            let path = crate::file_path::FilePath::new("notes.txt").unwrap();
+            let file = FileText::of(&path, text.to_owned());
 
             let lines: Vec<&str> = (1..=file.line_count())
                 .filter_map(|n| file.line(n))

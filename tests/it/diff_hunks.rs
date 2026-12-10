@@ -462,6 +462,77 @@ fn showing_every_hidden_line_of_a_gap_joins_the_changes_around_it() {
     assert!(rows(&hunks).contains(&"~ 45|45 line 45".to_owned()));
 }
 
+/// `total` starts on line 8 under a docblock from line 5 and runs to line 30; `$s` on line 23 changes.
+fn change_deep_in_a_method(changed_line: usize) -> Pull {
+    let mut lines = vec![
+        "<?php".to_owned(),
+        String::new(),
+        "final class Cart".to_owned(),
+        "{".to_owned(),
+        "    /**".to_owned(),
+        "     * Sums the lines.".to_owned(),
+        "     */".to_owned(),
+        "    public function total(): int".to_owned(),
+        "    {".to_owned(),
+    ];
+    lines.extend((0..20).map(|n| format!("        $v{n} = {n};")));
+    lines.push("        return 0;".to_owned());
+    lines.push("    }".to_owned());
+    lines.push("}".to_owned());
+    let base = lines.join("\n") + "\n";
+    let mut head_lines = lines.clone();
+    head_lines[changed_line - 1] = format!("{} // changed", head_lines[changed_line - 1]);
+    Pull::changing("app/Cart.php", &base, &(head_lines.join("\n") + "\n"))
+}
+
+#[test]
+fn a_gap_that_hides_the_method_a_change_sits_in_names_the_method() {
+    let review = change_deep_in_a_method(23).open_step(json!([{"file": "app/Cart.php"}]));
+
+    let top = hidden_lines_before(&shown_hunks(&review), 0).unwrap();
+
+    assert_eq!(
+        top.scope.map(|scope| scope.signature.to_string()),
+        Some("public function total(): int".to_owned())
+    );
+}
+
+#[test]
+fn a_gap_names_no_method_when_the_change_shows_its_first_line() {
+    let review = change_deep_in_a_method(11).open_step(json!([{"file": "app/Cart.php"}]));
+
+    let top = hidden_lines_before(&shown_hunks(&review), 0).unwrap();
+
+    assert_eq!(
+        top.count,
+        Some(7),
+        "lines 1 to 7, the declaration on 8 shows"
+    );
+    assert_eq!(top.scope, None);
+}
+
+#[test]
+fn showing_the_method_of_a_gap_shows_its_lines_from_the_docblock_down() {
+    let mut review = change_deep_in_a_method(23).open_step(json!([{"file": "app/Cart.php"}]));
+    let scope = hidden_lines_before(&shown_hunks(&review), 0)
+        .unwrap()
+        .scope
+        .unwrap();
+
+    review.display_options_mut().show_scope(&scope);
+
+    let hunks = shown_hunks(&review);
+    assert_eq!(
+        rows(&hunks).get(1).map(String::as_str),
+        Some("~ 5|5     /**")
+    );
+    assert_eq!(
+        hidden_lines_before(&hunks, 0).and_then(|gap| gap.scope),
+        None,
+        "the method shows now"
+    );
+}
+
 /// The words each changed row marks, as text: `-` rows for the base side, `+` rows for head.
 fn marked_words(review: &Review) -> Vec<String> {
     shown_hunks(review)
