@@ -76,6 +76,18 @@ impl Language {
         }
     }
 
+    /// What a change can sit in, named on the gap that hides its first line: the symbols of a
+    /// language cut into pieces, and the types and functions of the others.
+    pub fn scope_query(self) -> &'static str {
+        match self {
+            Self::Php => include_str!("../queries/php/symbols.scm"),
+            Self::TypeScript | Self::Tsx => include_str!("../queries/typescript/symbols.scm"),
+            Self::Rust => include_str!("../queries/rust/scopes.scm"),
+            Self::Python => include_str!("../queries/python/scopes.scm"),
+            Self::Go => include_str!("../queries/go/scopes.scm"),
+        }
+    }
+
     #[expect(
         clippy::expect_used,
         reason = "the grammars are compiled in, so they match tree-sitter"

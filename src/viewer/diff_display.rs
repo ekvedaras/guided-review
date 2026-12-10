@@ -101,11 +101,10 @@ pub struct Declaration {
 
 impl Declaration {
     fn declarations_of(path: &FilePath, text: &str) -> Box<[Self]> {
-        let Some(language) = Language::for_pieces(path.as_str()) else {
+        let Some(language) = Language::for_path(path.as_str()) else {
             return Box::default();
         };
-        Symbols::find(text, language)
-            .into_symbols()
+        Symbols::scopes(text, language)
             .into_iter()
             .map(|symbol| Self {
                 signature: symbol.signature.into(),
