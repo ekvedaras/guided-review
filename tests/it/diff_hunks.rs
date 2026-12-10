@@ -462,6 +462,198 @@ fn showing_every_hidden_line_of_a_gap_joins_the_changes_around_it() {
     assert!(rows(&hunks).contains(&"~ 45|45 line 45".to_owned()));
 }
 
+/// `total` starts on line 8 under a docblock from line 5 and runs to line 30; `$s` on line 23 changes.
+fn change_deep_in_a_method(changed_line: usize) -> Pull {
+    let mut lines = vec![
+        "<?php".to_owned(),
+        String::new(),
+        "final class Cart".to_owned(),
+        "{".to_owned(),
+        "    /**".to_owned(),
+        "     * Sums the lines.".to_owned(),
+        "     */".to_owned(),
+        "    public function total(): int".to_owned(),
+        "    {".to_owned(),
+    ];
+    lines.extend((0..20).map(|n| format!("        $v{n} = {n};")));
+    lines.push("        return 0;".to_owned());
+    lines.push("    }".to_owned());
+    lines.push("}".to_owned());
+    let base = lines.join("\n") + "\n";
+    let mut head_lines = lines.clone();
+    head_lines[changed_line - 1] = format!("{} // changed", head_lines[changed_line - 1]);
+    Pull::changing("app/Cart.php", &base, &(head_lines.join("\n") + "\n"))
+}
+
+#[test]
+fn a_gap_that_hides_the_method_a_change_sits_in_names_the_method() {
+    let review = change_deep_in_a_method(23).open_step(json!([{"file": "app/Cart.php"}]));
+
+    let top = hidden_lines_before(&shown_hunks(&review), 0).unwrap();
+
+    assert_eq!(
+        top.scope.map(|scope| scope.signature.to_string()),
+        Some("public function total(): int".to_owned())
+    );
+}
+
+#[test]
+fn a_gap_names_no_method_when_the_change_shows_its_first_line() {
+    let review = change_deep_in_a_method(11).open_step(json!([{"file": "app/Cart.php"}]));
+
+    let top = hidden_lines_before(&shown_hunks(&review), 0).unwrap();
+
+    assert_eq!(
+        top.count,
+        Some(7),
+        "lines 1 to 7, the declaration on 8 shows"
+    );
+    assert_eq!(top.scope, None);
+}
+
+#[test]
+fn a_gap_names_no_method_that_only_the_context_over_the_change_is_in() {
+    let mut lines = vec![
+        "<?php".to_owned(),
+        String::new(),
+        "final class Cart".to_owned(),
+        "{".to_owned(),
+        "    public function count(): int".to_owned(),
+        "    {".to_owned(),
+    ];
+    lines.extend(body_lines(|n| format!("        $v{n} = {n};")));
+    lines.extend([
+        "        return 0;".to_owned(),
+        "    }".to_owned(),
+        String::new(),
+        "    public function total(): int".to_owned(),
+        "    {".to_owned(),
+        "        return 1;".to_owned(),
+        "    }".to_owned(),
+        "}".to_owned(),
+    ]);
+    let review =
+        changing_one_line("app/Cart.php", &lines, 31).open_step(json!([{"file": "app/Cart.php"}]));
+
+    let top = hidden_lines_before(&shown_hunks(&review), 0).unwrap();
+
+    assert_eq!(top.count, Some(27), "the end of count shows from line 28");
+    assert_eq!(top.scope, None, "the change is in total, which shows");
+}
+
+#[test]
+fn showing_the_method_of_a_gap_shows_its_lines_from_the_docblock_down() {
+    let mut review = change_deep_in_a_method(23).open_step(json!([{"file": "app/Cart.php"}]));
+    let scope = hidden_lines_before(&shown_hunks(&review), 0)
+        .unwrap()
+        .scope
+        .unwrap();
+
+    review.display_options_mut().show_scope(&scope);
+
+    let hunks = shown_hunks(&review);
+    assert_eq!(
+        rows(&hunks).get(1).map(String::as_str),
+        Some("~ 5|5     /**")
+    );
+    assert_eq!(
+        hidden_lines_before(&hunks, 0).and_then(|gap| gap.scope),
+        None,
+        "the method shows now"
+    );
+}
+
+/// `lines` with a `changed` comment added to line `changed_line` at head.
+fn changing_one_line(path: &str, lines: &[String], changed_line: usize) -> Pull {
+    let base = lines.join("\n") + "\n";
+    let mut head_lines = lines.to_vec();
+    let is_python = std::path::Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension == "py");
+    let comment = if is_python {
+        " # changed"
+    } else {
+        " // changed"
+    };
+    head_lines[changed_line - 1].push_str(comment);
+    Pull::changing(path, &base, &(head_lines.join("\n") + "\n"))
+}
+
+fn body_lines(statement: impl Fn(usize) -> String) -> Vec<String> {
+    (0..20).map(statement).collect()
+}
+
+/// The signature the top gap names, and the first row shown once it is asked for.
+fn top_scope_and_first_row_after_showing_it(
+    pull: &Pull,
+    path: &str,
+) -> (Option<String>, Option<String>) {
+    let mut review = pull.open_step(json!([{"file": path}]));
+    let scope = hidden_lines_before(&shown_hunks(&review), 0).and_then(|gap| gap.scope);
+    let signature = scope.as_ref().map(|scope| scope.signature.to_string());
+    if let Some(scope) = scope {
+        review.display_options_mut().show_scope(&scope);
+    }
+    (signature, rows(&shown_hunks(&review)).get(1).cloned())
+}
+
+#[test]
+fn a_gap_names_the_rust_function_a_change_sits_in_and_shows_it_from_its_doc_comment() {
+    let mut lines = vec![
+        "/// Sums the lines.".to_owned(),
+        "#[must_use]".to_owned(),
+        "fn total() -> i32 {".to_owned(),
+    ];
+    lines.extend(body_lines(|n| format!("    let v{n} = {n};")));
+    lines.extend(["    0".to_owned(), "}".to_owned()]);
+    let pull = changing_one_line("src/cart.rs", &lines, 20);
+
+    assert_eq!(
+        top_scope_and_first_row_after_showing_it(&pull, "src/cart.rs"),
+        (
+            Some("fn total() -> i32".to_owned()),
+            Some("~ 1|1 /// Sums the lines.".to_owned())
+        )
+    );
+}
+
+#[test]
+fn a_gap_names_the_python_function_a_change_sits_in_and_shows_it_from_its_decorator() {
+    let mut lines = vec!["@cached".to_owned(), "def total():".to_owned()];
+    lines.extend(body_lines(|n| format!("    v{n} = {n}")));
+    lines.push("    return 0".to_owned());
+    let pull = changing_one_line("cart.py", &lines, 19);
+
+    assert_eq!(
+        top_scope_and_first_row_after_showing_it(&pull, "cart.py"),
+        (
+            Some("def total():".to_owned()),
+            Some("~ 1|1 @cached".to_owned())
+        )
+    );
+}
+
+#[test]
+fn a_gap_names_the_go_function_a_change_sits_in_and_shows_it_from_its_comment() {
+    let mut lines = vec![
+        "package cart".to_owned(),
+        String::new(),
+        "// Total sums the lines.".to_owned(),
+        "func Total() int {".to_owned(),
+    ];
+    lines.extend(body_lines(|n| format!("\tv{n} := {n}")));
+    lines.extend(["\treturn 0".to_owned(), "}".to_owned()]);
+    let pull = changing_one_line("cart.go", &lines, 21);
+
+    assert_eq!(
+        top_scope_and_first_row_after_showing_it(&pull, "cart.go"),
+        (
+            Some("func Total() int".to_owned()),
+            Some("~ 3|3 // Total sums the lines.".to_owned())
+        )
+    );
+}
+
 /// The words each changed row marks, as text: `-` rows for the base side, `+` rows for head.
 fn marked_words(review: &Review) -> Vec<String> {
     shown_hunks(review)

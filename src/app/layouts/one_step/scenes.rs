@@ -144,12 +144,13 @@ enum Scene {
     SideBySideWrapped,
     SettingsCodeLook,
     BoxRead,
+    HiddenScope,
     /// A station card whose state is still being worked: icon tile, name, shimmering state and buttons on one line.
     StationWorking,
 }
 
 impl Scene {
-    const ALL: [Self; 89] = [
+    const ALL: [Self; 90] = [
         Self::Settings,
         Self::SettingsCodeLook,
         Self::StationWorking,
@@ -239,6 +240,7 @@ impl Scene {
         Self::SideBySide,
         Self::SideBySideWrapped,
         Self::BoxRead,
+        Self::HiddenScope,
     ];
 
     fn file_name(self) -> &'static str {
@@ -331,6 +333,7 @@ impl Scene {
             Self::SideBySideWrapped => "106-side-by-side-wrapped",
             Self::SettingsCodeLook => "107-settings-code-look",
             Self::BoxRead => "108-box-read",
+            Self::HiddenScope => "112-hidden-scope",
             Self::StationWorking => "109-station-working",
         }
     }
@@ -912,6 +915,24 @@ impl OneStepLayout {
         0
     }
 
+    /// The first gap that names the declaration its change sits in, on the first screen that has one.
+    fn go_to_first_hidden_scope(&mut self, cx: &mut Context<Self>) -> usize {
+        self.change_review(cx, |review| review.go_to_summary());
+        for _ in 0..MAX_SCREENS {
+            let rows = self.session.read(cx).rows();
+            let gap = (0..rows.len()).find(|index| {
+                matches!(rows.row(*index), Some(PageRow::HunkGap(gap)) if gap.gap.scope.is_some())
+            });
+            if let Some(row) = gap {
+                return row;
+            }
+            if !self.change_review(cx, |review| review.go_forward()) {
+                break;
+            }
+        }
+        0
+    }
+
     fn go_to_last_screen(&mut self, cx: &mut Context<Self>) {
         self.change_review(cx, |review| review.go_to_summary());
         for _ in 0..MAX_SCREENS {
@@ -1138,6 +1159,10 @@ impl OneStepLayout {
                     );
                 });
                 self.picked_station = Some(StationKind::Tour);
+            }
+            Scene::HiddenScope => {
+                let row = self.go_to_first_hidden_scope(cx);
+                self.scroll_to_row(row.saturating_sub(4));
             }
             Scene::BoxRead => {
                 self.go_to_last_screen(cx);
@@ -1600,7 +1625,10 @@ impl OneStepLayout {
             Scene::Shortcuts => self
                 .shortcuts
                 .update(cx, |sheet, cx| sheet.close(window, cx)),
-            Scene::StickyStepBar | Scene::PinnedFileHeader | Scene::FocusedChange => {
+            Scene::StickyStepBar
+            | Scene::PinnedFileHeader
+            | Scene::FocusedChange
+            | Scene::HiddenScope => {
                 self.scroll_to_row(0);
             }
             Scene::PieceLabelsShown | Scene::PieceLabelsHidden => self.go_to_first_open_code(cx),

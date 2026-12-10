@@ -10,7 +10,10 @@ pub struct Symbol {
     /// `Order::total`
     pub path: String,
     pub kind: PieceKind,
+    /// Its docblock's first line, else its own.
     pub first_line: usize,
+    /// The line the declaration itself starts on, under its docblock and attributes.
+    pub declaration_line: usize,
     pub last_line: usize,
     pub signature: String,
 }
@@ -52,17 +55,24 @@ pub struct Symbols {
 }
 
 impl Symbols {
+    pub fn find(source: &str, language: Language) -> Self {
+        Self::found_by(source, language, language.symbol_query())
+    }
+
+    /// What a change can sit in, for every language parsed, cut into pieces or not.
+    pub fn scopes(source: &str, language: Language) -> Vec<Symbol> {
+        Self::found_by(source, language, Some(language.scope_query())).symbols
+    }
+
     #[expect(
         clippy::expect_used,
         reason = "the symbol queries are compiled in, so they match their grammars"
     )]
-    pub fn find(source: &str, language: Language) -> Self {
+    fn found_by(source: &str, language: Language, symbol_query: Option<&str>) -> Self {
         let grammar = language.grammar();
         let mut parser = language.parser();
         let lines = source.lines().map(str::to_owned).collect();
-        let (Some(tree), Some(symbol_query)) =
-            (parser.parse(source, None), language.symbol_query())
-        else {
+        let (Some(tree), Some(symbol_query)) = (parser.parse(source, None), symbol_query) else {
             return Self {
                 symbols: Vec::new(),
                 imports: Vec::new(),
@@ -120,6 +130,7 @@ impl Symbols {
                 path: path.clone(),
                 kind,
                 first_line: first_line_with_docblock(node),
+                declaration_line: declaration_start(node).start_position().row + 1,
                 last_line: node.end_position().row + 1,
                 signature: signature_of(node, source),
             });
@@ -265,11 +276,16 @@ fn first_line_with_docblock(node: Node) -> usize {
     let mut first_row = node.start_position().row;
     let anchor = node
         .parent()
-        .filter(|parent| parent.kind() == "export_statement")
+        .filter(|parent| matches!(parent.kind(), "export_statement" | "decorated_definition"))
         .unwrap_or(node);
     first_row = first_row.min(anchor.start_position().row);
     let mut above = anchor.prev_sibling();
-    while let Some(comment) = above.filter(|above| above.kind() == "comment") {
+    while let Some(comment) = above.filter(|above| {
+        matches!(
+            above.kind(),
+            "comment" | "line_comment" | "block_comment" | "attribute_item"
+        )
+    }) {
         if comment.end_position().row + 1 < first_row {
             break;
         }
@@ -398,11 +414,7 @@ pub(crate) fn signature_with_origin(node: Node, source: &str) -> Signature {
 }
 
 pub(crate) fn push_signature(signature: &mut Signature, node: Node, source: &str) {
-    let mut children = node.walk();
-    let start = node
-        .children(&mut children)
-        .find(|child| !matches!(child.kind(), "attribute_list" | "decorator" | "comment"))
-        .map_or_else(|| node.start_byte(), |child| child.start_byte());
+    let start = declaration_start(node).start_byte();
     let end = body_of(node).map_or_else(|| node.end_byte(), |body| body.start_byte());
     let mut from = start;
     for comment in comments_inside(node) {
@@ -412,6 +424,14 @@ pub(crate) fn push_signature(signature: &mut Signature, node: Node, source: &str
         }
     }
     signature.push(source, from..end.max(from));
+}
+
+/// The declaration without the attributes, decorators and comments over it.
+fn declaration_start(node: Node) -> Node {
+    let mut children = node.walk();
+    node.children(&mut children)
+        .find(|child| !matches!(child.kind(), "attribute_list" | "decorator" | "comment"))
+        .unwrap_or(node)
 }
 
 /// Arrow functions and test callbacks keep their body further down:

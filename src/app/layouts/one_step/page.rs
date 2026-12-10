@@ -821,6 +821,7 @@ impl OneStepLayout {
                     this.change_review(cx, |review| match ask {
                         GapAsk::More(more) => review.display_options_mut().show_more_context(more),
                         GapAsk::All(gap) => review.display_options_mut().show_hidden_lines(gap),
+                        GapAsk::Scope(scope) => review.display_options_mut().show_scope(scope),
                     });
                 })
                 .ok();

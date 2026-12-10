@@ -5,7 +5,7 @@ use crate::pull_request::Sha;
 
 use super::code_link::CodeLinks;
 use super::diff_display::ChangeId;
-use super::diff_display::{DiffDisplay, FilesAtHead, HiddenLines, MoreContext};
+use super::diff_display::{DiffDisplay, FilesAtHead, HiddenLines, HiddenScope, MoreContext};
 use super::highlight::Highlights;
 use super::image_preview::ImagePreview;
 use super::piece_diff::PieceDiff;
@@ -101,6 +101,11 @@ impl DisplayOptions {
             (Some(more), None) => self.show_more_context(more),
             (None, _) => {}
         }
+    }
+
+    /// The lines of the declaration a gap hides, from its docblock down to the change.
+    pub fn show_scope(&mut self, scope: &HiddenScope) {
+        *self.more_context.entry(scope.more.clone()).or_default() += scope.lines;
     }
 
     /// The change the change keys act on, when it is on the screen shown.
