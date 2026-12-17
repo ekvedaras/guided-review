@@ -37,6 +37,7 @@ mod basic_repin;
 mod basic_review_finish;
 mod basic_ticks;
 mod basic_tour;
+mod big_files;
 mod change_set_agent;
 mod changed_on_disk;
 mod check;

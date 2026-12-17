@@ -13,6 +13,7 @@ use super::rows::{
 use crate::file_path::FilePath;
 use crate::pieces::PieceId;
 use crate::repin::RepinStatus;
+use crate::viewer::diff_display::ChangeId;
 use crate::viewer::diff_layout::{RowUnit, row_units};
 use crate::viewer::finding_placement::FindingView;
 use crate::viewer::fix_requests::FixState;
@@ -79,6 +80,8 @@ struct Builder<'a> {
     blocks: Vec<FileBlock>,
     rendered: Vec<FilePath>,
     changes: Vec<PageChange>,
+    /// How many of `changes` hold each changed hunk: one cut in two is in both parts.
+    parts: HashMap<ChangeId, usize>,
     /// Taken out as their row is placed; what no row takes is dropped.
     under_lines: UnderLines,
 }
@@ -91,6 +94,7 @@ impl<'a> Builder<'a> {
             blocks: Vec::new(),
             rendered: Vec::new(),
             changes: Vec::new(),
+            parts: HashMap::new(),
             under_lines: UnderLines::default(),
         }
     }
@@ -520,6 +524,7 @@ impl<'a> Builder<'a> {
                 });
                 self.hang(here);
             }
+            let part = self.part_of(&hunk.changes);
             self.changes.push(PageChange::new(
                 ChangeFile {
                     path: block.path.clone(),
@@ -527,7 +532,7 @@ impl<'a> Builder<'a> {
                     labels: labels.clone(),
                 },
                 hunk.changes.clone(),
-                &self.changes,
+                part,
                 first_row..self.rows.len(),
                 (hunk.more_above.clone(), hunk.more_below.clone()),
             ));
@@ -540,6 +545,19 @@ impl<'a> Builder<'a> {
         }
         self.rows.push(PageRow::PieceEnd);
         self.blocks.push(block);
+    }
+
+    /// Which part of its first changed hunk the next change is, counting it in.
+    fn part_of(&mut self, ids: &[ChangeId]) -> usize {
+        let part = ids
+            .first()
+            .and_then(|first| self.parts.get(first))
+            .copied()
+            .unwrap_or(0);
+        for id in ids {
+            *self.parts.entry(id.clone()).or_default() += 1;
+        }
+        part
     }
 
     /// The piece labels' toggle of a code box of several pieces, set to what the box shows.
@@ -613,7 +631,7 @@ impl<'a> Builder<'a> {
                 labels: None,
             },
             Vec::new(),
-            &self.changes,
+            0,
             header_row..self.rows.len(),
             (None, None),
         ));
@@ -655,7 +673,7 @@ impl<'a> Builder<'a> {
                 labels: None,
             },
             Vec::new(),
-            &self.changes,
+            0,
             header_row..self.rows.len(),
             (None, None),
         ));

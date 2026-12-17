@@ -402,6 +402,18 @@ fn a_focus_that_scrolled_out_of_view_goes_to_the_first_change_in_view() {
 }
 
 #[test]
+fn a_focus_that_moves_keeps_the_rows_already_built() {
+    let mut review = Pull::new().open_on_the_code();
+    focus_change_number(&mut review, 1);
+    let before = Arc::clone(review.page());
+
+    review.follow_scroll(rows_of_change(&review, 2));
+
+    assert_eq!(focused(&review).as_deref(), Some("thirty"));
+    assert!(std::ptr::eq(before.rows(), review.page().rows()));
+}
+
+#[test]
 fn a_change_with_one_row_in_view_counts_as_in_view() {
     let mut review = Pull::new().open_on_the_code();
     focus_change_number(&mut review, 1);

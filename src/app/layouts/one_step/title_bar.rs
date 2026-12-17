@@ -240,8 +240,8 @@ impl OneStepLayout {
                 cx,
             ));
         let page_share = scrolled_share(
-            -self.screen_list.scroll_px_offset_for_scrollbar().y,
-            self.screen_list.max_offset_for_scrollbar().y,
+            -self.screen_list.state().scroll_px_offset_for_scrollbar().y,
+            self.screen_list.state().max_offset_for_scrollbar().y,
         );
         let mut parts = vec![Part::new(PartRole::Title, switch_pr)];
         parts.extend(self.merge_route_parts(&colors, window.rem_size(), cx));

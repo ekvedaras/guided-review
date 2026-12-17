@@ -64,11 +64,10 @@ impl FinishUi {
     }
 }
 
-/// Which ways of finishing the review the PR allows.
+/// Which ways of finishing the review the PR allows. The viewer's own PR with no pending comments
+/// has none (`Finishing::of`): there is nothing to send and no verdict to give.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finishing {
-    /// The viewer's own PR with no pending comments: there is nothing to send and no verdict to give.
-    NothingToFinish,
     CommentOnly,
     /// Someone else's PR on a host that has no requests for changes.
     CommentOrApprove,
@@ -76,21 +75,19 @@ pub enum Finishing {
 }
 
 impl Finishing {
-    pub fn of(review: &crate::viewer::Review) -> Self {
+    pub fn of(review: &crate::viewer::Review) -> Option<Self> {
         if review.can_request_changes() {
-            Self::AnyVerdict
+            Some(Self::AnyVerdict)
         } else if review.can_approve_or_request_changes() {
-            Self::CommentOrApprove
-        } else if review.can_finish_review() {
-            Self::CommentOnly
+            Some(Self::CommentOrApprove)
         } else {
-            Self::NothingToFinish
+            review.can_finish_review().then_some(Self::CommentOnly)
         }
     }
 
     fn offers(self, verdict: ReviewVerdict) -> bool {
         match verdict {
-            ReviewVerdict::Comment => self != Self::NothingToFinish,
+            ReviewVerdict::Comment => true,
             ReviewVerdict::Approve => matches!(self, Self::CommentOrApprove | Self::AnyVerdict),
             ReviewVerdict::RequestChanges => self == Self::AnyVerdict,
         }
@@ -266,15 +263,7 @@ fn submit_or_confirm(
 }
 
 impl RenderOnce for FinishReviewDialog {
-    fn render(
-        #[cfg_attr(
-            not(feature = "snapshots"),
-            expect(unused_mut, reason = "staged below")
-        )]
-        mut self,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = Colors::active(cx);
         let ui = window.use_keyed_state("finish-review-ui", cx, {
             let (has_draft, open_request) = (!self.body.is_empty(), self.open_request);
@@ -289,13 +278,9 @@ impl RenderOnce for FinishReviewDialog {
             let focus = ui.read(cx).focus.clone();
             window.focus(&focus, cx);
         }
-        // The demo PR is the maintainer's own, which offers no finishing; the picture needs the form.
         #[cfg(feature = "snapshots")]
         if let Some(staged) = cx.try_global::<crate::app::snapshots::StagedFinishReview>() {
             let is_open = staged.0;
-            if is_open {
-                self.finishing = Finishing::AnyVerdict;
-            }
             if is_open != ui.read(cx).is_open {
                 update(&ui, cx, |ui| ui.is_open = is_open);
             }
@@ -371,7 +356,6 @@ impl RenderOnce for FinishReviewDialog {
                     window.focus(&focus, cx);
                 })
         };
-        let can_finish = self.finishing != Finishing::NothingToFinish;
         let is_confirming_approve_again = can_approve_again && is_confirming && !is_open;
         let approve_again = can_approve_again.then(|| {
             let (ui, on_finish, text) = (ui.clone(), Rc::clone(&self.on_finish), self.body.clone());
@@ -446,7 +430,7 @@ impl RenderOnce for FinishReviewDialog {
                     .text_color(color)
                     .child(SelectableText::new(format!("finish-note-{note}"), note))
             });
-        let actions = if can_approve_again && can_finish {
+        let actions = if can_approve_again {
             div()
                 .flex()
                 .flex_col()
@@ -468,9 +452,9 @@ impl RenderOnce for FinishReviewDialog {
             .flex()
             .flex_col()
             .gap(colors.sizes.space.s2)
-            .children(can_finish.then_some(actions))
+            .child(actions)
             .children(quick_note);
-        if !is_open || !can_finish {
+        if !is_open {
             return wrapper.into_any_element();
         }
 

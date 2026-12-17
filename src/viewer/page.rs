@@ -20,6 +20,7 @@ pub use rows::{
 
 use super::comments::CommentPlace;
 use super::diff_line::DiffLine;
+use super::display_options::Focus;
 use super::file_block::FileBlock;
 use super::focused_change::{PageChange, index_of_focus};
 use super::jump::{JumpPlace, JumpTarget};
@@ -39,15 +40,16 @@ use crate::pieces::PieceId;
 #[derive(Clone)]
 pub struct Page {
     screen: Screen,
-    rows: Vec<PageRow>,
-    edges: Vec<BoxEdges>,
-    blocks: Vec<FileBlock>,
+    // Shared, so a page with the focus on another change costs no new rows.
+    rows: Arc<[PageRow]>,
+    edges: Arc<[BoxEdges]>,
+    blocks: Arc<[FileBlock]>,
     diagram: Option<Arc<str>>,
-    line_rows: HashMap<LineLocation, usize>,
-    pieces: Vec<PieceAt>,
-    images_to_load: Vec<FilePath>,
-    rendered: Vec<FilePath>,
-    changes: Vec<PageChange>,
+    line_rows: Arc<HashMap<LineLocation, usize>>,
+    pieces: Arc<[PieceAt]>,
+    images_to_load: Arc<[FilePath]>,
+    rendered: Arc<[FilePath]>,
+    changes: Arc<[PageChange]>,
     /// The index in `changes` of the focused change, when the screen shows it.
     focused: Option<usize>,
 }
@@ -151,16 +153,24 @@ impl Page {
         }
         Self {
             screen,
-            edges: rows::box_edges(&rows),
-            rows,
-            blocks,
+            edges: rows::box_edges(&rows).into(),
+            rows: rows.into(),
+            blocks: blocks.into(),
             diagram,
-            line_rows,
-            pieces,
-            images_to_load,
-            rendered,
-            changes,
+            line_rows: line_rows.into(),
+            pieces: pieces.into(),
+            images_to_load: images_to_load.into(),
+            rendered: rendered.into(),
+            changes: changes.into(),
             focused,
+        }
+    }
+
+    /// The same page with the focus on another change.
+    pub(super) fn with_focus(&self, focus: &Focus) -> Self {
+        Self {
+            focused: index_of_focus(focus, &self.changes),
+            ..self.clone()
         }
     }
 
@@ -456,9 +466,17 @@ impl Page {
         }
     }
 
-    /// The code of every line of this file on the page; the widest drawn decides how far its box
-    /// scrolls sideways.
-    pub fn codes_of(&self, path: &FilePath) -> impl Iterator<Item = &str> {
+    /// The lines of this file on the page that can be the widest drawn, which decides how far its box
+    /// scrolls sideways: the one of most characters and, as a wide character takes more bytes, the one
+    /// of most bytes. Drawing every line to measure it took seconds on a big file.
+    pub fn widest_codes_of(&self, path: &FilePath) -> Vec<&str> {
+        let most_characters = self.codes_of(path).max_by_key(|code| code.chars().count());
+        let most_bytes = self.codes_of(path).max_by_key(|code| code.len());
+        most_characters.into_iter().chain(most_bytes).collect()
+    }
+
+    /// The code of every line of this file on the page.
+    fn codes_of(&self, path: &FilePath) -> impl Iterator<Item = &str> {
         self.rows.iter().flat_map(move |row| {
             let lines: Vec<&str> = match row {
                 PageRow::Line(line) if line.location.path == *path => vec![&line.code],
@@ -475,7 +493,7 @@ impl Page {
     /// back to the first of them.
     #[cfg(feature = "snapshots")]
     pub fn stage_unread_end(&mut self, lead: &crate::viewer::TourLead, unread_left: usize) {
-        for row in &mut self.rows {
+        for row in Arc::make_mut(&mut self.rows) {
             if let PageRow::ScreenFooter(footer) = row {
                 *row = PageRow::ScreenFooter(Arc::new(ScreenFooter {
                     ticks: None,
@@ -492,7 +510,7 @@ impl Page {
     /// The footer of the page as it is once every step is read, and its heading ticked.
     #[cfg(feature = "snapshots")]
     pub fn stage_all_read(&mut self, steps: usize) {
-        for row in &mut self.rows {
+        for row in Arc::make_mut(&mut self.rows) {
             match row {
                 PageRow::ScreenFooter(footer) => {
                     *row = PageRow::ScreenFooter(Arc::new(ScreenFooter {

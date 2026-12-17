@@ -554,7 +554,7 @@ impl OneStepLayout {
                     Some(queued) => (queued > 0)
                         .then(|| Self::send_tasks_button(colors, queued, is_everything_read, cx))
                         .map(IntoElement::into_any_element),
-                    None => Some(self.finish_review_dialog(sidebar, is_everything_read, cx)),
+                    None => self.finish_review_dialog(sidebar, is_everything_read, cx),
                 };
                 sidebar
                     .changes_not_shown

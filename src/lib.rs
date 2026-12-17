@@ -30,6 +30,7 @@ pub mod home;
 pub mod host_web;
 pub mod ide;
 pub mod image_facts;
+mod innermost_span;
 pub mod instructions;
 pub mod issue;
 pub mod json;

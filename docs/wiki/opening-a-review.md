@@ -78,3 +78,23 @@ The last 4 reviews the window showed (`REVIEWS_KEPT`, `src/viewer/kept_reviews.r
 - Every open cuts the diff again; nothing caches pieces between opens or across the CLI and the app.
 - File reads spawn one `git` process each; one `git cat-file --batch` reader would save most of the 100-150 ms.
 - An older head's cut still runs `git diff` once per head before the first frame; for a PR read at many heads it could move behind the first frame with its labels arriving later.
+
+## Big files (2026-12-17)
+
+The maintainer: opening a file of tens of thousands of lines halts the whole app. Four causes, each growing with the file:
+
+- **The cut** looked through every symbol of the file for each line, and through every line for each symbol. `Symbols`, `SymbolChange`, `Hunk` and `FileBlock` now look things up: by slot (`SlotKey`), by line (`InnermostSpans`), and by binary search in a hunk. Nothing that runs per line or per piece may search the file's lines or pieces.
+- **Every row was laid out before the first frame**, on the UI thread, so that the scrollbar is exact (`e27fd3db`). `ScreenList` (`src/app/screen_list.rs`) still does that up to 1,000 rows. In a longer page a row not drawn yet counts as high as the usual row in view, and gets its real height when drawn, so the thumb can drift by the few rows that are not code.
+- **The focus rebuilt the page**: it follows the scroll, so a big page was built again every few lines. A move of the focus now keeps the rows (`Review::focus_on`).
+- **A sideways scroll measured every line.** It now measures the line of most characters and the line of most bytes (`Page::widest_codes_of`).
+
+Measured with release builds on Linux, generated files, the app in a headless session, its scroll script on a 30,000-line file with every tenth line changed (27,001 rows):
+
+| | before | after |
+|---|---|---|
+| page built | 88 ms | 20-25 ms |
+| first frames of the file | 1.5 s blocked | no block seen |
+| each move of the focus while scrolling | about 320 ms blocked | no rebuild |
+| work per frame while scrolling, p50 / max | not reached in 65 s | 1.8 / 4.5 ms |
+
+A TypeScript or PHP file opened in time that grew with the cube of its length: 21.6 s at 6,000 lines before, 0.09 s after, and 1.1 s at 30,000 lines.

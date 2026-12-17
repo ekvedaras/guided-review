@@ -91,6 +91,8 @@ pub struct Hunk {
     pub header: String,
     /// As git writes it: the first added line, or the line above the cut when nothing was added.
     pub head_start: usize,
+    /// The same at base, for the removed lines.
+    pub base_start: usize,
     pub removed: Vec<Line>,
     pub added: Vec<Line>,
 }
@@ -108,6 +110,40 @@ impl Hunk {
     /// The first unchanged line at head below this hunk.
     pub fn head_line_below(&self) -> usize {
         self.head_line_above() + self.added.len() + 1
+    }
+
+    /// The last unchanged line at base above this hunk; 0 at the top of the file.
+    fn base_line_above(&self) -> usize {
+        if self.removed.is_empty() {
+            self.base_start
+        } else {
+            self.base_start - 1
+        }
+    }
+
+    /// The first unchanged line at base below this hunk.
+    pub fn base_line_below(&self) -> usize {
+        self.base_line_above() + self.removed.len() + 1
+    }
+
+    /// The index of the hunk that added this head line. `hunks` are in file order.
+    pub fn index_of_added(hunks: &[Self], head_line: usize) -> Option<usize> {
+        let index = hunks.partition_point(|hunk| hunk.head_line_below() <= head_line);
+        (hunks.get(index)?.head_line_above() < head_line).then_some(index)
+    }
+
+    /// The index of the hunk that removed this base line. `hunks` are in file order.
+    pub fn index_of_removed(hunks: &[Self], base_line: usize) -> Option<usize> {
+        let index = hunks.partition_point(|hunk| hunk.base_line_below() <= base_line);
+        (hunks.get(index)?.base_line_above() < base_line).then_some(index)
+    }
+
+    /// The last hunk that ends above this head line. `hunks` are in file order.
+    pub fn last_above(hunks: &[Self], head_line: usize) -> Option<&Self> {
+        hunks
+            .partition_point(|hunk| hunk.head_line_below() <= head_line)
+            .checked_sub(1)
+            .and_then(|index| hunks.get(index))
     }
 }
 
@@ -231,6 +267,7 @@ pub fn parse_unified_diff(patch: &str) -> anyhow::Result<Vec<FileDiff>> {
             file.hunks.push(Hunk {
                 header: hunk_header(raw),
                 head_start: new.0,
+                base_start: old.0,
                 removed: Vec::new(),
                 added: Vec::new(),
             });

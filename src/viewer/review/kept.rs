@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::ReviewCore;
+use crate::viewer::display_options::Focus;
 use crate::viewer::jump::JumpTarget;
 use crate::viewer::page::Page;
 use crate::viewer::replacing_jobs::{ReplacingJob, StartedJob};
@@ -59,6 +60,14 @@ impl Review {
     pub fn take_row_to_scroll_to(&mut self) -> Option<usize> {
         let page = Arc::clone(self.page());
         self.review.row_to_scroll_to(&page)
+    }
+
+    /// The focus changes none of the page's rows, so the page is kept with the focus moved: it moves
+    /// on every few lines a reader scrolls, and a big file's page takes tens of milliseconds to build.
+    pub(in crate::viewer) fn focus_on(&mut self, focus: Focus) {
+        let page = Arc::new(self.page().with_focus(&focus));
+        self.review.display_options_mut().focus_change(focus);
+        self.page = OnceCell::from(page);
     }
 
     /// The work agenda is no input of the page, so work falls due and is wanted without dropping
