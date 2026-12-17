@@ -78,36 +78,39 @@ impl OneStepLayout {
             window.refresh();
             window.draw(cx).clear(cx);
         })?;
-        let (row, line, bounds) = layout
-            .update(cx, |layout, cx| {
-                let rows = layout.session.read(cx).rows();
-                (0..rows.len())
-                    .filter_map(|index| {
-                        let line = rows.line_on(index, None)?;
-                        let bounds =
-                            layout.screen_list.bounds_for_item(index).filter(|bounds| {
-                                layout
-                                    .screen_list
-                                    .viewport_bounds()
-                                    .contains(&bounds.center())
-                            })?;
-                        Some((
-                            line.code.len(),
-                            (
-                                index,
+        let (row, line, bounds) =
+            layout
+                .update(cx, |layout, cx| {
+                    let rows = layout.session.read(cx).rows();
+                    (0..rows.len())
+                        .filter_map(|index| {
+                            let line = rows.line_on(index, None)?;
+                            let bounds = layout.screen_list.state().bounds_for_item(index).filter(
+                                |bounds| {
+                                    layout
+                                        .screen_list
+                                        .state()
+                                        .viewport_bounds()
+                                        .contains(&bounds.center())
+                                },
+                            )?;
+                            Some((
+                                line.code.len(),
                                 (
-                                    line.location.path.clone(),
-                                    std::sync::Arc::clone(&line.code),
-                                    std::sync::Arc::clone(&line.gutter),
+                                    index,
+                                    (
+                                        line.location.path.clone(),
+                                        std::sync::Arc::clone(&line.code),
+                                        std::sync::Arc::clone(&line.gutter),
+                                    ),
+                                    bounds,
                                 ),
-                                bounds,
-                            ),
-                        ))
-                    })
-                    .max_by_key(|(length, _)| *length)
-                    .map(|(_, found)| found)
-            })?
-            .ok_or_else(|| anyhow::anyhow!("{name}: no line on screen"))?;
+                            ))
+                        })
+                        .max_by_key(|(length, _)| *length)
+                        .map(|(_, found)| found)
+                })?
+                .ok_or_else(|| anyhow::anyhow!("{name}: no line on screen"))?;
         let spot = point(bounds.left() + bounds.size.width / 4., bounds.center().y);
         cx.update(|window, cx| {
             window.dispatch_event(

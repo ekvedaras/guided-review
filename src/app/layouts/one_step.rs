@@ -1,9 +1,9 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle,
-    Focusable, InteractiveElement, IntoElement, ListOffset, ListState, MouseButton,
-    NavigationDirection, ParentElement, Pixels, Render, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Subscription, Window, actions, canvas, div, list, px,
+    Focusable, InteractiveElement, IntoElement, ListOffset, MouseButton, NavigationDirection,
+    ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Subscription, Window, actions, canvas, div, list, px,
 };
 use std::os::unix::process::CommandExt;
 
@@ -57,6 +57,7 @@ use crate::app::components::tooltip::tooltip;
 use crate::app::frame_stats::{FrameStatsHook, ScriptMove};
 use crate::app::prose_selection::ProseSelections;
 use crate::app::review_session::{ReviewSession, SessionEvent, SessionWiring, TourWork};
+use crate::app::screen_list::ScreenList;
 use crate::app::updater::{UpdateInstalled, Updater, Updates};
 use crate::code_source::CodeSource;
 use crate::file_path::FilePath;
@@ -164,7 +165,7 @@ pub struct Collaborators {
 pub struct OneStepLayout {
     session: Entity<ReviewSession>,
     /// The session's list of the screen's rows; the layout scrolls it.
-    screen_list: ListState,
+    screen_list: ScreenList,
     on_row_gesture: OnRowGesture,
     diagrams: Entity<Diagrams>,
     description_diagrams: DiagramSet,
@@ -534,7 +535,7 @@ impl OneStepLayout {
         let diagrams = cx.new(|_| Diagrams::default());
         cx.observe(&diagrams, |this, _, cx| {
             if let Some(row) = this.session.read(cx).rows().diagram_row() {
-                this.screen_list.remeasure_items(row..row + 1);
+                this.screen_list.state().remeasure_items(row..row + 1);
             }
             cx.notify();
         })
@@ -547,7 +548,7 @@ impl OneStepLayout {
         for (_, diagrams) in set.iter() {
             cx.observe(diagrams, |this, _, cx| {
                 if let Some(row) = this.session.read(cx).rows().description_row() {
-                    this.screen_list.remeasure_items(row..row + 1);
+                    this.screen_list.state().remeasure_items(row..row + 1);
                 }
                 cx.notify();
             })
@@ -571,7 +572,7 @@ impl OneStepLayout {
                     .map(|(row, _)| row)
                     .collect();
                 for row in rows {
-                    this.screen_list.remeasure_items(row..row + 1);
+                    this.screen_list.state().remeasure_items(row..row + 1);
                 }
                 cx.notify();
             })
@@ -649,7 +650,7 @@ impl OneStepLayout {
     fn run_scroll_script(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(next) = self
             .frame_stats
-            .scroll_script_frame(&self.screen_list, window)
+            .scroll_script_frame(&self.screen_list.state(), window)
         else {
             return;
         };
@@ -676,7 +677,7 @@ impl OneStepLayout {
             session.change(cx, |review| review.jump_to(target));
             session.rows().row_of_jump(target)
         });
-        self.screen_list.scroll_to(ListOffset {
+        self.screen_list.state().scroll_to(ListOffset {
             item_ix: row,
             offset_in_item: px(0.),
         });
@@ -1135,7 +1136,7 @@ impl OneStepLayout {
             let id = session.change(cx, |review| review.go_to_next_finding())?;
             session.rows().row_of_finding(&id)
         });
-        self.screen_list.scroll_to(ListOffset {
+        self.screen_list.state().scroll_to(ListOffset {
             item_ix: row.unwrap_or(0),
             offset_in_item: px(0.),
         });
@@ -1144,7 +1145,7 @@ impl OneStepLayout {
     /// After the review went to a finding's screen: its row is on the page the session just built.
     fn scroll_to_finding(&mut self, id: &FindingId, cx: &mut Context<Self>) {
         let row = self.session.read(cx).rows().row_of_finding(id);
-        self.screen_list.scroll_to(ListOffset {
+        self.screen_list.state().scroll_to(ListOffset {
             item_ix: row.unwrap_or(0),
             offset_in_item: px(0.),
         });
@@ -1298,7 +1299,8 @@ impl OneStepLayout {
         let font = gpui::font(colors.fonts.code);
         let widest = session
             .rows()
-            .codes_of(path)
+            .widest_codes_of(path)
+            .into_iter()
             .map(|code| {
                 let run = gpui::TextRun {
                     len: code.len(),
@@ -1324,10 +1326,10 @@ impl OneStepLayout {
 
     /// The screen's last row is its footer; once it is on screen, or above it, the end was seen.
     fn note_seen_end(&mut self, cx: &mut App) {
-        let Some(last) = self.screen_list.item_count().checked_sub(1) else {
+        let Some(last) = self.screen_list.state().item_count().checked_sub(1) else {
             return;
         };
-        if self.screen_list.item_is_below_viewport(last) == Some(false) {
+        if self.screen_list.state().item_is_below_viewport(last) == Some(false) {
             self.session
                 .update(cx, |session, _| session.saw_end_of_screen());
         }
@@ -1506,14 +1508,18 @@ impl Render for OneStepLayout {
             reason = "the page is rows of code and prose whose heights are known only once drawn, with no selection, and its scrollbar sits in the title bar"
         )]
         let page = list(
-            self.screen_list.clone(),
+            self.screen_list.state(),
             cx.processor(move |this, index, _window, cx| {
                 let row = this.render_row(index, selected.as_ref().as_ref(), cx);
                 let is_focused = this.session.read(cx).rows().is_in_focused_change(index);
                 page_column_row(&Colors::active(cx), index, row, is_focused)
             }),
         );
-        let screen = div().size_full().child(page.pt(PAGE_TOP).size_full());
+        let screen = div()
+            .relative()
+            .size_full()
+            .child(self.screen_list.estimator())
+            .child(page.pt(PAGE_TOP).size_full());
         let screen = slide_in(
             screen,
             ("screen", self.screen_travel.arrival().count()),

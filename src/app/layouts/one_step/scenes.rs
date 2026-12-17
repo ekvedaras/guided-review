@@ -130,6 +130,8 @@ enum Scene {
     FoldedMarkdownParts,
     StationsBusy,
     GithubCardLongState,
+    /// The viewer's own PR with no pending comments: the card is its head alone.
+    YourReviewNothingToSend,
     FilesList,
     FilesListSearch,
     /// The jump palette after typing a query, which marks the letters it matched.
@@ -152,7 +154,7 @@ enum Scene {
 }
 
 impl Scene {
-    const ALL: [Self; 91] = [
+    const ALL: [Self; 92] = [
         Self::Settings,
         Self::SettingsCodeLook,
         Self::StationWorking,
@@ -231,6 +233,7 @@ impl Scene {
         Self::FoldedMarkdownParts,
         Self::StationsBusy,
         Self::GithubCardLongState,
+        Self::YourReviewNothingToSend,
         Self::FilesList,
         Self::FilesListSearch,
         Self::JumpPaletteSearch,
@@ -324,6 +327,7 @@ impl Scene {
             Self::FoldedMarkdownParts => "93-folded-markdown-parts",
             Self::StationsBusy => "95-sidebar-stations-busy",
             Self::GithubCardLongState => "101-sidebar-github-card-long-state",
+            Self::YourReviewNothingToSend => "114-sidebar-your-review-nothing-to-send",
             Self::FilesList => "97-files-list",
             Self::FilesListSearch => "98-files-list-search",
             Self::JumpPaletteSearch => "100-jump-palette-search",
@@ -511,7 +515,7 @@ async fn shoot(
         layout.update(cx, |layout, _| layout.scroll_to_row(0))?;
         camera.take(&format!("{screen:02}-top"), cx).await?;
         layout.update(cx, |layout, _| {
-            layout.scroll_to_row(layout.screen_list.item_count());
+            layout.scroll_to_row(layout.screen_list.state().item_count());
         })?;
         camera.take(&format!("{screen:02}-end"), cx).await?;
         if !layout.update(cx, |layout, cx| {
@@ -557,8 +561,8 @@ async fn hover_a_name(
     })?;
     let (line, viewport) = layout.update(cx, |layout, _| {
         (
-            layout.screen_list.bounds_for_item(row),
-            layout.screen_list.viewport_bounds(),
+            layout.screen_list.state().bounds_for_item(row),
+            layout.screen_list.state().viewport_bounds(),
         )
     })?;
     let line = line.ok_or_else(|| anyhow::anyhow!("the line to hover is not on screen"))?;
@@ -699,7 +703,7 @@ async fn pick_a_word_and_copy(
         let bounds = layout
             .added_lines(usize::MAX, cx)
             .into_iter()
-            .find_map(|(row, _)| layout.screen_list.bounds_for_item(row))?;
+            .find_map(|(row, _)| layout.screen_list.state().bounds_for_item(row))?;
         Some(point(bounds.left() + px(205.), bounds.center().y))
     })?;
     let spot = spot.ok_or_else(|| anyhow::anyhow!("no added line on screen to double click"))?;
@@ -746,7 +750,7 @@ async fn pick_a_word_and_copy(
 
 impl OneStepLayout {
     fn scroll_to_row(&self, row: usize) {
-        self.screen_list.scroll_to(ListOffset {
+        self.screen_list.state().scroll_to(ListOffset {
             item_ix: row,
             offset_in_item: px(0.),
         });
@@ -1138,7 +1142,7 @@ impl OneStepLayout {
                 .shortcuts
                 .update(cx, |sheet, cx| sheet.toggle(window, cx)),
             Scene::StickyStepBar => {
-                let rows = self.screen_list.item_count();
+                let rows = self.screen_list.state().item_count();
                 self.scroll_to_row(rows / 2);
             }
             Scene::PieceLabelsShown => self.stage_piece_labels(PieceLabels::Shown, cx),
@@ -1147,7 +1151,7 @@ impl OneStepLayout {
                 self.stage_piece_labels(PieceLabels::Shown, cx);
                 let row = self
                     .first_marker_over_code(cx)
-                    .unwrap_or_else(|| self.screen_list.item_count() / 2);
+                    .unwrap_or_else(|| self.screen_list.state().item_count() / 2);
                 self.scroll_to_row(row);
             }
             Scene::SettingsCodeLook => self.settings.update(cx, |settings, cx| {
@@ -1206,7 +1210,7 @@ impl OneStepLayout {
             Scene::AllRead => {
                 self.change_review(cx, |review| while review.go_forward() {});
                 self.session.update(cx, ReviewSession::stage_all_read);
-                self.scroll_to_row(self.screen_list.item_count());
+                self.scroll_to_row(self.screen_list.state().item_count());
             }
             Scene::ReReview => self.session.update(cx, |session, cx| {
                 session.stage_re_review(StagedReReview::Open, cx);
@@ -1361,7 +1365,7 @@ impl OneStepLayout {
             Scene::TourEndUnread => {
                 self.change_review(cx, |review| while review.go_forward() {});
                 self.session.update(cx, ReviewSession::stage_unread_end);
-                self.scroll_to_row(self.screen_list.item_count());
+                self.scroll_to_row(self.screen_list.state().item_count());
             }
             Scene::DescriptionFolds => {
                 self.change_review(cx, |review| review.go_to_summary());
@@ -1413,7 +1417,7 @@ impl OneStepLayout {
             Scene::BasicOverview => self.session.update(cx, ReviewSession::stage_basic),
             Scene::BasicOverviewFiles => {
                 self.session.update(cx, ReviewSession::stage_basic);
-                self.scroll_to_row(self.screen_list.item_count());
+                self.scroll_to_row(self.screen_list.state().item_count());
             }
             Scene::BasicFile => {
                 self.session.update(cx, ReviewSession::stage_basic);
@@ -1476,6 +1480,9 @@ impl OneStepLayout {
                 });
                 self.session
                     .update(cx, |session, cx| session.stage_viewed_wait(true, cx));
+            }
+            Scene::YourReviewNothingToSend => {
+                self.picked_station = Some(StationKind::YourReview);
             }
             Scene::GithubCardLongState => {
                 self.picked_station = Some(StationKind::Host);
@@ -1667,6 +1674,7 @@ impl OneStepLayout {
                     toaster.0.update(cx, ToastShelf::clear);
                 }
             }
+            Scene::YourReviewNothingToSend => self.picked_station = None,
             Scene::GithubCardLongState => {
                 self.picked_station = None;
                 self.session

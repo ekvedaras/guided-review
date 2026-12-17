@@ -405,20 +405,16 @@ impl<'a> CutContext<'a> {
     /// Changed lines grouped by head slot: a removed line of a renamed symbol counts for its head name.
     fn changes_by_slot(&self, pairing: &SymbolPairing) -> Vec<SymbolChange<'a>> {
         let diff = self.diff;
-        let mut changes: Vec<SymbolChange> = Vec::new();
+        let mut changes = ChangesBySlot::new(self.path);
         for line in &diff.removed {
             let slot = pairing.head_slot_of_removed_line(line.number.into());
-            SymbolChange::entry_for(&mut changes, self.path, slot)
-                .removed
-                .push(line);
+            changes.entry(slot).removed.push(line);
         }
         for line in &diff.added {
             let slot = pairing.head_slot_of_added_line(line.number.into());
-            SymbolChange::entry_for(&mut changes, self.path, slot)
-                .added
-                .push(line);
+            changes.entry(slot).added.push(line);
         }
-        changes
+        changes.in_order
     }
 }
 
@@ -678,27 +674,42 @@ struct SymbolChange<'a> {
     added: Vec<&'a Line>,
 }
 
-impl<'a> SymbolChange<'a> {
+/// The changes of a file, in the order their slots are first changed.
+struct ChangesBySlot<'a> {
+    path: &'a FilePath,
+    in_order: Vec<SymbolChange<'a>>,
+    places: HashMap<Slot, usize>,
+}
+
+impl<'a> ChangesBySlot<'a> {
+    fn new(path: &'a FilePath) -> Self {
+        Self {
+            path,
+            in_order: Vec::new(),
+            places: HashMap::new(),
+        }
+    }
+
     #[expect(
         clippy::indexing_slicing,
-        reason = "the index is the position just found or the entry just pushed"
+        reason = "the index is the place just found or of the entry just pushed"
     )]
-    fn entry_for<'c>(changes: &'c mut Vec<Self>, path: &'a FilePath, slot: Slot) -> &'c mut Self {
-        let index = changes
-            .iter()
-            .position(|change| change.slot == slot)
-            .unwrap_or(changes.len());
-        if index == changes.len() {
-            changes.push(Self {
-                path,
+    fn entry(&mut self, slot: Slot) -> &mut SymbolChange<'a> {
+        let next = self.in_order.len();
+        let place = *self.places.entry(slot.clone()).or_insert(next);
+        if place == next {
+            self.in_order.push(SymbolChange {
+                path: self.path,
                 slot,
                 removed: Vec::new(),
                 added: Vec::new(),
             });
         }
-        &mut changes[index]
+        &mut self.in_order[place]
     }
+}
 
+impl SymbolChange<'_> {
     fn moves_code(&self) -> bool {
         self.added
             .iter()

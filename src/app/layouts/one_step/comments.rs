@@ -225,15 +225,27 @@ impl OneStepLayout {
         })
     }
 
+    /// `None` while there is nothing to finish, so the card leaves no room for it.
     pub(super) fn finish_review_dialog(
         &self,
         sidebar: &SidebarRows,
         is_everything_read: bool,
         cx: &Context<Self>,
-    ) -> AnyElement {
-        FinishReviewDialog::new(
+    ) -> Option<AnyElement> {
+        let finishing = sidebar.finishing;
+        // The demo PR is the maintainer's own, which offers no finishing; the picture needs the form.
+        #[cfg(feature = "snapshots")]
+        let finishing = if cx
+            .try_global::<crate::app::snapshots::StagedFinishReview>()
+            .is_some_and(|staged| staged.0)
+        {
+            Some(crate::app::components::finish_review::Finishing::AnyVerdict)
+        } else {
+            finishing
+        };
+        let dialog = FinishReviewDialog::new(
             is_everything_read,
-            sidebar.finishing,
+            finishing?,
             sidebar.approve_warning,
             sidebar.finish,
             self.session
@@ -246,8 +258,8 @@ impl OneStepLayout {
             self.on_finish_review(),
         )
         .on_mark_done(Self::on_mark_done(cx))
-        .opened_by(self.finish_form_request)
-        .into_any_element()
+        .opened_by(self.finish_form_request);
+        Some(dialog.into_any_element())
     }
 
     /// A local review's finish: no verdict and no body, only its queued tasks to send.

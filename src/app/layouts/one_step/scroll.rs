@@ -28,7 +28,7 @@ impl OneStepLayout {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
         let heading = self.session.read(cx).rows().step_heading()?;
-        let is_scrolled_away = self.screen_list.logical_scroll_top().item_ix > 0;
+        let is_scrolled_away = self.screen_list.state().logical_scroll_top().item_ix > 0;
         if !is_scrolled_away {
             return None;
         }
@@ -74,10 +74,11 @@ impl OneStepLayout {
     /// The lead's own watch sees it leave only while the summary's row is drawn; a jump far down
     /// draws that row no more, so the row being above the page counts too.
     pub(super) fn floating_lead(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.page_top.set(self.screen_list.viewport_bounds().top());
+        self.page_top
+            .set(self.screen_list.state().viewport_bounds().top());
         let (row, lead) = self.session.read(cx).rows().summary_lead()?;
         let is_away = self.lead_scrolled_away.get() == Some(self.screen_travel.arrival().count())
-            || self.screen_list.item_is_above_viewport(row) == Some(true);
+            || self.screen_list.state().item_is_above_viewport(row) == Some(true);
         if !is_away {
             return None;
         }
@@ -108,7 +109,8 @@ impl OneStepLayout {
         under: Pixels,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let pin_line = self.screen_list.viewport_bounds().top() + under + PIECE_HEADER_HEIGHT;
+        let pin_line =
+            self.screen_list.state().viewport_bounds().top() + under + PIECE_HEADER_HEIGHT;
         let pinned = self
             .session
             .read(cx)
@@ -151,14 +153,15 @@ impl OneStepLayout {
         let bar = scrollbar(
             &colors,
             "page-scrollbar",
-            &self.screen_list,
+            &self.screen_list.state(),
             &self.page_drag,
         )?;
         Some(bar.top_0().on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
                 cx.stop_propagation();
-                this.page_drag.press(&this.screen_list, event.position);
+                this.page_drag
+                    .press(&this.screen_list.state(), event.position);
                 cx.notify();
             }),
         ))
@@ -176,7 +179,7 @@ impl OneStepLayout {
         pointer: gpui::Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        self.page_drag.drag_to(&self.screen_list, pointer);
+        self.page_drag.drag_to(&self.screen_list.state(), pointer);
         self.issue_card_drag
             .drag_to(&self.issue_card_scroll, pointer);
         self.name_card_code.drag_to(pointer);
@@ -189,7 +192,7 @@ impl OneStepLayout {
         pointer: gpui::Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        self.page_drag.release(&self.screen_list);
+        self.page_drag.release(&self.screen_list.state());
         if self.issue_card_drag.release(&self.issue_card_scroll)
             && !self.issue_card_scroll.bounds().contains(&pointer)
         {
@@ -203,10 +206,11 @@ impl OneStepLayout {
 
     /// The first row of the screen whose bottom is below `y`, in window pixels.
     fn row_at(&self, y: Pixels) -> usize {
-        let mut row = self.screen_list.logical_scroll_top().item_ix;
+        let mut row = self.screen_list.state().logical_scroll_top().item_ix;
         // gpui reports a row's bounds without the list's top padding, which it paints rows below.
         while self
             .screen_list
+            .state()
             .bounds_for_item(row)
             .is_some_and(|bounds| bounds.bottom() + PAGE_TOP <= y)
         {
@@ -218,7 +222,7 @@ impl OneStepLayout {
     /// What the sticky step bar and the pinned file header hide at the top of the view once the
     /// page has scrolled.
     fn covered_at_top(&self) -> Pixels {
-        if self.screen_list.logical_scroll_top().item_ix > 0 {
+        if self.screen_list.state().logical_scroll_top().item_ix > 0 {
             STICKY_STEP_BAR_HEIGHT + PIECE_HEADER_HEIGHT
         } else {
             Pixels::ZERO
@@ -228,11 +232,12 @@ impl OneStepLayout {
     /// The rows the reader sees: from the first that is not under the bars at the top to the last
     /// that starts above the bottom edge. Rows the list has not measured end it.
     fn visible_rows(&self) -> Range<usize> {
-        let viewport = self.screen_list.viewport_bounds();
+        let viewport = self.screen_list.state().viewport_bounds();
         let first = self.row_at(viewport.top() + self.covered_at_top());
         let mut end = first;
         while self
             .screen_list
+            .state()
             .bounds_for_item(end)
             .is_some_and(|bounds| bounds.top() + PAGE_TOP < viewport.bottom())
         {
@@ -244,12 +249,12 @@ impl OneStepLayout {
     /// Where the rows are in the part of the view the bars leave free. A row the list has not laid
     /// out is far off: above the view when it is before the first row the list shows, else below.
     fn change_in_view(&self, rows: &Range<usize>) -> ChangeInView {
-        let viewport = self.screen_list.viewport_bounds();
+        let viewport = self.screen_list.state().viewport_bounds();
         let covered = self.covered_at_top();
         let from_free_top =
             |pixels: Pixels| f32::from(pixels + PAGE_TOP - viewport.top() - covered);
-        let first_shown = self.screen_list.logical_scroll_top().item_ix;
-        let top = match self.screen_list.bounds_for_item(rows.start) {
+        let first_shown = self.screen_list.state().logical_scroll_top().item_ix;
+        let top = match self.screen_list.state().bounds_for_item(rows.start) {
             Some(bounds) => from_free_top(bounds.top()),
             None if rows.start < first_shown => f32::NEG_INFINITY,
             None => f32::INFINITY,
@@ -257,7 +262,7 @@ impl OneStepLayout {
         let bottom = match rows
             .end
             .checked_sub(1)
-            .and_then(|last| self.screen_list.bounds_for_item(last))
+            .and_then(|last| self.screen_list.state().bounds_for_item(last))
         {
             Some(bounds) => from_free_top(bounds.bottom()),
             None => f32::INFINITY,
@@ -279,11 +284,12 @@ impl OneStepLayout {
         if view.top >= 0.0 && view.bottom <= view.view_height {
             return;
         }
-        self.screen_list.scroll_to(ListOffset {
+        self.screen_list.state().scroll_to(ListOffset {
             item_ix: rows.start,
             offset_in_item: Pixels::ZERO,
         });
         self.screen_list
+            .state()
             .scroll_by(-(STICKY_STEP_BAR_HEIGHT + PIECE_HEADER_HEIGHT));
     }
 
@@ -309,7 +315,7 @@ impl OneStepLayout {
             .focused_change_rows()
             .map(|rows| self.change_in_view(&rows));
         match self.change_review(cx, |review| step(review, focused)) {
-            ReadStep::Scroll(pixels) => self.screen_list.scroll_by(px(pixels)),
+            ReadStep::Scroll(pixels) => self.screen_list.state().scroll_by(px(pixels)),
             ReadStep::Focused(_) => self.reveal_focused_change(cx),
             ReadStep::Nothing => {}
         }
@@ -328,7 +334,7 @@ impl OneStepLayout {
 
     /// Strips of a diagram scrolled out of the list get no layout, so they are let go here.
     pub(super) fn show_diagram(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let screen_list = &self.screen_list;
+        let screen_list = &self.screen_list.state();
         let is_off_view = |row: Option<usize>| {
             row.is_some_and(|row| {
                 screen_list.item_is_above_viewport(row) == Some(true)

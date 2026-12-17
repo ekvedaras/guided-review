@@ -1,8 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::{Range, RangeInclusive};
 
 use tree_sitter::{Node, Query, QueryCursor, StreamingIterator};
 
+use crate::innermost_span::InnermostSpans;
 use crate::language::Language;
 use crate::piece_kind::PieceKind;
 
@@ -18,14 +19,8 @@ pub struct Symbol {
     pub signature: String,
 }
 
-impl Symbol {
-    fn contains(&self, line: usize) -> bool {
-        (self.first_line..=self.last_line).contains(&line)
-    }
-}
-
 /// Where a line of a source file belongs: a symbol, the imports, or the rest of the file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Slot {
     Symbol(String),
     Imports,
@@ -42,16 +37,29 @@ impl Slot {
     }
 }
 
+/// A slot as the index keeps it: a symbol by the first one of its path, so symbols that share a path
+/// are one slot.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum SlotKey {
+    Symbol(usize),
+    Imports,
+    Top,
+}
+
 struct Token {
     text: String,
     line: usize,
 }
 
+/// A file's symbols, with what each slot holds sorted once: a file of 30,000 lines has thousands of
+/// slots, and each asks for its own tokens.
 pub struct Symbols {
     symbols: Vec<Symbol>,
-    imports: Vec<RangeInclusive<usize>>,
-    tokens: Vec<Token>,
-    lines: Vec<String>,
+    first_by_path: HashMap<String, usize>,
+    innermost: InnermostSpans,
+    imports: InnermostSpans,
+    tokens: HashMap<SlotKey, Vec<String>>,
+    lines: HashMap<SlotKey, Vec<String>>,
 }
 
 impl Symbols {
@@ -71,14 +79,8 @@ impl Symbols {
     fn found_by(source: &str, language: Language, symbol_query: Option<&str>) -> Self {
         let grammar = language.grammar();
         let mut parser = language.parser();
-        let lines = source.lines().map(str::to_owned).collect();
         let (Some(tree), Some(symbol_query)) = (parser.parse(source, None), symbol_query) else {
-            return Self {
-                symbols: Vec::new(),
-                imports: Vec::new(),
-                tokens: Vec::new(),
-                lines,
-            };
+            return Self::indexed(source, Vec::new(), &[], Vec::new());
         };
         let query = Query::new(&grammar, symbol_query).expect("valid symbol query");
 
@@ -136,48 +138,99 @@ impl Symbols {
             });
             enclosing.push((node, path));
         }
-        Self {
+        Self::indexed(
+            source,
             symbols,
-            imports: import_lines(tree.root_node(), language),
-            tokens: tokens_of(tree.root_node(), source),
-            lines,
+            &import_lines(tree.root_node(), language),
+            tokens_of(tree.root_node(), source),
+        )
+    }
+
+    fn indexed(
+        source: &str,
+        symbols: Vec<Symbol>,
+        imports: &[RangeInclusive<usize>],
+        tokens: Vec<Token>,
+    ) -> Self {
+        let mut first_by_path = HashMap::new();
+        for (index, symbol) in symbols.iter().enumerate() {
+            first_by_path.entry(symbol.path.clone()).or_insert(index);
+        }
+        let mut outer_first: Vec<(usize, RangeInclusive<usize>)> = symbols
+            .iter()
+            .filter_map(|symbol| {
+                let first_of_path = *first_by_path.get(&symbol.path)?;
+                Some((first_of_path, symbol.first_line..=symbol.last_line))
+            })
+            .collect();
+        outer_first.sort_by_key(|(_, lines)| *lines.start());
+        let mut index = Self {
+            symbols,
+            first_by_path,
+            innermost: InnermostSpans::of(outer_first),
+            imports: InnermostSpans::of(imports.iter().cloned().enumerate()),
+            tokens: HashMap::new(),
+            lines: HashMap::new(),
+        };
+        for token in tokens {
+            let slot = index.key_at(token.line);
+            index.tokens.entry(slot).or_default().push(token.text);
+        }
+        for (above, line) in source.lines().enumerate() {
+            let slot = index.key_at(above + 1);
+            index.lines.entry(slot).or_default().push(line.to_owned());
+        }
+        index
+    }
+
+    fn key_at(&self, line: usize) -> SlotKey {
+        if let Some(symbol) = self.innermost.at(line) {
+            SlotKey::Symbol(symbol)
+        } else if self.imports.at(line).is_some() {
+            SlotKey::Imports
+        } else {
+            SlotKey::Top
         }
     }
 
+    /// `None` for a symbol the file does not have.
+    fn key_of(&self, slot: &Slot) -> Option<SlotKey> {
+        Some(match slot {
+            Slot::Symbol(path) => SlotKey::Symbol(*self.first_by_path.get(path)?),
+            Slot::Imports => SlotKey::Imports,
+            Slot::Top => SlotKey::Top,
+        })
+    }
+
     pub fn slot_at(&self, line: usize) -> Slot {
-        if let Some(symbol) = self.innermost_at(line) {
-            Slot::Symbol(symbol.path.clone())
-        } else if self.imports.iter().any(|lines| lines.contains(&line)) {
-            Slot::Imports
-        } else {
-            Slot::Top
+        match self.key_at(line) {
+            SlotKey::Symbol(index) => self
+                .symbols
+                .get(index)
+                .map_or(Slot::Top, |symbol| Slot::Symbol(symbol.path.clone())),
+            SlotKey::Imports => Slot::Imports,
+            SlotKey::Top => Slot::Top,
         }
     }
 
     /// Tokens in the lines the slot owns; layout and blank lines are not tokens.
     pub fn tokens_in(&self, slot: &Slot) -> Vec<&str> {
-        self.tokens
-            .iter()
-            .filter(|token| self.slot_at(token.line) == *slot)
-            .map(|token| token.text.as_str())
-            .collect()
+        self.key_of(slot)
+            .and_then(|key| self.tokens.get(&key))
+            .map_or_default(|tokens| tokens.iter().map(String::as_str).collect())
     }
 
     pub fn text_in(&self, slot: &Slot) -> String {
-        self.lines
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| self.slot_at(index + 1) == *slot)
-            .map(|(_, line)| line.as_str())
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.key_of(slot)
+            .and_then(|key| self.lines.get(&key))
+            .map_or_default(|lines| lines.join("\n"))
     }
 
     /// Maps each base symbol path to the head path it continues as. Same paths pair first,
     /// then the symbols left over pair top-down with the same kind under the same parent.
     pub fn pair_with_head(&self, head: &Self) -> HashMap<String, String> {
         let mut pairs: HashMap<String, String> = HashMap::new();
-        let mut claimed: Vec<&str> = Vec::new();
+        let mut claimed: HashSet<&str> = HashSet::new();
         let max_depth = self.symbols.iter().map(|s| depth_of(&s.path)).max();
         for depth in 0..=max_depth.unwrap_or_default() {
             let level: Vec<&Symbol> = self
@@ -193,38 +246,40 @@ impl Symbols {
                 }
                 let head_path = join_path(parent.path(), name_of(&symbol.path));
                 if let Some(same_path) = head.named(&head_path) {
-                    claimed.push(&same_path.path);
+                    claimed.insert(&same_path.path);
                     pairs.insert(symbol.path.clone(), head_path);
                 } else {
                     unpaired.push((symbol, parent));
                 }
             }
-            for (symbol, parent) in unpaired {
-                let candidate = head.symbols.iter().find(|candidate| {
-                    candidate.kind == symbol.kind
-                        && depth_of(&candidate.path) == depth
-                        && parent_of(&candidate.path) == parent.path()
-                        && !claimed.contains(&candidate.path.as_str())
-                        && self.named(&candidate.path).is_none()
-                });
-                if let Some(candidate) = candidate {
-                    claimed.push(&candidate.path);
-                    pairs.insert(symbol.path.clone(), candidate.path.clone());
+            if unpaired.is_empty() {
+                continue;
+            }
+            let mut free: HashMap<(PieceKind, Option<&str>), VecDeque<&str>> = HashMap::new();
+            for candidate in &head.symbols {
+                if depth_of(&candidate.path) == depth && self.named(&candidate.path).is_none() {
+                    free.entry((candidate.kind, parent_of(&candidate.path)))
+                        .or_default()
+                        .push_back(&candidate.path);
+                }
+            }
+            for (symbol, parent) in &unpaired {
+                let Some(candidates) = free.get_mut(&(symbol.kind, parent.path())) else {
+                    continue;
+                };
+                while let Some(candidate) = candidates.pop_front() {
+                    if claimed.insert(candidate) {
+                        pairs.insert(symbol.path.clone(), candidate.to_owned());
+                        break;
+                    }
                 }
             }
         }
         pairs
     }
 
-    pub fn innermost_at(&self, line: usize) -> Option<&Symbol> {
-        self.symbols
-            .iter()
-            .filter(|symbol| symbol.contains(line))
-            .max_by_key(|symbol| symbol.first_line)
-    }
-
     pub fn named(&self, path: &str) -> Option<&Symbol> {
-        self.symbols.iter().find(|symbol| symbol.path == path)
+        self.symbols.get(*self.first_by_path.get(path)?)
     }
 }
 

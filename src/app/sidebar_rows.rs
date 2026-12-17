@@ -180,8 +180,8 @@ pub struct SidebarRows {
     pub progress_unit: ReadUnit,
     pub reviews: Arc<SidebarReviews>,
     pub finish: SidebarFinish,
-    /// Approve and Request changes show only on someone else's PR.
-    pub finishing: Finishing,
+    /// Approve and Request changes show only on someone else's PR; `None` while there is nothing to finish.
+    pub finishing: Option<Finishing>,
     pub approve_warning: Option<ApproveWarning>,
     /// Why viewed marks are not synced with the host this session.
     pub viewed_sync_off: Option<SharedString>,

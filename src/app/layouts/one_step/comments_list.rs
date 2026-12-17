@@ -33,7 +33,7 @@ impl OneStepLayout {
 
     fn scroll_to_thread(&mut self, id: &ThreadId, cx: &mut Context<Self>) {
         let row = self.session.read(cx).rows().row_of_thread(id);
-        self.screen_list.scroll_to(ListOffset {
+        self.screen_list.state().scroll_to(ListOffset {
             item_ix: row.unwrap_or(0),
             offset_in_item: px(0.),
         });

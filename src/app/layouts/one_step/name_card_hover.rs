@@ -135,7 +135,7 @@ impl OneStepLayout {
     }
 
     fn scrolled_to(&self) -> (usize, Pixels) {
-        let top = self.screen_list.logical_scroll_top();
+        let top = self.screen_list.state().logical_scroll_top();
         (top.item_ix, top.offset_in_item)
     }
 

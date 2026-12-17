@@ -268,7 +268,7 @@ impl OneStepLayout {
             .update(cx, |session, cx| session.compose(place, cx));
         window.focus(&self.composer_focus, cx);
         if let Some(row) = row {
-            self.screen_list.scroll_to_reveal_item(row);
+            self.screen_list.state().scroll_to_reveal_item(row);
         }
         cx.notify();
     }

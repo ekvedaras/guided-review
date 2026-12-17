@@ -386,7 +386,7 @@ impl OneStepLayout {
             },
             move |cx| {
                 let remeasured = layout.update(cx, |layout, cx| {
-                    layout.screen_list.remeasure_items(index..index + 1);
+                    layout.screen_list.state().remeasure_items(index..index + 1);
                     cx.notify();
                 });
                 remeasured.ok();
@@ -880,7 +880,7 @@ impl OneStepLayout {
                 });
                 if let Some(row) = header_row {
                     // From the row above, so the step bar does not cover the header.
-                    this.screen_list.scroll_to(ListOffset {
+                    this.screen_list.state().scroll_to(ListOffset {
                         item_ix: row.saturating_sub(1),
                         offset_in_item: Pixels::ZERO,
                     });

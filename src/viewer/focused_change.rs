@@ -35,16 +35,10 @@ impl PageChange {
     pub(super) fn new(
         file: ChangeFile,
         ids: Vec<ChangeId>,
-        earlier: &[Self],
+        part: usize,
         rows: Range<usize>,
         more: (Option<MoreContext>, Option<MoreContext>),
     ) -> Self {
-        let part = ids.first().map_or(0, |first| {
-            earlier
-                .iter()
-                .filter(|change| change.ids.contains(first))
-                .count()
-        });
         Self {
             is_whole_box: ids.is_empty(),
             path: file.path,
@@ -360,8 +354,7 @@ impl Review {
     }
 
     fn focus(&mut self, change: &PageChange) -> usize {
-        self.display_options_mut()
-            .focus_change(change.focus_target());
+        self.focus_on(change.focus_target());
         change.first_row()
     }
 }

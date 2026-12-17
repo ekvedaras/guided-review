@@ -1,9 +1,10 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
-use crate::code_source::{CodeSource, FileAt, FileStatus, Line};
+use crate::code_source::{CodeSource, FileAt, FileStatus, Hunk, Line};
 use crate::file_path::FilePath;
+use crate::innermost_span::InnermostSpans;
 use crate::language::Language;
 use crate::line_number::LineNumber;
 use crate::pieces::{ChangedFile, PieceId};
@@ -20,11 +21,12 @@ use super::word_diff::changed_words;
 const DIFF_CONTEXT_LINES: usize = 3;
 
 /// Whether GitHub shows this head line in the diff of `hunks`: in a hunk or in the context around it.
-pub(super) fn is_in_pr_diff(hunks: &[crate::code_source::Hunk], head_line: usize) -> bool {
-    hunks.iter().any(|hunk| {
-        head_line + DIFF_CONTEXT_LINES > hunk.head_line_above()
-            && head_line < hunk.head_line_below() + DIFF_CONTEXT_LINES
-    })
+pub(super) fn is_in_pr_diff(hunks: &[Hunk], head_line: usize) -> bool {
+    let nearest =
+        hunks.partition_point(|hunk| hunk.head_line_below() + DIFF_CONTEXT_LINES <= head_line);
+    hunks
+        .get(nearest)
+        .is_some_and(|hunk| head_line + DIFF_CONTEXT_LINES > hunk.head_line_above())
 }
 
 /// What to read at head for context lines, owned so it can move to a background thread.
@@ -86,6 +88,7 @@ struct FileText {
     /// Byte ranges of the lines, without their line breaks, as `str::lines` cuts them.
     lines: Box<[(u32, u32)]>,
     declarations: Box<[Declaration]>,
+    innermost_declarations: InnermostSpans,
 }
 
 /// A class, method or function of a file at head, which a change can sit in.
@@ -130,8 +133,16 @@ impl FileText {
             lines.push((start, end));
             at += piece.len();
         }
+        let declarations = Declaration::declarations_of(path, &text);
+        let mut outer_first: Vec<(usize, RangeInclusive<usize>)> = declarations
+            .iter()
+            .map(|declaration| declaration.first_line..=declaration.last_line)
+            .enumerate()
+            .collect();
+        outer_first.sort_by_key(|(_, lines)| *lines.start());
         Self {
-            declarations: Declaration::declarations_of(path, &text),
+            innermost_declarations: InnermostSpans::of(outer_first),
+            declarations,
             text,
             lines: lines.into(),
         }
@@ -139,10 +150,7 @@ impl FileText {
 
     /// The innermost declaration whose lines, docblock included, hold `line`.
     fn declaration_around(&self, line: usize) -> Option<&Declaration> {
-        self.declarations
-            .iter()
-            .filter(|declaration| (declaration.first_line..=declaration.last_line).contains(&line))
-            .max_by_key(|declaration| declaration.first_line)
+        self.declarations.get(self.innermost_declarations.at(line)?)
     }
 
     fn line_count(&self) -> usize {
@@ -348,31 +356,25 @@ impl DiffDisplay<'_> {
         let file_lines = FileLines {
             file,
             at_head: self.files_at_head.files.get(&file.path),
-            changed_at_head: file
-                .hunks
-                .iter()
-                .flat_map(|hunk| hunk.added.iter().map(|line| usize::from(line.number)))
-                .collect(),
             highlights: self.highlights,
             links: self.links,
             within,
         };
-        let segments = file
-            .hunks
-            .iter()
-            .filter_map(|hunk| {
-                let in_hunk = |piece_lines: &[&Line], hunk_lines: &[Line]| -> Vec<Line> {
-                    piece_lines
-                        .iter()
-                        .filter(|line| hunk_lines.iter().any(|l| l.number == line.number))
-                        .map(|line| (*line).clone())
-                        .collect()
-                };
-                let removed = in_hunk(removed, &hunk.removed);
-                let added = in_hunk(added, &hunk.added);
-                if removed.is_empty() && added.is_empty() {
-                    return None;
-                }
+        let mut piece_changes: BTreeMap<usize, (Vec<&Line>, Vec<&Line>)> = BTreeMap::new();
+        for &line in removed {
+            if let Some(hunk) = Hunk::index_of_removed(&file.hunks, line.number.into()) {
+                piece_changes.entry(hunk).or_default().0.push(line);
+            }
+        }
+        for &line in added {
+            if let Some(hunk) = Hunk::index_of_added(&file.hunks, line.number.into()) {
+                piece_changes.entry(hunk).or_default().1.push(line);
+            }
+        }
+        let segments = piece_changes
+            .into_iter()
+            .filter_map(|(hunk, (removed, added))| {
+                let hunk = file.hunks.get(hunk)?;
                 let (line_above, line_below) = match (added.first(), added.last()) {
                     (Some(first), Some(last)) => {
                         (usize::from(first.number) - 1, usize::from(last.number) + 1)
@@ -471,8 +473,8 @@ impl DiffDisplay<'_> {
     fn change_rows(
         &self,
         file_lines: &FileLines,
-        removed: &[Line],
-        added: &[Line],
+        removed: &[&Line],
+        added: &[&Line],
     ) -> Vec<DiffLine> {
         let mut same_as_removed: HashMap<LineNumber, LineNumber> = HashMap::new();
         if self.ignores_whitespace {
@@ -542,7 +544,6 @@ struct Segment {
 struct FileLines<'a> {
     file: &'a ChangedFile,
     at_head: Option<&'a FileText>,
-    changed_at_head: BTreeSet<usize>,
     highlights: &'a Highlights,
     links: &'a CodeLinks<'a>,
     /// A line range shows no unchanged lines outside it.
@@ -553,7 +554,7 @@ impl FileLines<'_> {
     fn is_unchanged(&self, line: usize) -> bool {
         self.at_head
             .is_some_and(|file| line >= 1 && line <= file.line_count())
-            && !self.changed_at_head.contains(&line)
+            && Hunk::index_of_added(&self.file.hunks, line).is_none()
             && self
                 .within
                 .as_ref()
@@ -578,17 +579,12 @@ impl FileLines<'_> {
     }
 
     /// An unchanged head line sits lower at head by what the hunks above it added, less what they removed.
-    /// `None` when the hunks above do not add up to a line of the file.
+    /// `None` for line 0.
     fn base_line_of(&self, head_line: usize) -> Option<LineNumber> {
-        let line = self
-            .file
-            .hunks
-            .iter()
-            .filter(|hunk| hunk.head_line_below() <= head_line)
-            .try_fold(head_line, |line, hunk| {
-                line.checked_add(hunk.removed.len())?
-                    .checked_sub(hunk.added.len())
-            })?;
+        let line = match Hunk::last_above(&self.file.hunks, head_line) {
+            Some(hunk) => hunk.base_line_below() + (head_line - hunk.head_line_below()),
+            None => head_line,
+        };
         LineNumber::try_from(line).ok()
     }
 
@@ -641,6 +637,7 @@ mod tests {
         let hunk = Hunk {
             header: "@@ -10 +10 @@".to_owned(),
             head_start: 10,
+            base_start: 9,
             removed: Vec::new(),
             added: vec![Line {
                 number: LineNumber::try_from(10_usize).unwrap(),

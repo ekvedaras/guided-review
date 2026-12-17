@@ -14,10 +14,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{
-    App, Context, EventEmitter, ListAlignment, ListOffset, ListState, Subscription, Task, Window,
-    px,
-};
+use gpui::{App, Context, EventEmitter, ListOffset, Subscription, Task, Window, px};
 
 use crate::app::components::image_row::ImagePictures;
 use crate::app::components::markdown_view::OpenDetails;
@@ -27,6 +24,7 @@ use crate::app::frame_stats::FrameStatsHook;
 use crate::app::language_servers::use_language_servers;
 use crate::app::page_rows::{PageRows, RowsChange};
 use crate::app::review_agent;
+use crate::app::screen_list::ScreenList;
 use crate::app::sidebar_rows::SidebarRows;
 use crate::app::updater::release_install_in_the_way;
 use crate::app_folders::AppFolders;
@@ -43,8 +41,6 @@ use crate::viewer::{
 };
 
 const TYPING_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
-/// Rows laid out beyond the visible part, so a fast scroll does not show a blank edge.
-const LIST_OVERDRAW: f32 = 300.;
 /// The file the Changed on disk scene writes into the staged local review's folder.
 #[cfg(feature = "snapshots")]
 const CHANGED_ON_DISK_FILE: &str = "later.txt";
@@ -141,7 +137,7 @@ pub struct ReviewSession {
     work_timer: Option<Task<()>>,
     old_head: Option<OldHead>,
     refresh_brief: RefreshBrief,
-    screen_list: ListState,
+    screen_list: ScreenList,
     host: Arc<dyn CodeHost>,
     source: Arc<dyn CodeSource>,
     tour_work: TourWork,
@@ -261,8 +257,7 @@ impl ReviewSession {
             work_timer: None,
             old_head: review.old_head(),
             refresh_brief: review.refresh_brief(),
-            screen_list: ListState::new(rows.len(), ListAlignment::Top, px(LIST_OVERDRAW))
-                .measure_all(),
+            screen_list: ScreenList::new(rows.len()),
             rows,
             review,
             host,
@@ -390,7 +385,7 @@ impl ReviewSession {
     }
 
     /// The scroll state of the screen's rows; it follows every rebuild of the rows.
-    pub fn screen_list(&self) -> &ListState {
+    pub fn screen_list(&self) -> &ScreenList {
         &self.screen_list
     }
 
@@ -500,14 +495,16 @@ impl ReviewSession {
             return;
         };
         if self.review.focus_change_at_row(row) {
-            self.rebuild_rows(cx);
+            self.rows.refocus(&self.review);
+            cx.notify();
         }
     }
 
     /// The focus follows the scroll: these rows of the page are in view.
     pub fn follow_scroll(&mut self, visible: Range<usize>, cx: &mut Context<Self>) {
         if self.review.follow_scroll(visible) {
-            self.rebuild_rows(cx);
+            self.rows.refocus(&self.review);
+            cx.notify();
         }
     }
 
@@ -1093,33 +1090,16 @@ impl ReviewSession {
         cx.notify();
     }
 
-    /// GPUI's splice moves the view to the top of a replaced row; a reply box opening on a long thread
-    /// would throw the reader to the thread's start. The view stays where it was in that row instead.
-    fn splice_keeping_place(&self, old: Range<usize>, new_count: usize) {
-        let top = self.screen_list.logical_scroll_top();
-        self.screen_list.splice(old.clone(), new_count);
-        // gpui measures every row only after a reset; spliced rows would count as 0 px until drawn,
-        // so the scrollbar thumb shrank while the reader scrolled down past them. Rows already
-        // measured are not measured again.
-        self.screen_list.clone().measure_all();
-        if old.contains(&top.item_ix) && new_count > 0 {
-            self.screen_list.scroll_to(ListOffset {
-                item_ix: top.item_ix.min(old.start + new_count - 1),
-                offset_in_item: top.offset_in_item,
-            });
-        }
-    }
-
     /// The review keeps this for Back, which only the list can say.
     fn note_where_the_reader_is(&mut self) {
-        let top = self.screen_list.logical_scroll_top();
+        let top = self.screen_list.state().logical_scroll_top();
         self.review.note_scroll_top(top.item_ix);
     }
 
     /// After Back or Forward: to the code the reader was on, which may have moved since.
     fn scroll_to_restored_spot(&mut self) {
         if let Some(row) = self.review.take_row_to_scroll_to() {
-            self.screen_list.scroll_to(ListOffset {
+            self.screen_list.state().scroll_to(ListOffset {
                 item_ix: row,
                 offset_in_item: px(0.),
             });
@@ -1131,7 +1111,9 @@ impl ReviewSession {
         let rows = PageRows::of(&self.review, &self.open_details);
         match rows.change_from(&self.rows) {
             RowsChange::OtherScreen => self.screen_list.reset(rows.len()),
-            RowsChange::Spliced { old, new_count } => self.splice_keeping_place(old, new_count),
+            RowsChange::Spliced { old, new_count } => {
+                self.screen_list.splice_keeping_place(old, new_count);
+            }
             RowsChange::Unchanged => {}
         }
         self.rows = rows;
@@ -1304,7 +1286,7 @@ impl ReviewSession {
             can_mark_done: !is_marked_done,
             is_marked_done,
         };
-        sidebar.finishing = Finishing::AnyVerdict;
+        sidebar.finishing = Some(Finishing::AnyVerdict);
         sidebar.stations.stage(if is_marked_done {
             Station::new(StationKind::YourReview, StationHealth::Done, "marked done")
         } else {

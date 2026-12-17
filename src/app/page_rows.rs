@@ -111,6 +111,11 @@ impl PageRows {
         }
     }
 
+    /// Takes in a move of the focus, which changes no row.
+    pub fn refocus(&mut self, review: &Review) {
+        self.page = Some(Arc::clone(review.page()));
+    }
+
     pub fn len(&self) -> usize {
         self.page.as_deref().map_or(0, Page::len)
     }
@@ -202,11 +207,10 @@ impl PageRows {
         self.page.as_deref().is_some_and(Page::has_pictures_waiting)
     }
 
-    pub fn codes_of(&self, path: &crate::file_path::FilePath) -> impl Iterator<Item = &str> {
+    pub fn widest_codes_of(&self, path: &crate::file_path::FilePath) -> Vec<&str> {
         self.page
             .as_deref()
-            .into_iter()
-            .flat_map(move |page| page.codes_of(path))
+            .map_or_default(|page| page.widest_codes_of(path))
     }
 
     pub fn row_of_finding(&self, id: &FindingId) -> Option<usize> {

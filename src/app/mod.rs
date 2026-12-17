@@ -16,6 +16,7 @@ mod page_rows;
 mod prose_selection;
 mod review_agent;
 mod review_session;
+mod screen_list;
 mod settings_window;
 mod sidebar_rows;
 #[cfg(feature = "snapshots")]
