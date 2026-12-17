@@ -4,13 +4,15 @@
   key: (flow_node) @_key
   value: (block_node (block_scalar) @injection.content)
   (#match? @_key "^(run|script|before_script|after_script|command|commands|cmd)$")
-  (#set! injection.language "bash"))
+  (#set! injection.language "bash")
+  (#set! injection.include-children))
 
 (block_mapping_pair
   key: (flow_node) @_key
   value: (flow_node (plain_scalar) @injection.content)
   (#match? @_key "^(run|script|before_script|after_script|command|commands|cmd)$")
-  (#set! injection.language "bash"))
+  (#set! injection.language "bash")
+  (#set! injection.include-children))
 
 (block_mapping_pair
   key: (flow_node) @_key
@@ -20,4 +22,5 @@
         [(block_node (block_scalar) @injection.content)
          (flow_node (plain_scalar) @injection.content)])))
   (#match? @_key "^(run|script|before_script|after_script|command|commands|cmd)$")
-  (#set! injection.language "bash"))
+  (#set! injection.language "bash")
+  (#set! injection.include-children))

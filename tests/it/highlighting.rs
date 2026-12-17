@@ -277,6 +277,39 @@ fn a_yaml_steps_run_script_is_coloured_as_shell() {
 }
 
 #[test]
+fn a_one_line_yaml_run_is_coloured_as_shell_quoted_or_not() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("flow.yml", "steps:\n  a:\n    run: echo a\n");
+    let base = repo.commit("base");
+    repo.write(
+        "flow.yml",
+        "steps:\n  plain:\n    run: rm -rf \"${steps.cart}\"\n  single:\n    run: '\"$SHOP_DIR/bin/restock\" \"${brief.day}\" skip'\n  double:\n    run: \"restock --day \\\"$DAY\\\"\"\n",
+    );
+    let head = repo.commit("head");
+    let (mut review, source) = open_review(&repo, &base, &head);
+
+    highlighted(&mut review, &source);
+
+    let all = lines(&review);
+    for needle in ["rm -rf", "bin/restock", "restock --day"] {
+        let script = captures_in(line_with(&all, Side::Head, needle));
+        assert!(
+            script.iter().any(|(text, capture)| {
+                !matches!(
+                    capture,
+                    Capture::String
+                        | Capture::StringSpecial
+                        | Capture::Property
+                        | Capture::Punctuation
+                        | Capture::PunctuationDelimiter
+                ) && !text.contains("run")
+            }),
+            "{needle}: {script:?}"
+        );
+    }
+}
+
+#[test]
 fn python_go_and_sql_code_fences_are_coloured() {
     for (fence, code) in [
         ("python", "total = 1"),

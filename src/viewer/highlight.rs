@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
 mod blade;
+mod yaml_scripts;
 
 use crate::code_source::{CodeSource, FileAt, FileStatus};
 use crate::file_path::FilePath;
@@ -266,6 +267,7 @@ impl HighlightLanguage {
     fn highlight(self, source: &str) -> Option<Vec<Vec<Span>>> {
         match self {
             Self::Blade => highlight_blade(source),
+            Self::Yaml => highlight_yaml(source),
             _ => Some(highlight_file(
                 self.configuration()?,
                 source,
@@ -462,6 +464,57 @@ fn highlight_blade(source: &str) -> Option<Vec<Vec<Span>>> {
     let php = HighlightLanguage::Php.configuration()?;
     let ranges = blade::BladeScan::of(source).coloured(source, html, php);
     Some(split_into_lines(source, &ranges))
+}
+
+/// YAML with each quoted step script coloured as shell between its quotes.
+fn highlight_yaml(source: &str) -> Option<Vec<Vec<Span>>> {
+    let yaml = HighlightLanguage::Yaml.configuration()?;
+    let shell = HighlightLanguage::Bash.configuration()?;
+    let scripts = yaml_scripts::quoted_scripts(source);
+    let mut ranges: Vec<(Range<usize>, Capture)> =
+        highlight_ranges(yaml, source, &HighlightLanguage::injected)
+            .into_iter()
+            .flat_map(|(range, capture)| {
+                outside(range, &scripts)
+                    .into_iter()
+                    .map(move |part| (part, capture))
+            })
+            .collect();
+    for script in &scripts {
+        let Some(text) = source.get(script.clone()) else {
+            continue;
+        };
+        ranges.extend(
+            highlight_ranges(shell, text, &no_injections)
+                .into_iter()
+                .map(|(range, capture)| {
+                    (
+                        range.start + script.start..range.end + script.start,
+                        capture,
+                    )
+                }),
+        );
+    }
+    ranges.sort_by_key(|(range, _)| range.start);
+    Some(split_into_lines(source, &ranges))
+}
+
+/// The parts of `range` that no script covers.
+fn outside(range: Range<usize>, scripts: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut parts = vec![range];
+    for script in scripts {
+        parts = parts
+            .into_iter()
+            .flat_map(|part| {
+                [
+                    part.start..part.end.min(script.start),
+                    part.start.max(script.end)..part.end,
+                ]
+            })
+            .filter(|part| !part.is_empty())
+            .collect();
+    }
+    parts
 }
 
 /// The innermost capture of every coloured stretch, in source order.
