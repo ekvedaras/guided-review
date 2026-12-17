@@ -77,14 +77,15 @@ use components::settings_panel::SettingsPanel;
 use components::shortcuts_sheet::ShortcutsSheet;
 use components::text_box;
 use layouts::one_step::{
-    AskToOpenPr, CloseWindow, Collaborators, CopySelection, FocusNextChange, FocusPreviousChange,
-    GoBack, GoDownSidebar, GoForward, GoToNextFinding, GoToNextUnread, GoUpSidebar, HistoryBack,
-    HistoryForward, KeptSession, MarkFindingFixed, OneStepLayout, OpenIssue, OpenPrOnHost,
-    ReadDown, ReadUp, RefreshTour, RunAiReview, ShowMoreAbove, ShowMoreBelow, ShowTourAgent,
-    ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead, ToggleCommentsList, ToggleDiffLayout,
-    ToggleDraft, ToggleFilesList, ToggleFindingsList, ToggleFold, ToggleJump, TogglePieceLabels,
-    TogglePrSwitcher, ToggleRead, ToggleRenderedView, ToggleSettings, ToggleShortcuts,
-    ToggleWhitespace, ToggleWrapLines, UpdateTour, WriteGuidedTour,
+    AskToOpenPr, CloseWindow, Collaborators, CopyPrLink, CopySelection, FocusNextChange,
+    FocusPreviousChange, GoBack, GoDownSidebar, GoForward, GoToNextFinding, GoToNextUnread,
+    GoUpSidebar, HistoryBack, HistoryForward, KeptSession, MarkFindingFixed, OneStepLayout,
+    OpenIssue, OpenPrOnHost, ReadDown, ReadUp, RefreshTour, RunAiReview, ShowMoreAbove,
+    ShowMoreBelow, ShowTourAgent, ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead,
+    ToggleCommentsList, ToggleDiffLayout, ToggleDraft, ToggleFilesList, ToggleFindingsList,
+    ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead, ToggleRenderedView,
+    ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines, UpdateTour,
+    WriteGuidedTour,
 };
 use review_session::TourWork;
 use settings_window::SettingsWindow;
@@ -1286,6 +1287,7 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
                 Command::CommentsList => Box::new(ToggleCommentsList),
                 Command::FilesList => Box::new(ToggleFilesList),
                 Command::OpenOnHost => Box::new(OpenPrOnHost),
+                Command::CopyPrLink => Box::new(CopyPrLink),
                 Command::OpenIssue => Box::new(OpenIssue),
                 Command::OpenPr => Box::new(AskToOpenPr),
                 Command::ShowTourAgent => Box::new(ShowTourAgent),

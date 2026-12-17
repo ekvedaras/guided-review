@@ -193,6 +193,7 @@ pub enum PaletteAction {
     Rebase,
     /// The PR's page on its host, named after the host.
     OpenOnHost(HostSite),
+    CopyPrLink,
     /// The PR's checks page on its host.
     OpenChecksOnHost(HostSite),
     /// Offered only where the review knows its issue; lists them when there are several.
@@ -249,6 +250,7 @@ impl PaletteAction {
             Self::OpenPr => "Open PR",
             Self::Rebase => "Ask the tour agent to rebase",
             Self::OpenOnHost(HostSite::GitHub) => "Open on GitHub",
+            Self::CopyPrLink => "Copy pull request link",
             Self::OpenChecksOnHost(HostSite::GitHub) => "Open checks on GitHub",
             Self::OpenIssue => "Open related issue",
             Self::ConvertToDraft => "Convert to draft",
@@ -288,6 +290,7 @@ impl PaletteAction {
             }
             Self::Settings => Some(Command::Settings),
             Self::OpenIssue => Some(Command::OpenIssue),
+            Self::CopyPrLink => Some(Command::CopyPrLink),
             Self::OpenPr => Some(Command::OpenPr),
             Self::SwitchPr => Some(Command::SwitchPr),
             Self::Shortcuts => Some(Command::Shortcuts),

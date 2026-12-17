@@ -129,6 +129,7 @@ actions!(
         ToggleCommentsList,
         ToggleFilesList,
         OpenPrOnHost,
+        CopyPrLink,
         OpenIssue,
         AskToOpenPr,
         ShowTourAgent,
@@ -1230,6 +1231,10 @@ impl OneStepLayout {
             Effect::OpenPr => self.session.update(cx, ReviewSession::open_pr),
             Effect::AskToRebase => self.session.update(cx, ReviewSession::ask_to_rebase),
             Effect::OpenOnHost(pr) => open_link(&pr.to_string(), cx),
+            Effect::CopyPrLink(pr) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(pr.to_string()));
+                post_toast(cx, ToastTone::Neutral, format!("Copied {pr}"));
+            }
             Effect::OpenChecksOnHost(pr) => open_link(&pr.checks_page(), cx),
             Effect::OpenCheck(url) => open_link(&url, cx),
             Effect::OpenIssue(link) => {
@@ -1696,6 +1701,9 @@ impl Render for OneStepLayout {
             }))
             .on_action(cx.listener(|this, _: &OpenPrOnHost, window, cx| {
                 this.act(Intent::OpenOnHost, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &CopyPrLink, window, cx| {
+                this.act(Intent::CopyPrLink, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenIssue, window, cx| {
                 this.act(Intent::OpenIssue, window, cx);

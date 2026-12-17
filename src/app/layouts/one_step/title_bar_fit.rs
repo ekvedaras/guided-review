@@ -17,6 +17,7 @@ pub(super) enum ActionKey {
     OpenPr,
     Issue,
     Host,
+    CopyLink,
     Jump,
 }
 

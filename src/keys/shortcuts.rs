@@ -29,6 +29,8 @@ const SHIFT_W: Chord = W.with(Modifier::Shift);
 const SHIFT_R: Chord = R.with(Modifier::Shift);
 const SHIFT_F: Chord = F.with(Modifier::Shift);
 const SHIFT_X: Chord = X.with(Modifier::Shift);
+/// Shift as it copies the link of what `G` opens.
+const SHIFT_G: Chord = G.with(Modifier::Shift);
 const W: Chord = key('w');
 const V: Chord = key('v');
 const R: Chord = key('r');
@@ -182,6 +184,7 @@ pub enum Command {
     Settings,
     Shortcuts,
     OpenOnHost,
+    CopyPrLink,
     OpenIssue,
     OpenPr,
     ShowTourAgent,
@@ -244,7 +247,7 @@ impl Command {
         }
     }
 
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::NextScreen,
         Self::PreviousScreen,
         Self::NextInSidebar,
@@ -287,6 +290,7 @@ impl Command {
         Self::Settings,
         Self::Shortcuts,
         Self::OpenOnHost,
+        Self::CopyPrLink,
         Self::OpenIssue,
         Self::OpenPr,
         Self::ShowTourAgent,
@@ -346,6 +350,7 @@ impl Command {
             Self::Settings => &[PRIMARY_COMMA],
             Self::Shortcuts => &[QUESTION],
             Self::OpenOnHost => &[G],
+            Self::CopyPrLink => &[SHIFT_G],
             Self::OpenIssue => &[I],
             Self::OpenPr => &[P],
             Self::ShowTourAgent => &[A],
@@ -406,6 +411,7 @@ impl Command {
             Self::Settings => "settings",
             Self::Shortcuts => "shortcuts",
             Self::OpenOnHost => "open_on_host",
+            Self::CopyPrLink => "copy_pr_link",
             Self::OpenIssue => "open_issue",
             Self::OpenPr => "open_pr",
             Self::ShowTourAgent => "show_tour_agent",
@@ -468,6 +474,7 @@ impl Command {
             | Self::ToggleBoxFold
             | Self::Shortcuts
             | Self::OpenOnHost
+            | Self::CopyPrLink
             | Self::OpenIssue
             | Self::OpenPr
             | Self::ShowTourAgent
@@ -541,6 +548,7 @@ impl Command {
             Self::Settings
             | Self::Shortcuts
             | Self::OpenOnHost
+            | Self::CopyPrLink
             | Self::OpenIssue
             | Self::OpenPr
             | Self::ShowTourAgent
@@ -611,6 +619,7 @@ impl Command {
             Self::Settings => "Settings",
             Self::Shortcuts => "This list of shortcuts",
             Self::OpenOnHost => "Open the pull request on its code host",
+            Self::CopyPrLink => "Copy the pull request's link",
             Self::OpenIssue => "Open the related issue, or list them when there are several",
             Self::SwitchPr => "Switch to another pull request or local review",
             Self::OpenPr => "Ask your agent to open a pull request for the branch",
