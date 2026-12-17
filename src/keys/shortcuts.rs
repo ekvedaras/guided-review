@@ -576,8 +576,12 @@ impl Command {
             Self::FilesList => "List the changed files as a tree, to go to one",
             Self::NextChange => "Focus the next change",
             Self::PreviousChange => "Focus the previous change",
-            Self::ReadDown => "Scroll down through the focused change, then focus the next",
-            Self::ReadUp => "Scroll up through the focused change, then focus the previous",
+            Self::ReadDown => {
+                "Scroll down through the focused change, then focus the next; past the last, scroll the page"
+            }
+            Self::ReadUp => {
+                "Scroll up through the focused change, then focus the previous; before the first, scroll the page"
+            }
             Self::Jump => "Jump to a step, file, symbol or action",
             Self::ToggleRead => "Mark the step as read, or unread",
             Self::ToggleBoxRead => "Mark the focused change's file box as read, or unread",
