@@ -100,6 +100,7 @@ fn a_window_coming_to_the_front_reads_github_and_the_clone_and_sends_what_waits_
             WorkKind::PullPrOrigin,
             WorkKind::SyncViewed,
             WorkKind::PullThreads,
+            WorkKind::PullConversation,
             WorkKind::PullPendingReview,
             WorkKind::PullReviews,
             WorkKind::PullPrStatus,
@@ -217,7 +218,7 @@ fn due_at(review: &mut Review, at: Instant) -> Vec<WorkKind> {
 }
 
 #[test]
-fn an_open_pr_review_reads_its_head_and_threads_again_every_little_while() {
+fn an_open_pr_review_reads_its_head_threads_and_conversation_again_every_little_while() {
     let pull = Pull::new();
     let now = Instant::now();
     let mut review = opened_and_read(&pull, now);
@@ -225,7 +226,11 @@ fn an_open_pr_review_reads_its_head_and_threads_again_every_little_while() {
     assert_eq!(due_at(&mut review, now + HOST_RECHECK / 2), []);
     assert_eq!(
         due_at(&mut review, now + HOST_RECHECK),
-        [WorkKind::CheckPrHead, WorkKind::PullThreads]
+        [
+            WorkKind::CheckPrHead,
+            WorkKind::PullThreads,
+            WorkKind::PullConversation
+        ]
     );
 }
 
@@ -242,7 +247,11 @@ fn the_reads_again_keep_coming_after_the_first() {
 
     assert_eq!(
         due_at(&mut review, later + HOST_RECHECK),
-        [WorkKind::CheckPrHead, WorkKind::PullThreads]
+        [
+            WorkKind::CheckPrHead,
+            WorkKind::PullThreads,
+            WorkKind::PullConversation
+        ]
     );
 }
 

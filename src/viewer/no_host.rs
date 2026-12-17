@@ -1,10 +1,11 @@
 use super::comments::{CommentPlace, SendMode};
+use super::conversation::{Conversation, EntryKind};
 use super::ports::{
-    ChangeRequestsPort, ChangeTipsPort, ClonePort, CodeHost, CommentReactionsPort, HostError,
-    HostedCodePort, IssueDetailsPort, MergingPort, NoAccess, PictureUploadPort, PullOfBranch,
-    PullRequestDescriptionPort, PullRequestOriginPort, PullRequestReactionsPort,
-    PullRequestStatusPort, PullsOfBranchPort, RelevantPullRequestsPort, Resolution,
-    ReviewThreadsPort, ReviewWritesPort, ViewedFilesPort,
+    ChangeRequestsPort, ChangeTipsPort, ClonePort, CodeHost, CommentReactionsPort,
+    ConversationPort, HostError, HostedCodePort, IssueDetailsPort, MergingPort, NoAccess,
+    PictureUploadPort, PullOfBranch, PullRequestDescriptionPort, PullRequestOriginPort,
+    PullRequestReactionsPort, PullRequestStatusPort, PullsOfBranchPort, RelevantPullRequestsPort,
+    Resolution, ReviewThreadsPort, ReviewWritesPort, ViewedFilesPort,
 };
 use super::pr_origin::PullRequestOrigin;
 use super::pr_reviewers::PullRequestReviews;
@@ -196,6 +197,33 @@ impl ReviewThreadsPort for NoHost {
     }
 
     fn delete_comment(&self, _comment_id: &CommentId) -> Result<(), HostError> {
+        refused()
+    }
+}
+
+impl ConversationPort for NoHost {
+    fn conversation(&self, _pr: &PullRequestUrl) -> Result<Conversation, HostError> {
+        refused()
+    }
+
+    fn comment_on_conversation(
+        &self,
+        _pr: &PullRequestUrl,
+        _body: &str,
+    ) -> Result<CommentId, HostError> {
+        refused()
+    }
+
+    fn edit_conversation_entry(
+        &self,
+        _comment_id: &CommentId,
+        _kind: EntryKind,
+        _body: &str,
+    ) -> Result<(), HostError> {
+        refused()
+    }
+
+    fn delete_conversation_comment(&self, _comment_id: &CommentId) -> Result<(), HostError> {
         refused()
     }
 }

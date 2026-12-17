@@ -234,7 +234,7 @@ fn two_change_sets_with_long_names_get_two_agent_names() {
 fn a_task_waits_while_several_agents_are_there_to_pick_from() {
     let fake = two_in_the_folder();
 
-    let outcome = agents(&fake).send_if_idle(&local(), "a task").unwrap();
+    let outcome = agents(&fake).deliver(&local(), "a task").unwrap();
 
     assert!(matches!(outcome, SendOutcome::Refused(_)), "{outcome:?}");
     assert_eq!(sends(&fake), []);

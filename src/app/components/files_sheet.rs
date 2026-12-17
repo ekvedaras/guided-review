@@ -34,6 +34,7 @@ use super::palette::Colors;
 use super::scrollbar::drag_listener;
 use super::scrolled_list::ScrolledRows;
 use super::search_row::search_row;
+use super::selectable_text::SelectableText;
 use super::sidebar_row::RowPlace;
 use super::text_box::TextBox;
 use super::text_input::Lines;
@@ -455,7 +456,10 @@ impl FilesSheet {
                         .font_family(colors.fonts.code)
                         .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
-                        .child(file.path.to_string()),
+                        .child(SelectableText::new(
+                            "files-detail-path",
+                            file.path.to_string(),
+                        )),
                 )
             })
             .child(
@@ -501,7 +505,10 @@ impl FilesSheet {
                 .border_t_1()
                 .border_color(colors.subtle_border)
                 .text_color(colors.muted_text)
-                .child(says.clone())
+                .child(SelectableText::new(
+                    "files-detail-unavailable",
+                    says.clone(),
+                ))
                 .into_any_element(),
             None => div().into_any_element(),
         };

@@ -48,6 +48,7 @@ mod code_themes;
 mod comment_actions;
 mod comments_list;
 mod contrast;
+mod conversation;
 mod declaration_lines;
 mod definitions;
 mod desktop_file;

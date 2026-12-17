@@ -47,6 +47,7 @@ use super::comment_desk::{CommentDesk, CommentGesture};
 use super::comment_send::CommentRequest;
 use super::comments::Audience;
 use super::comments::{CommentPlace, CommentRefusal, SendMode, Sending};
+use super::conversation::{Conversation, known_comments};
 use super::diff_display::{DiffDisplay, FilesAtHead, FilesAtHeadRequest};
 use super::disk_news::{DiskNews, DiskOffer};
 use super::display_options::DisplayOptions;
@@ -79,7 +80,7 @@ use super::refresh_brief::RefreshBrief;
 use super::related_issues::RelatedIssues;
 use super::replacing_jobs::{AfterJob, JobOutcome, ReplacingJob, ReplacingJobs, StartedJob};
 use super::review_state::{RepinRecord, ReviewState, ReviewStateFile};
-use super::review_thread::{ReviewThread, ThreadId};
+use super::review_thread::{ReviewThread, ThreadComment, ThreadId};
 use super::reviewing_mark::ReviewingMark;
 use super::row_selection::{RowSelection, SelectedLines};
 use super::saved_settings::{SavedChanges, Setting};
@@ -290,6 +291,8 @@ pub struct ReviewCore {
     steps_in_reading_order: Vec<Screen>,
     has_uncovered_changes: bool,
     pulled_threads: Vec<ReviewThread>,
+    /// The PR's conversation as last read; `None` until it is, and for a local review, which has none.
+    conversation: Option<Conversation>,
     /// A snapshot scene's threads, kept over the threads the host answers with while the scene shows.
     #[cfg(feature = "snapshots")]
     staged_threads: Vec<ReviewThread>,
@@ -679,6 +682,7 @@ impl ReviewCore {
             steps_in_reading_order,
             has_uncovered_changes,
             pulled_threads: Vec::new(),
+            conversation: None,
             #[cfg(feature = "snapshots")]
             staged_threads: Vec::new(),
             followed_lines: BTreeMap::new(),
@@ -799,6 +803,12 @@ impl ReviewCore {
 
     pub(super) fn thread_homes(&self) -> ThreadHomes {
         ThreadHomes::of(&self.subject, self.state.file())
+            .with_conversation(self.conversation.as_ref())
+    }
+
+    /// Every comment the reviewer can act on: in the threads and in the conversation.
+    pub(super) fn known_comments(&self) -> Vec<&ThreadComment> {
+        known_comments(&self.pulled_threads, self.conversation.as_ref())
     }
 
     /// The ways a comment box of this review sends. A PR's boxes also send a private question to the

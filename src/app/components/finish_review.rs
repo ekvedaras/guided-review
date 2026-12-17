@@ -8,7 +8,7 @@ use gpui::{
 
 use gpui::prelude::FluentBuilder;
 
-use crate::viewer::{ApproveWarning, Command, FinishResult, ReviewVerdict};
+use crate::viewer::{ApproveWarning, Command, FinishResult, ReviewVerdict, SendAction};
 
 use crate::app::sidebar_rows::SidebarFinish;
 
@@ -231,13 +231,17 @@ fn body_box(
     focus: &FocusHandle,
     body: &str,
     on_body_edit: &OnBodyEdit,
+    send_key: SendAction,
     on_submit: impl Fn(&mut Window, &mut App) + 'static,
 ) -> TextBox {
     let (on_cancel, on_body_edit) = (ui.clone(), Rc::clone(on_body_edit));
+    let on_submit = Rc::new(on_submit);
+    let on_send_key = Rc::clone(&on_submit);
     TextBox::new("finish-review-body-text", focus, body, Lines::Multi)
         .label("Review summary")
         .on_edit(move |body, _, cx| on_body_edit(body, cx))
-        .on_submit(on_submit)
+        .on_submit(move |window, cx| on_submit(window, cx))
+        .on_key_of(send_key, move |window, cx| on_send_key(window, cx))
         .on_cancel(move |_, cx| update(&on_cancel, cx, |ui| ui.is_open = false))
 }
 
@@ -314,9 +318,17 @@ impl RenderOnce for FinishReviewDialog {
                 self.body.clone(),
                 self.warning,
             );
-            body_box(&ui, &focus, &self.body, &self.on_body_edit, move |_, cx| {
-                submit_or_confirm(&submit_ui, text.clone(), warning, &on_finish, cx);
-            })
+            let send_key = keymap(cx).send_choice().primary();
+            body_box(
+                &ui,
+                &focus,
+                &self.body,
+                &self.on_body_edit,
+                send_key,
+                move |_, cx| {
+                    submit_or_confirm(&submit_ui, text.clone(), warning, &on_finish, cx);
+                },
+            )
             .into_any_element()
         };
 

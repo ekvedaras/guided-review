@@ -283,13 +283,19 @@ fn pane_line(
 pub fn code_highlights(colors: &Colors, runs: &[CodeRun]) -> Vec<(Range<usize>, HighlightStyle)> {
     runs.iter()
         .map(|run| {
-            let color = run
-                .capture
-                .map_or(colors.text, |capture| colors.code(capture));
+            let base = run.capture.map_or_else(
+                || HighlightStyle {
+                    color: Some(colors.text.into()),
+                    ..HighlightStyle::default()
+                },
+                |capture| colors.code_style(capture),
+            );
             let style = HighlightStyle {
-                color: Some(color.into()),
-                font_weight: run.is_name.then_some(FontWeight::SEMIBOLD),
-                ..HighlightStyle::default()
+                font_weight: run
+                    .is_name
+                    .then_some(FontWeight::SEMIBOLD)
+                    .or(base.font_weight),
+                ..base
             };
             (run.range.clone(), style)
         })

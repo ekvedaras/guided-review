@@ -37,6 +37,7 @@ use crate::app::components::markdown_view::{
 use crate::app::components::motion::{grow_when_shown, pop_in, turn_to};
 use crate::app::components::palette::{Colors, Tone};
 use crate::app::components::safety_net_view::SafetyNetIntro;
+use crate::app::components::selectable_text::SelectableText;
 use crate::app::components::sidebar_row::check_flag;
 use crate::app::components::step_notes::{StepNotesCard, list_heading, note_label};
 use crate::app::components::tooltip::tooltip;
@@ -156,6 +157,9 @@ impl OneStepLayout {
             PageRow::Toolbar(toolbar) => self.toolbar(&toolbar, cx).into_any_element(),
             PageRow::ScreenFooter(footer) => screen_footer(&footer, cx).into_any_element(),
             PageRow::Overview(overview) => self.overview(&overview, cx).into_any_element(),
+            PageRow::ConversationHeading(_)
+            | PageRow::ConversationEntry(_)
+            | PageRow::ConversationComposer { .. } => self.conversation_row(&row, cx),
             PageRow::SafetyNetIntro => SafetyNetIntro.into_any_element(),
             PageRow::PieceHeader(heading) => {
                 let open_code = heading.code_link.as_ref().map(|link| {
@@ -485,7 +489,9 @@ impl OneStepLayout {
             };
             div()
                 .id(SharedString::from(format!("overview-file-{}", file.path)))
-                .px(colors.sizes.space.s3)
+                .mx(colors.sizes.space.s1)
+                .rounded(px(colors.radii.control))
+                .px(colors.sizes.space.s2)
                 .py(colors.sizes.space.s1p5)
                 .flex()
                 .items_center()
@@ -1326,13 +1332,17 @@ fn local_overview_card(colors: &Colors, local: &LocalFacts) -> impl IntoElement 
         local
             .commit_subjects
             .iter()
-            .map(|subject| {
+            .enumerate()
+            .map(|(index, subject)| {
                 div()
                     .flex()
                     .items_start()
                     .gap(colors.sizes.space.s3)
                     .child(bullet(colors, colors.sizes.line.prose))
-                    .child(div().flex_1().min_w_0().child(subject.clone()))
+                    .child(div().flex_1().min_w_0().child(SelectableText::new(
+                        format!("local-commit-{index}"),
+                        subject.clone(),
+                    )))
                     .into_any_element()
             })
             .collect()
@@ -1895,7 +1905,10 @@ fn notes_button(
                     .flex()
                     .gap(colors.sizes.space.s1)
                     .child("Could not add it:")
-                    .child(SharedString::from(Arc::clone(reason))),
+                    .child(SelectableText::new(
+                        "notes-not-added",
+                        SharedString::from(Arc::clone(reason)),
+                    )),
             ),
         ),
     };

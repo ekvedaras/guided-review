@@ -299,6 +299,12 @@ impl fmt::Display for Problem {
             Self::NotRead(Read::PrDescription, reason) => {
                 write!(formatter, "The PR description may be out of date: {reason}")
             }
+            Self::NotRead(Read::Conversation, reason) => {
+                write!(
+                    formatter,
+                    "The PR conversation may be out of date: {reason}"
+                )
+            }
             Self::NotRead(Read::PendingReview, reason) => write!(
                 formatter,
                 "Could not look for a pending review, so Comment now may be wrong: {reason}"

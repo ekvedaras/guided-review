@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Context, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Window,
+    Styled, Window, div,
 };
 
 use super::OneStepLayout;
@@ -13,8 +13,12 @@ use crate::app::components::button::{ButtonKind, ButtonSize, button, button_icon
 use crate::app::components::comment_composer::{
     CommentCapabilities, CommentComposer, ComposerActions, OnCompose, QueuedCommentNote,
 };
+use crate::app::components::conversation_view::{
+    ConversationChanges, ConversationComposer, ConversationEntryElement, conversation_heading,
+};
 use crate::app::components::finish_review::{FinishReviewDialog, OnBodyEdit, OnFinish, OnMarkDone};
 use crate::app::components::icon::Icon;
+use crate::app::components::markdown_view::READING_WIDTH;
 use crate::app::components::palette::Colors;
 use crate::app::components::thread_view::{
     DeleteQuestion, OnCommentEdit, OnDeleteQuestion, OnHandOffButton, OnHandToAgent, OnReplyDraft,
@@ -23,8 +27,8 @@ use crate::app::components::thread_view::{
 use crate::app::review_session::ReviewSession;
 use crate::app::sidebar_rows::SidebarRows;
 use crate::viewer::{
-    Audience, CommentBox, CommentPlace, Intent, QueuedComment, SendMode, TextBox, ThreadId,
-    ThreadView,
+    Audience, CommentBox, CommentPlace, Conversation, EntryView, Intent, PageRow, QueuedComment,
+    SendMode, TextBox, ThreadId, ThreadView,
 };
 
 impl OneStepLayout {
@@ -284,6 +288,60 @@ impl OneStepLayout {
                 session.finish_review(verdict, &body, on_done, cx);
             });
         })
+    }
+
+    fn conversation_changes(&self) -> ConversationChanges {
+        ConversationChanges {
+            on_reply_draft: self.on_reply_draft(&Conversation::thread_id()),
+            on_comment_edit: self.on_comment_edit(),
+            on_delete_question: self.on_delete_question(),
+            on_action: self.on_thread_action(),
+            on_hand_to_agent: self.on_hand_to_agent(),
+        }
+    }
+
+    /// A row of the PR's conversation; any other row draws nothing here.
+    pub(super) fn conversation_row(&self, row: &PageRow, cx: &mut Context<Self>) -> AnyElement {
+        let colors = Colors::active(cx);
+        let content = match row {
+            PageRow::ConversationHeading(entries) => {
+                conversation_heading(&colors, *entries).into_any_element()
+            }
+            PageRow::ConversationEntry(view) => {
+                self.conversation_entry(view, cx).into_any_element()
+            }
+            PageRow::ConversationComposer { .. } => {
+                self.conversation_composer(cx).into_any_element()
+            }
+            _ => return div().into_any_element(),
+        };
+        div().max_w(READING_WIDTH).child(content).into_any_element()
+    }
+
+    fn conversation_entry(
+        &self,
+        view: &Arc<EntryView>,
+        cx: &mut Context<Self>,
+    ) -> ConversationEntryElement {
+        let review = self.session.read(cx).review();
+        ConversationEntryElement::new(
+            Arc::clone(view),
+            review.sending(),
+            review.can_react_to_comments(),
+            self.conversation_changes(),
+        )
+    }
+
+    fn conversation_composer(&self, cx: &mut Context<Self>) -> ConversationComposer {
+        let review = self.session.read(cx).review();
+        ConversationComposer::new(
+            review
+                .text_of(&TextBox::Reply(Conversation::thread_id()))
+                .map(str::to_owned),
+            review.sending(),
+            self.on_reply_draft(&Conversation::thread_id()),
+            self.on_thread_action(),
+        )
     }
 
     pub(super) fn thread_element(

@@ -12,6 +12,7 @@ pub trait AppPath {
     fn pull_pr_description(&mut self, host: &dyn CodeHost) -> anyhow::Result<()>;
     fn sync(&mut self, host: &dyn CodeHost) -> anyhow::Result<()>;
     fn pull_threads(&mut self, host: &dyn CodeHost) -> anyhow::Result<()>;
+    fn pull_conversation(&mut self, host: &dyn CodeHost) -> anyhow::Result<()>;
     fn pull_pending_review(&mut self, host: &dyn CodeHost) -> anyhow::Result<()>;
     fn pull_viewer_authorship(&mut self, host: &dyn CodeHost) -> anyhow::Result<()>;
     fn pull_last_review(&mut self, host: &dyn CodeHost) -> anyhow::Result<()>;
@@ -62,6 +63,14 @@ impl AppPath for Review {
             .review_threads(&pr_of(self))
             .inspect_err(|error| self.threads_not_read(error))?;
         self.set_threads(&threads);
+        Ok(())
+    }
+
+    fn pull_conversation(&mut self, host: &dyn CodeHost) -> anyhow::Result<()> {
+        let conversation = host
+            .conversation(&pr_of(self))
+            .inspect_err(|error| self.could_not_read(Read::Conversation, error))?;
+        self.conversation_is(conversation);
         Ok(())
     }
 

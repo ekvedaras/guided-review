@@ -523,7 +523,7 @@ pub(super) struct FixDeliveryRequest {
 impl FixDeliveryRequest {
     pub(super) fn run(self, agents: &TourAgents) -> FixDeliveryOutcome {
         let text = self.message.text(&self.subject, &agents.agent_cli());
-        let how = match agents.send_if_idle(&self.subject, &text) {
+        let how = match agents.deliver(&self.subject, &text) {
             Ok(SendOutcome::Delivered) => FixDelivery::Delivered,
             Ok(SendOutcome::Unreported(_) | SendOutcome::Refused(_) | SendOutcome::Starting) => {
                 FixDelivery::Waiting

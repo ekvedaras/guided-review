@@ -1,10 +1,12 @@
 use crate::support::FixtureRepo;
+use guided_review::local_git::LocalGit;
 use guided_review::open_review::open_review;
+use guided_review::pull_request::Sha;
 use guided_review::review_subject::ReviewSubject;
-use guided_review::tour::Tour;
+use guided_review::tour::{BasicTour, Tour, TourPin};
 use guided_review::viewer::{
-    AgentLinkOff, AgentStatus, Problem, Review, Station, StationHealth, StationKind, Stations,
-    TerminalId, TourAgentState, waited,
+    AgentLinkOff, AgentStatus, Problem, Review, ReviewStateFile, Station, StationHealth,
+    StationKind, Stations, TerminalId, TourAgentState, waited,
 };
 use serde_json::json;
 use std::time::{Duration, SystemTime};
@@ -221,6 +223,60 @@ fn a_tour_agent_that_waits_for_the_reviewer_makes_the_tour_wait() {
     assert_eq!(
         station(&stations, StationKind::Tour),
         (StationHealth::Waiting, "agent waits for you".to_owned())
+    );
+}
+
+fn basic_review() -> (FixtureRepo, Review) {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("README.md", "hello\n");
+    let base = repo.commit("base");
+    repo.write("README.md", "hello\nworld\n");
+    let head = repo.commit("head");
+    let tour = BasicTour::new(
+        TourPin {
+            version: 1,
+            pr: PR.to_owned(),
+            local: None,
+            repo: None,
+            host: None,
+            base: Sha::new(&base),
+            head: Sha::new(&head),
+            previous_head: None,
+        },
+        "Readme".to_owned(),
+    );
+    let source = LocalGit::find(&crate::support::shop_on_github(), repo.path())
+        .unwrap()
+        .unwrap();
+    let state_file = ReviewStateFile::for_subject(&repo.folders(), &pr());
+    let review = Review::open_basic(
+        tour,
+        &source,
+        state_file,
+        crate::support::fake_ports::every_capability(),
+    )
+    .unwrap();
+    (repo, review)
+}
+
+#[test]
+fn with_no_tour_written_a_working_tour_agent_makes_the_tour_station_work() {
+    let (_repo, review) = basic_review();
+    let agent = |status| TourAgentState::Agent {
+        terminal: TerminalId::new("w1:p2"),
+        status,
+    };
+
+    let working = review.stations(&agent(AgentStatus::Working), SystemTime::now());
+    let idle = review.stations(&agent(AgentStatus::Idle), SystemTime::now());
+
+    assert_eq!(
+        station(&working, StationKind::Tour),
+        (StationHealth::Working, "agent working".to_owned())
+    );
+    assert_eq!(
+        station(&idle, StationKind::Tour),
+        (StationHealth::NotStarted, "not written".to_owned())
     );
 }
 

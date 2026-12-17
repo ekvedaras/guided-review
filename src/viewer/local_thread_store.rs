@@ -1,6 +1,7 @@
 //! Where a review's threads are kept, and the local threads in a review's state file, changed under its lock.
 
 use super::comments::{CommentPlace, SendMode};
+use super::conversation::Conversation;
 use super::hand_offs::{AgentReplyRefused, AgentReplyRequest, HandOffId, HandOffs, Reviewed};
 use super::local_threads::{LocalAuthor, LocalThreads};
 use super::outdated_lines::{FollowedLines, follow_outdated};
@@ -12,11 +13,14 @@ use crate::pull_request::{PullRequestUrl, Sha};
 use crate::review_subject::ReviewSubject;
 use std::collections::BTreeMap;
 
-/// Where one thread is kept: on the host, or in the review's state file.
+/// Where one thread is kept: on the host, in the review's state file, or in the PR's conversation,
+/// which the host keeps apart from its review threads.
 #[derive(Debug, Clone)]
 pub enum ThreadHome {
     Host(PullRequestUrl),
     StateFile(LocalThreadStore),
+    /// As last read, so an action knows what the host keeps each of its comments as.
+    Conversation(PullRequestUrl, Conversation),
 }
 
 impl ThreadHome {
@@ -25,6 +29,7 @@ impl ThreadHome {
         match self {
             Self::Host(_) => !thread.is_private(),
             Self::StateFile(_) => thread.is_private(),
+            Self::Conversation(..) => false,
         }
     }
 }
@@ -36,6 +41,7 @@ impl ThreadHome {
 pub struct ThreadHomes {
     host: Option<PullRequestUrl>,
     private: LocalThreadStore,
+    conversation: Option<Conversation>,
 }
 
 impl ThreadHomes {
@@ -43,12 +49,33 @@ impl ThreadHomes {
         Self {
             host: subject.pull_request().cloned(),
             private: LocalThreadStore::in_file(state_file.clone()),
+            conversation: None,
         }
+    }
+
+    /// The PR's conversation as last read, which its comments are told apart by.
+    pub fn with_conversation(mut self, conversation: Option<&Conversation>) -> Self {
+        self.conversation = conversation.cloned();
+        self
+    }
+
+    fn conversation_home(&self) -> Option<ThreadHome> {
+        Some(ThreadHome::Conversation(
+            self.host.clone()?,
+            self.conversation.clone()?,
+        ))
     }
 
     /// Where the thread of a comment that exists already is kept, told by its id.
     pub fn of_comment(&self, comment: &CommentId) -> ThreadHome {
-        self.home(!comment.is_private())
+        let in_conversation = self
+            .conversation
+            .as_ref()
+            .is_some_and(|conversation| conversation.entry(comment).is_some());
+        match self.conversation_home() {
+            Some(home) if in_conversation => home,
+            _ => self.home(!comment.is_private()),
+        }
     }
 
     /// Where a new thread sent this way is kept: a task of the agent stays on this machine.
@@ -83,6 +110,7 @@ impl ThreadHomes {
                 ThreadHome::StateFile(store) => store
                     .threads_and_followed_at(source, head)
                     .map_err(HostError::Other)?,
+                ThreadHome::Conversation(..) => (Vec::new(), BTreeMap::new()),
             };
             threads.extend(more);
             followed.extend(moved);
@@ -101,7 +129,10 @@ impl ThreadHomes {
 impl ThreadHomes {
     /// Where a thread that exists already is kept, told by its id.
     pub fn of_thread(&self, thread: &ThreadId) -> ThreadHome {
-        self.home(!thread.is_private())
+        match self.conversation_home() {
+            Some(home) if Conversation::is_thread(thread) => home,
+            _ => self.home(!thread.is_private()),
+        }
     }
 
     /// The agent's answer to a hand-off, to be written where the hand-off's thread is kept.

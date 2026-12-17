@@ -310,7 +310,12 @@ fn under_a_line_threads_come_before_comment_boxes_and_each_shows_once() {
 #[test]
 fn a_thread_with_no_line_to_hang_under_follows_the_code() {
     let mut review = Pull::new().open(notes_step());
-    review.set_threads(&[thread_on("T1", None)]);
+    let outdated = ReviewThread {
+        is_outdated: true,
+        is_file_comment: false,
+        ..thread_on("T1", None)
+    };
+    review.set_threads(&[outdated]);
 
     let shapes = shapes(review.page());
 
@@ -389,6 +394,20 @@ fn the_row_of_a_line_is_where_the_page_shows_it() {
         page.row_of_line(&at_head("other.txt", 2)),
         None,
         "on the next step"
+    );
+}
+
+#[test]
+fn a_file_comment_heads_the_box_of_its_file_not_the_end_of_the_page() {
+    let mut review = Pull::new().open(notes_step());
+    review.set_threads(&[thread_on("F1", None)]);
+
+    let page = review.page();
+
+    assert!(
+        row_of(page, "thread F1 AfterCode") < row_of(page, "header notes.txt"),
+        "{:?}",
+        shapes(page)
     );
 }
 

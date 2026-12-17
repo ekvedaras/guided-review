@@ -82,6 +82,8 @@
 
 **PR description**: The PR's own body on GitHub, shown under the summary. The viewer keeps the last one it read; it is not part of the tour.
 
+**Conversation** (PR conversation): What was said on a PR as a whole, not on its lines: its comments and the text each reviewer sent with a review, oldest first, as the PR's page on the host shows them. It shows under the summary, or under the overview of a basic tour. The reviewer comments in it (posted at once: it never joins a review), reacts, and edits or deletes their own comments; a review's text can be edited but not deleted, since it belongs to its review. In code `Conversation`, kept in a thread home of its own (`ThreadHome::Conversation`), so a comment there is acted on with the same thread actions as a line comment. Avoid: issue comments, timeline.
+
 **Step**: One stop in a tour. It holds diff pieces, a diagram, or both, and a short text that says what they do and why they come at this point. A step can have child steps: the details of that step. The reader sees a step first, then its child steps.
 
 **Station**: One part of the work around reading a review, shown as one icon in the sidebar's stepper: the tour, the AI review (with the fixes asked of its findings, one station), your review, and GitHub (a local review has no GitHub station). Each says how it stands: failed, waiting, working, done or not started. The card under the stepper shows the station that failed, else one that waits, else one at work, unless the reviewer clicked another. Avoid: stop, stage (a **step** is a stop in a tour).

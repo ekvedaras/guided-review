@@ -545,6 +545,24 @@ fn down_at_the_last_change_and_up_at_the_first_do_nothing() {
 }
 
 #[test]
+fn down_past_the_last_change_and_up_before_the_first_scroll_the_page() {
+    let mut review = Pull::new().open_on_the_code();
+    focus_change_number(&mut review, 4);
+    assert_eq!(
+        review.read_down(Some(tall(60.0, 90.0))),
+        ReadStep::Scroll(80.0)
+    );
+    assert_eq!(focused(&review).as_deref(), Some("five"));
+
+    focus_change_number(&mut review, 1);
+    assert_eq!(
+        review.read_up(Some(tall(10.0, 40.0))),
+        ReadStep::Scroll(-80.0)
+    );
+    assert_eq!(focused(&review).as_deref(), Some("ten"));
+}
+
+#[test]
 fn down_and_up_with_no_focus_focus_the_first_and_the_last_change() {
     let pull = Pull::new();
     let mut review = pull.open_on_the_code();

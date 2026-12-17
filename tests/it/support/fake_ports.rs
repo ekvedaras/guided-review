@@ -31,14 +31,15 @@ use guided_review::pull_request::{
 };
 use guided_review::viewer::{
     ChangeRequestsPort, ChangeTipsPort, Checks, ClonePort, CodeHost, CommentId, CommentPlace,
-    CommentReactionsPort, HostError, HostedCodePort, IssueDetails, IssueDetailsPort, MergingPort,
-    NoAccess, OpenPrStatus, OutageCause, PictureUploadPort, PrStatus, PullOfBranch,
-    PullRequestDescriptionPort, PullRequestIssues, PullRequestOrigin, PullRequestOriginPort,
-    PullRequestReactionsPort, PullRequestReviews, PullRequestStatusPort, PullsOfBranchPort,
-    Reaction, ReactionChange, ReactionCount, Readiness, RelevantPullRequests,
-    RelevantPullRequestsPort, Resolution, ReviewOutcome, ReviewThread, ReviewThreadsPort,
-    ReviewVerdict, ReviewWritesPort, Reviewer, SendMode, Side, Stance, Standing, SubmittedReview,
-    ThreadComment, ThreadId, Viewed, ViewedFile, ViewedFilesPort, ViewedState, Whose,
+    CommentReactionsPort, Conversation, ConversationEntry, ConversationPort, EntryKind, HostError,
+    HostedCodePort, IssueDetails, IssueDetailsPort, MergingPort, NoAccess, OpenPrStatus,
+    OutageCause, PictureUploadPort, PrStatus, PullOfBranch, PullRequestDescriptionPort,
+    PullRequestIssues, PullRequestOrigin, PullRequestOriginPort, PullRequestReactionsPort,
+    PullRequestReviews, PullRequestStatusPort, PullsOfBranchPort, Reaction, ReactionChange,
+    ReactionCount, Readiness, RelevantPullRequests, RelevantPullRequestsPort, Resolution,
+    ReviewOutcome, ReviewThread, ReviewThreadsPort, ReviewVerdict, ReviewWritesPort, Reviewer,
+    SendMode, Side, Stance, Standing, SubmittedReview, ThreadComment, ThreadId, Viewed, ViewedFile,
+    ViewedFilesPort, ViewedState, Whose,
 };
 
 /// What the app core sent out: what it asked of GitHub.
@@ -122,6 +123,18 @@ pub enum HostCall {
     ChangeMerging {
         pr: PullRequestUrl,
         change: MergeChange,
+    },
+    ConversationOf(PullRequestUrl),
+    CommentOnConversation {
+        body: String,
+    },
+    EditConversationEntry {
+        comment_id: CommentId,
+        kind: EntryKind,
+        body: String,
+    },
+    DeleteConversationComment {
+        comment_id: CommentId,
     },
 }
 
@@ -217,6 +230,10 @@ pub struct FakeHost {
     pub tips: (Sha, Sha),
     viewed: Mutex<BTreeMap<String, ViewedState>>,
     pub threads: Vec<ReviewThread>,
+    /// The PR's conversation as it was before the reviewer said anything in it.
+    pub conversation: Vec<ConversationEntry>,
+    /// What the reviewer said in the conversation since, which GitHub shows on the next read.
+    commented_now: Mutex<Vec<ConversationEntry>>,
     relevant: Mutex<RelevantPullRequests>,
     has_pending_review: AtomicBool,
     faults: Mutex<Vec<HostFault>>,
@@ -254,6 +271,8 @@ impl FakeHost {
             tips: (Sha::new(base_branch_tip), Sha::new(head)),
             viewed: Mutex::default(),
             threads: Vec::new(),
+            conversation: Vec::new(),
+            commented_now: Mutex::default(),
             relevant: Mutex::default(),
             has_pending_review: AtomicBool::new(false),
             faults: Mutex::default(),
@@ -883,24 +902,7 @@ impl ReviewThreadsPort for FakeHost {
                 thread.is_resolved = *is_resolved;
             }
             for comment in &mut thread.comments {
-                if let Some(body) = edited.get(&comment.id) {
-                    comment.body.clone_from(body);
-                }
-                for ((comment_id, reaction), on) in reacted.iter() {
-                    if *comment_id != comment.id {
-                        continue;
-                    }
-                    comment
-                        .reactions
-                        .retain(|count| count.reaction != *reaction);
-                    if *on {
-                        comment.reactions.push(ReactionCount {
-                            reaction: *reaction,
-                            count: 1,
-                            viewer_has_reacted: true,
-                        });
-                    }
-                }
+                as_changed(comment, &edited, &reacted);
             }
         }
         threads.retain(|thread| !thread.comments.is_empty());
@@ -982,6 +984,96 @@ impl ReviewThreadsPort for FakeHost {
 
     fn delete_comment(&self, comment_id: &CommentId) -> Result<(), HostError> {
         self.sent.record(HostCall::DeleteComment {
+            comment_id: comment_id.clone(),
+        });
+        self.fail_if_connection_lost()?;
+        self.deleted_now.lock().unwrap().insert(comment_id.clone());
+        Ok(())
+    }
+}
+
+/// A comment as the reviewer's edits and reactions since left it.
+fn as_changed(
+    comment: &mut ThreadComment,
+    edited: &BTreeMap<CommentId, String>,
+    reacted: &BTreeMap<(CommentId, Reaction), bool>,
+) {
+    if let Some(body) = edited.get(&comment.id) {
+        comment.body.clone_from(body);
+    }
+    for ((comment_id, reaction), on) in reacted {
+        if *comment_id != comment.id {
+            continue;
+        }
+        comment
+            .reactions
+            .retain(|count| count.reaction != *reaction);
+        if *on {
+            comment.reactions.push(ReactionCount {
+                reaction: *reaction,
+                count: 1,
+                viewer_has_reacted: true,
+            });
+        }
+    }
+}
+
+impl ConversationPort for FakeHost {
+    fn conversation(&self, pr: &PullRequestUrl) -> Result<Conversation, HostError> {
+        self.sent.record(HostCall::ConversationOf(pr.clone()));
+        self.refuse_without_token()?;
+        self.fail_if_read_fails_with()?;
+        let edited = self.edited_now.lock().unwrap();
+        let reacted = self.reacted_now.lock().unwrap();
+        let deleted = self.deleted_now.lock().unwrap();
+        let mut entries = self.conversation.clone();
+        entries.extend(self.commented_now.lock().unwrap().iter().cloned());
+        entries.retain(|entry| !deleted.contains(&entry.comment.id));
+        for entry in &mut entries {
+            as_changed(&mut entry.comment, &edited, &reacted);
+        }
+        Ok(Conversation::of(entries))
+    }
+
+    fn comment_on_conversation(
+        &self,
+        _pr: &PullRequestUrl,
+        body: &str,
+    ) -> Result<CommentId, HostError> {
+        self.sent.record(HostCall::CommentOnConversation {
+            body: body.to_owned(),
+        });
+        self.fail_if_connection_lost()?;
+        let mut commented = self.commented_now.lock().unwrap();
+        let id = CommentId::new(&format!("IC{}", commented.len()));
+        commented.push(ConversationEntry {
+            kind: EntryKind::Comment,
+            comment: viewers_comment(&id, body),
+        });
+        Ok(id)
+    }
+
+    fn edit_conversation_entry(
+        &self,
+        comment_id: &CommentId,
+        kind: EntryKind,
+        body: &str,
+    ) -> Result<(), HostError> {
+        self.sent.record(HostCall::EditConversationEntry {
+            comment_id: comment_id.clone(),
+            kind,
+            body: body.to_owned(),
+        });
+        self.fail_if_connection_lost()?;
+        self.edited_now
+            .lock()
+            .unwrap()
+            .insert(comment_id.clone(), body.to_owned());
+        Ok(())
+    }
+
+    fn delete_conversation_comment(&self, comment_id: &CommentId) -> Result<(), HostError> {
+        self.sent.record(HostCall::DeleteConversationComment {
             comment_id: comment_id.clone(),
         });
         self.fail_if_connection_lost()?;

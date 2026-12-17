@@ -476,10 +476,7 @@ fn tour_agent_lookups_never_find_a_review_agent() {
     let tours = desk.tour_agents();
 
     assert_eq!(tours.lookup(&pr()), TourAgentState::None);
-    assert_eq!(
-        tours.send_if_idle(&pr(), "hello").unwrap(),
-        SendOutcome::NoAgent
-    );
+    assert_eq!(tours.deliver(&pr(), "hello").unwrap(), SendOutcome::NoAgent);
     assert!(tours.show(&pr()).is_err());
     assert_eq!(desk.fake.calls(), vec![]);
 }

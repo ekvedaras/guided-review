@@ -12,9 +12,9 @@ use gpui::{
 use crate::app::code_links::open_link;
 use crate::app::components::overlay::popover;
 use crate::viewer::{
-    Audience, Command, CommentId, HandOffButton, Keymap, PlannedSend, Reaction, ReactionChange,
-    ReactionCount, SendAction, SendMode, SendRole, Sending, ThreadAction, ThreadActionResult,
-    ThreadComment, ThreadId, ThreadView,
+    Audience, Command, CommentId, HandOffButton, HiddenText, Keymap, PlannedSend, Reaction,
+    ReactionChange, ReactionCount, SendAction, SendMode, SendRole, Sending, ThreadAction,
+    ThreadActionResult, ThreadComment, ThreadId, ThreadView,
 };
 
 use super::avatar::avatar_circle;
@@ -67,18 +67,18 @@ pub enum DeleteQuestion {
 pub type OnDeleteQuestion = Rc<dyn Fn(&CommentId, DeleteQuestion, &mut App)>;
 
 /// What the reviewer is doing in one thread: the action under way. The reply text is the core's.
-struct ThreadUi {
+pub(super) struct ThreadUi {
     /// The comment whose reaction picker is open.
     picking_reaction: Option<CommentId>,
-    is_busy: bool,
+    pub(super) is_busy: bool,
     /// The comment whose new text is on its way to the host.
-    saving_edit: Option<CommentId>,
-    problem: Option<String>,
-    focus: FocusHandle,
+    pub(super) saving_edit: Option<CommentId>,
+    pub(super) problem: Option<String>,
+    pub(super) focus: FocusHandle,
 }
 
 impl ThreadUi {
-    fn new(cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(cx: &mut Context<Self>) -> Self {
         Self {
             picking_reaction: None,
             is_busy: false,
@@ -91,20 +91,22 @@ impl ThreadUi {
 
 type OnSend = Rc<dyn Fn(SendAction, &mut App)>;
 
-struct ReplyBox<'a> {
-    colors: Colors,
-    thread_id: &'a ThreadId,
-    can_reply_now: bool,
-    can_ask_agent: bool,
-    sending: Sending,
+pub(super) struct ReplyBox<'a> {
+    pub colors: Colors,
+    pub thread_id: &'a ThreadId,
+    /// The PR's conversation: a comment there is posted at once, never added to a review.
+    pub in_conversation: bool,
+    pub can_reply_now: bool,
+    pub can_ask_agent: bool,
+    pub sending: Sending,
     /// A private thread of a PR: a reply goes to the agent alone, whatever key sends it.
-    is_private: bool,
-    keymap: Arc<Keymap>,
-    on_action: &'a OnThreadAction,
-    on_reply_draft: &'a OnReplyDraft,
-    ui: &'a Entity<ThreadUi>,
-    focus: &'a FocusHandle,
-    is_busy: bool,
+    pub is_private: bool,
+    pub keymap: Arc<Keymap>,
+    pub on_action: &'a OnThreadAction,
+    pub on_reply_draft: &'a OnReplyDraft,
+    pub ui: &'a Entity<ThreadUi>,
+    pub focus: &'a FocusHandle,
+    pub is_busy: bool,
 }
 
 /// One review thread as the reviewer sees it under a line, or after the code of a step.
@@ -251,7 +253,10 @@ impl ThreadElement {
                             div()
                                 .with_text_size(colors.sizes.text.body)
                                 .text_color(colors.muted_text)
-                                .child(line.to_string())
+                                .child(SelectableText::new(
+                                    format!("used-finding-fix-{line}"),
+                                    line.to_string(),
+                                ))
                         })
                         .into_iter()
                         .chain(talk(
@@ -358,7 +363,7 @@ fn reaction_pill(
 }
 
 /// Starts an action and shows it as under way until the host answers.
-fn run_action(
+pub(super) fn run_action(
     action: ThreadAction,
     ui: &Entity<ThreadUi>,
     on_action: &OnThreadAction,
@@ -517,10 +522,11 @@ impl ThreadElement {
             .into_any_element()
     }
 
-    fn reply_box(
+    pub(super) fn reply_box(
         ReplyBox {
             colors,
             thread_id,
+            in_conversation,
             can_reply_now,
             can_ask_agent,
             sending,
@@ -536,7 +542,9 @@ impl ThreadElement {
     ) -> AnyElement {
         let thread_id = thread_id.clone();
         let mut offered = vec![SendAction::AddToReview];
-        if sending.to_host() {
+        if in_conversation {
+            offered = vec![SendAction::CommentNow];
+        } else if sending.to_host() {
             if can_reply_now {
                 offered.push(SendAction::CommentNow);
             }
@@ -593,7 +601,7 @@ impl ThreadElement {
                 reply,
                 Lines::Multi,
             )
-            .label("Reply")
+            .label(if in_conversation { "Comment" } else { "Reply" })
             .on_edit(move |text, _, cx| on_edit(ReplyDraftChange::Edit(text), cx))
             .on_submit(move |window, cx| {
                 if submits {
@@ -651,6 +659,7 @@ impl ThreadElement {
                     (SendAction::AddToReview | SendAction::SuggestChange, true) => {
                         ("add", None, "Add to review")
                     }
+                    (SendAction::CommentNow, true) if in_conversation => ("now", None, "Comment"),
                     (SendAction::CommentNow, true) => ("now", None, "Reply now"),
                     (SendAction::CommentAndAskAgent, _) => ("ask", Some(Icon::Sparkles), "Comment and ask agent"),
                     (SendAction::CommentAndAskAgentNow, _) => ("ask-now", Some(Icon::Zap), "Comment and ask agent now"),
@@ -911,6 +920,168 @@ impl ThreadElement {
     }
 }
 
+/// What one comment of a thread or of the PR's conversation is drawn with.
+pub(super) struct CommentBlock<'a> {
+    pub colors: Colors,
+    pub comment: &'a ThreadComment,
+    /// What the host keeps the comment as, beside its author, when that is not a plain comment.
+    pub kind_chip: Option<gpui::Div>,
+    pub being_edited: Option<&'a str>,
+    pub may_delete: bool,
+    pub is_delete_asked: bool,
+    pub may_hand_to_agent: bool,
+    pub may_react: bool,
+    /// Tells this body's Markdown folds apart from every other's.
+    pub body_key: String,
+    pub commented_lines: Arc<[Arc<str>]>,
+    pub hidden: Option<&'a HiddenText>,
+    pub is_busy: bool,
+    pub is_saving: bool,
+    pub ui: &'a Entity<ThreadUi>,
+    pub on: CommentCallbacks<'a>,
+}
+
+pub(super) struct CommentCallbacks<'a> {
+    pub comment_edit: &'a OnCommentEdit,
+    pub delete_question: &'a OnDeleteQuestion,
+    pub action: &'a OnThreadAction,
+    pub hand_to_agent: &'a OnHandToAgent,
+}
+
+/// One comment: who wrote it and what the reviewer may do to it, then its text or its edit box.
+pub(super) fn comment_block(
+    block: CommentBlock<'_>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Div {
+    let CommentBlock {
+        colors,
+        comment,
+        kind_chip,
+        being_edited,
+        may_delete,
+        is_delete_asked,
+        may_hand_to_agent,
+        may_react,
+        body_key,
+        commented_lines,
+        hidden,
+        is_busy,
+        is_saving,
+        ui,
+        on,
+    } = block;
+    let is_own_and_shown = comment.by_viewer && being_edited.is_none();
+    let header = div()
+        .flex()
+        .items_center()
+        .gap(colors.sizes.space.s2)
+        .child(avatar(&colors, comment, cx))
+        .child(
+            div()
+                .with_text_size(colors.sizes.text.body)
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .when(comment.is_by_agent(), |name| name.text_color(colors.accent))
+                .child(comment.shown_author()),
+        )
+        .children(kind_chip)
+        .children(is_own_and_shown.then(|| {
+            let (on_comment_edit, comment_id) = (Rc::clone(on.comment_edit), comment.id.clone());
+            let edit_focus = window.use_keyed_state(
+                SharedString::from(format!("edit-focus-{}", comment.id)),
+                cx,
+                |_, cx| cx.focus_handle(),
+            );
+            icon_button(
+                &colors,
+                SharedString::from(format!("edit-{}", comment.id)),
+                ButtonKind::Ghost,
+                ButtonSize::Small,
+                Icon::Pencil,
+                "Edit your comment",
+            )
+            .on_click(move |_, window, cx| {
+                on_comment_edit(&comment_id, ReplyDraftChange::Open, cx);
+                let handle = edit_focus.read(cx).clone();
+                window.focus(&handle, cx);
+            })
+        }))
+        .children(
+            (is_own_and_shown && may_delete)
+                .then(|| {
+                    ThreadElement::delete_control(DeleteControl {
+                        colors,
+                        comment_id: &comment.id,
+                        is_asked: is_delete_asked,
+                        on_question: on.delete_question,
+                        on_action: on.action,
+                        ui,
+                        is_busy,
+                    })
+                })
+                .flatten(),
+        )
+        .children(may_hand_to_agent.then(|| {
+            let (on_hand_to_agent, comment_id) = (Rc::clone(on.hand_to_agent), comment.id.clone());
+            small_button(
+                &colors,
+                SharedString::from(format!("hand-to-agent-{}", comment.id)),
+                ButtonKind::Ghost,
+                Icon::Sparkles,
+                "Hand to agent",
+            )
+            .tooltip(tooltip(|_| {
+                "Your agent handles this comment: it makes the change or answers on the thread. Text the PR's page hides is left out."
+                    .into()
+            }))
+            .on_click(move |_, _, cx| on_hand_to_agent(&comment_id, cx))
+        }))
+        .when(may_react, |row| {
+            row.child(ThreadElement::reactions(&colors, comment, ui, on.action, cx))
+        });
+    let content = match being_edited {
+        Some(text) => {
+            let edit_focus = window
+                .use_keyed_state(
+                    SharedString::from(format!("edit-focus-{}", comment.id)),
+                    cx,
+                    |_, cx| cx.focus_handle(),
+                )
+                .read(cx)
+                .clone();
+            ThreadElement::edit_box(
+                EditBox {
+                    colors,
+                    comment_id: &comment.id,
+                    on_action: on.action,
+                    on_comment_edit: on.comment_edit,
+                    ui,
+                    focus: &edit_focus,
+                    is_saving,
+                },
+                text,
+            )
+        }
+        None => MarkdownView::new(body_key, parsed_markdown(comment.shown_body()))
+            .on_lines(commented_lines)
+            .into_any_element(),
+    };
+    let hidden_notice = hidden.and_then(|hidden| {
+        hidden_text_notice(
+            &colors,
+            SharedString::from(format!("hidden-text-{}", comment.id)),
+            hidden,
+        )
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(colors.sizes.space.s1)
+        .child(header)
+        .children(hidden_notice.map(|notice| div().pl(colors.sizes.space.s4).child(notice)))
+        .child(div().pl(colors.sizes.space.s4).child(content))
+}
+
 fn avatar(colors: &Colors, comment: &ThreadComment, cx: &mut App) -> AnyElement {
     author_avatar(
         colors,
@@ -968,7 +1139,7 @@ const AVATAR_SIZE: f32 = 20.;
 const AGENT_PERSON_SIZE: f32 = 10.;
 
 /// A line that says the thread is waiting on the host, with the dot that breathes while it waits.
-fn busy_line(colors: &Colors, text: &'static str) -> gpui::Div {
+pub(super) fn busy_line(colors: &Colors, text: &'static str) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -1079,132 +1250,34 @@ impl RenderOnce for ThreadElement {
                     .iter()
                     .enumerate()
                     .map(|(index, comment)| {
-                        let being_edited = self.edits.get(&comment.id);
-                        let header = div()
-                            .flex()
-                            .items_center()
-                            .gap(colors.sizes.space.s2)
-                            .child(avatar(&colors, comment, cx))
-                            .child(
-                                div()
-                                    .with_text_size(colors.sizes.text.body)
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .when(comment.is_by_agent(), |name| {
-                                        name.text_color(colors.accent)
-                                    })
-                                    .child(comment.shown_author()),
-                            )
-                            .children((comment.by_viewer && being_edited.is_none()).then(|| {
-                                let (on_comment_edit, comment_id) =
-                                    (Rc::clone(&self.on_comment_edit), comment.id.clone());
-                                let edit_focus = window.use_keyed_state(
-                                    SharedString::from(format!("edit-focus-{}", comment.id)),
-                                    cx,
-                                    |_, cx| cx.focus_handle(),
-                                );
-                                icon_button(
-                                    &colors,
-                                    SharedString::from(format!("edit-{}", comment.id)),
-                                    ButtonKind::Ghost,
-                                    ButtonSize::Small,
-                                    Icon::Pencil,
-                                    "Edit your comment",
-                                )
-                                .on_click(move |_, window, cx| {
-                                    on_comment_edit(&comment_id, ReplyDraftChange::Open, cx);
-                                    let handle = edit_focus.read(cx).clone();
-                                    window.focus(&handle, cx);
-                                })
-                            }))
-                            .children(
-                                (comment.by_viewer && being_edited.is_none())
-                                    .then(|| {
-                                        Self::delete_control(DeleteControl {
-                                            colors,
-                                            comment_id: &comment.id,
-                                            is_asked: self.view.delete_asked.as_ref()
-                                                == Some(&comment.id),
-                                            on_question: &self.on_delete_question,
-                                            on_action: &self.on_action,
-                                            ui: &ui,
-                                            is_busy,
-                                        })
-                                    })
-                                    .flatten(),
-                            )
-                            .children(
-                                (self.can_ask_agent
-                                    && self.view.can_hand_to_agent.contains(&comment.id))
-                                .then(|| {
-                                    let (on_hand_to_agent, comment_id) =
-                                        (Rc::clone(&self.on_hand_to_agent), comment.id.clone());
-                                    small_button(
-                                        &colors,
-                                        SharedString::from(format!("hand-to-agent-{}", comment.id)),
-                                        ButtonKind::Ghost,
-                                        Icon::Sparkles,
-                                        "Hand to agent",
-                                    )
-                                    .tooltip(tooltip(|_| {
-                                        "Your agent handles this comment: it makes the change or answers on the thread. Text the PR's page hides is left out."
-                                            .into()
-                                    }))
-                                    .on_click(move |_, _, cx| on_hand_to_agent(&comment_id, cx))
-                                }),
-                            )
-                            .when(on_host && self.can_react, |row| {
-                                row.child(Self::reactions(
-                                    &colors,
-                                    comment,
-                                    &ui,
-                                    &reaction_on_action,
-                                    cx,
-                                ))
-                            });
-                        let content = match being_edited {
-                            Some(text) => {
-                                let edit_focus = window
-                                    .use_keyed_state(
-                                        SharedString::from(format!("edit-focus-{}", comment.id)),
-                                        cx,
-                                        |_, cx| cx.focus_handle(),
-                                    )
-                                    .read(cx)
-                                    .clone();
-                                Self::edit_box(
-                                    EditBox {
-                                        colors,
-                                        comment_id: &comment.id,
-                                        on_action: &self.on_action,
-                                        on_comment_edit: &self.on_comment_edit,
-                                        ui: &ui,
-                                        focus: &edit_focus,
-                                        is_saving: saving_edit.as_ref() == Some(&comment.id),
-                                    },
-                                    text,
-                                )
-                            }
-                            None => MarkdownView::new(
-                                format!("thread-{id}-{index}"),
-                                parsed_markdown(comment.shown_body()),
-                            )
-                            .on_lines(Arc::clone(&self.view.commented_lines))
-                            .into_any_element(),
-                        };
-                        let hidden_notice = self.view.hidden_text.get(&comment.id).and_then(|hidden| {
-                            hidden_text_notice(
-                                &colors,
-                                SharedString::from(format!("hidden-text-{}", comment.id)),
-                                hidden,
-                            )
-                        });
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(colors.sizes.space.s1)
-                            .child(header)
-                            .children(hidden_notice.map(|notice| div().pl(colors.sizes.space.s4).child(notice)))
-                            .child(div().pl(colors.sizes.space.s4).child(content))
+                        comment_block(
+                            CommentBlock {
+                                colors,
+                                comment,
+                                kind_chip: None,
+                                being_edited: self.edits.get(&comment.id).map(String::as_str),
+                                may_delete: comment.by_viewer,
+                                is_delete_asked: self.view.delete_asked.as_ref()
+                                    == Some(&comment.id),
+                                may_hand_to_agent: self.can_ask_agent
+                                    && self.view.can_hand_to_agent.contains(&comment.id),
+                                may_react: on_host && self.can_react,
+                                body_key: format!("thread-{id}-{index}"),
+                                commented_lines: Arc::clone(&self.view.commented_lines),
+                                hidden: self.view.hidden_text.get(&comment.id),
+                                is_busy,
+                                is_saving: saving_edit.as_ref() == Some(&comment.id),
+                                ui: &ui,
+                                on: CommentCallbacks {
+                                    comment_edit: &self.on_comment_edit,
+                                    delete_question: &self.on_delete_question,
+                                    action: &reaction_on_action,
+                                    hand_to_agent: &self.on_hand_to_agent,
+                                },
+                            },
+                            window,
+                            cx,
+                        )
                     }),
             )
         });
@@ -1273,6 +1346,7 @@ impl RenderOnce for ThreadElement {
                         ReplyBox {
                             colors,
                             thread_id: &id,
+                            in_conversation: false,
                             can_reply_now,
                             can_ask_agent,
                             sending,

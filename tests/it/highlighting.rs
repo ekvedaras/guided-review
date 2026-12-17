@@ -182,6 +182,8 @@ fn other_common_languages_are_coloured_too() {
     repo.write("a.sh", "echo a\n");
     repo.write("a.yml", "a: 1\n");
     repo.write("a.js", "let a = 1;\n");
+    repo.write("a.zsh", "echo a\n");
+    repo.write("a.md", "a\n");
     let base = repo.commit("base");
     repo.write("a.json", "{\"key\": \"value\"}\n");
     repo.write("a.rs", "fn a() { let x = 1; }\n");
@@ -189,6 +191,8 @@ fn other_common_languages_are_coloured_too() {
     repo.write("a.sh", "echo \"b\"\n");
     repo.write("a.yml", "a: \"b\"\n");
     repo.write("a.js", "let a = \"b\";\n");
+    repo.write("a.zsh", "echo \"b\"\n");
+    repo.write("a.md", "# Orders\n");
     let head = repo.commit("head");
     let (mut review, source) = open_review(&repo, &base, &head);
 
@@ -224,6 +228,109 @@ fn python_go_and_sql_files_are_coloured() {
     assert!(python.contains(&("\"b\"", Capture::String)), "{python:?}");
     assert!(go.contains(&("var", Capture::Keyword)), "{go:?}");
     assert!(sql.contains(&("SELECT", Capture::Keyword)), "{sql:?}");
+}
+
+#[test]
+fn a_script_without_an_extension_is_coloured_by_its_shebang() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("bin/restock", "#!/usr/bin/env python3\ntotal = 1\n");
+    repo.write("bin/deploy", "#!/bin/bash\necho a\n");
+    let base = repo.commit("base");
+    repo.write("bin/restock", "#!/usr/bin/env python3\ntotal = \"b\"\n");
+    repo.write("bin/deploy", "#!/bin/bash\necho \"b\"\n");
+    let head = repo.commit("head");
+    let (mut review, source) = open_review(&repo, &base, &head);
+
+    highlighted(&mut review, &source);
+
+    let all = lines(&review);
+    let python = captures_in(line_with(&all, Side::Head, "total = "));
+    let bash = captures_in(line_with(&all, Side::Head, "echo"));
+    assert!(python.contains(&("\"b\"", Capture::String)), "{python:?}");
+    assert!(!bash.is_empty(), "{bash:?}");
+}
+
+#[test]
+fn a_yaml_steps_run_script_is_coloured_as_shell() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("ci.yml", "steps:\n  restock:\n    run: echo a\n");
+    let base = repo.commit("base");
+    repo.write(
+        "ci.yml",
+        "steps:\n  restock:\n    run: |\n      set -euo pipefail\n      echo \"$cart\"\n",
+    );
+    let head = repo.commit("head");
+    let (mut review, source) = open_review(&repo, &base, &head);
+
+    highlighted(&mut review, &source);
+
+    let all = lines(&review);
+    for needle in ["set -euo", "echo"] {
+        let script = captures_in(line_with(&all, Side::Head, needle));
+        assert!(
+            script
+                .iter()
+                .any(|(_, capture)| *capture != Capture::String),
+            "{script:?}"
+        );
+    }
+}
+
+#[test]
+fn a_one_line_yaml_run_is_coloured_as_shell_quoted_or_not() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("flow.yml", "steps:\n  a:\n    run: echo a\n");
+    let base = repo.commit("base");
+    repo.write(
+        "flow.yml",
+        "steps:\n  plain:\n    run: rm -rf \"${steps.cart}\"\n  single:\n    run: '\"$SHOP_DIR/bin/restock\" \"${brief.day}\" skip'\n  double:\n    run: \"restock --day \\\"$DAY\\\"\"\n",
+    );
+    let head = repo.commit("head");
+    let (mut review, source) = open_review(&repo, &base, &head);
+
+    highlighted(&mut review, &source);
+
+    let all = lines(&review);
+    for needle in ["rm -rf", "bin/restock", "restock --day"] {
+        let script = captures_in(line_with(&all, Side::Head, needle));
+        assert!(
+            script.iter().any(|(text, capture)| {
+                !matches!(
+                    capture,
+                    Capture::String
+                        | Capture::StringSpecial
+                        | Capture::Property
+                        | Capture::Punctuation
+                        | Capture::PunctuationDelimiter
+                ) && !text.contains("run")
+            }),
+            "{needle}: {script:?}"
+        );
+    }
+}
+
+#[test]
+fn markdown_shows_its_markup_and_colours_a_fence_in_its_language() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("notes.md", "# Cart\n");
+    let base = repo.commit("base");
+    repo.write(
+        "notes.md",
+        "# Cart\n\nA **total** in `cents`, *rounded*.\n\n```json\n{\"total\": 42}\n```\n",
+    );
+    let head = repo.commit("head");
+    let (mut review, source) = open_review(&repo, &base, &head);
+
+    highlighted(&mut review, &source);
+
+    let all = lines(&review);
+    let prose = captures_in(line_with(&all, Side::Head, "A **total"));
+    let json = captures_in(line_with(&all, Side::Head, "42"));
+    assert!(prose.contains(&("total", Capture::Strong)), "{prose:?}");
+    assert!(prose.contains(&("rounded", Capture::Emphasis)), "{prose:?}");
+    assert!(prose.contains(&("cents", Capture::String)), "{prose:?}");
+    assert!(json.contains(&("42", Capture::Number)), "{json:?}");
+    assert!(json.contains(&("\"total\"", Capture::String)), "{json:?}");
 }
 
 #[test]

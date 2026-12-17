@@ -525,25 +525,17 @@ fn an_idle_agent_gets_the_oldest_hand_off_as_a_self_contained_message() {
 }
 
 #[test]
-fn a_busy_agent_keeps_the_hand_offs_queued_and_the_second_waits_for_the_first_to_be_done() {
+fn a_busy_agent_is_sent_the_first_hand_off_to_queue_and_the_second_waits_for_it_to_start() {
     let pull = Pull::new();
     let mut host = pull.host();
     let mut review = asked_twice(&pull, &mut host);
     let busy = Arc::new(FakeTourAgent::new().with_terminal("t1", Some(PR), AgentStatus::Working));
 
-    pull.deliver(&mut review, &agents_of(&busy));
-
-    assert_eq!(busy.calls(), []);
-    assert_eq!(
-        states(&review),
-        [HandOffState::Queued, HandOffState::Queued]
-    );
-    let idle = Arc::new(FakeTourAgent::new().with_terminal("t1", Some(PR), AgentStatus::Idle));
     for _ in 0..2 {
-        agent_is(&mut review, AgentStatus::Idle);
-        pull.deliver(&mut review, &agents_of(&idle));
+        pull.deliver(&mut review, &agents_of(&busy));
     }
-    let sent: Vec<bool> = idle
+
+    let sent: Vec<bool> = busy
         .calls()
         .into_iter()
         .map(|call| match call {
@@ -554,7 +546,11 @@ fn a_busy_agent_keeps_the_hand_offs_queued_and_the_second_waits_for_the_first_to
     assert_eq!(
         sent,
         [true],
-        "the agent works on the first, so the second is refused"
+        "only the first goes before the agent starts on it"
+    );
+    assert_eq!(
+        states(&review),
+        [HandOffState::Delivered, HandOffState::Queued]
     );
 }
 
@@ -573,7 +569,7 @@ fn an_agent_waiting_for_the_reviewer_is_never_sent_to() {
 }
 
 #[test]
-fn with_no_agent_for_the_pr_one_is_started_and_the_hand_off_goes_once_it_is_idle() {
+fn with_no_agent_for_the_pr_one_is_started_and_the_hand_off_goes_once_it_works() {
     let pull = Pull::new();
     let mut host = pull.host();
     let mut review = asked_twice(&pull, &mut host);
@@ -610,10 +606,7 @@ fn with_no_agent_for_the_pr_one_is_started_and_the_hand_off_goes_once_it_is_idle
     assert_eq!(states(&review)[0], HandOffState::Queued);
     agent_is(&mut review, AgentStatus::Working);
     pull.deliver(&mut review, &agents);
-    assert_eq!(fake.calls().len(), 1, "the new agent is working, not asked");
-    fake.set_status("t100", AgentStatus::Idle);
-    agent_is(&mut review, AgentStatus::Idle);
-    pull.deliver(&mut review, &agents);
+    assert_eq!(fake.calls().len(), 2, "the working agent queues it");
     assert_eq!(states(&review)[0], HandOffState::Delivered);
 }
 
@@ -666,7 +659,8 @@ fn a_delivery_due_while_one_runs_is_dropped_and_the_next_one_waits_for_a_new_rea
     let pull = Pull::new();
     let mut host = pull.host();
     let mut review = asked_twice(&pull, &mut host);
-    let busy = Arc::new(FakeTourAgent::new().with_terminal("t1", Some(PR), AgentStatus::Working));
+    let busy =
+        Arc::new(FakeTourAgent::new().with_terminal("t1", Some(PR), AgentStatus::WaitingForYou));
     let agents = agents_of(&busy);
     let now = Instant::now();
     let [first] = <[Work; 1]>::try_from(review.due_work(now)).ok().unwrap();

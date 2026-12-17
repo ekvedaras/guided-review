@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::cancel::Cancel;
 use super::capability::{Capability, HostCapabilities};
 use super::comments::{CommentPlace, SendMode};
+use super::conversation::{Conversation, EntryKind};
 use super::host_outage::OutageCause;
 use super::merging::{MergeChange, Merging};
 use super::pr_origin::PullRequestOrigin;
@@ -186,6 +187,28 @@ pub trait ReviewThreadsPort: Send + Sync {
     fn delete_comment(&self, comment_id: &CommentId) -> Result<(), HostError>;
 }
 
+/// The PR's conversation, and what the viewer says in it. A comment there is posted at once: it is
+/// never part of a review.
+pub trait ConversationPort: Send + Sync {
+    fn conversation(&self, pr: &PullRequestUrl) -> Result<Conversation, HostError>;
+
+    fn comment_on_conversation(
+        &self,
+        pr: &PullRequestUrl,
+        body: &str,
+    ) -> Result<CommentId, HostError>;
+
+    /// Replaces the text of one of the viewer's own comments, or of a review they sent.
+    fn edit_conversation_entry(
+        &self,
+        comment_id: &CommentId,
+        kind: EntryKind,
+        body: &str,
+    ) -> Result<(), HostError>;
+
+    fn delete_conversation_comment(&self, comment_id: &CommentId) -> Result<(), HostError>;
+}
+
 /// The viewer's own review: what it holds so far, new comments, and sending it.
 pub trait ReviewWritesPort: Send + Sync {
     /// Whether the viewer has a pending review on the PR, one made here or on the web.
@@ -246,6 +269,7 @@ pub trait CodeHost:
     + PullRequestStatusPort
     + RelevantPullRequestsPort
     + ReviewThreadsPort
+    + ConversationPort
     + ReviewWritesPort
 {
     /// GitHub's "viewed" checkbox per changed file. GitLab keeps it in the browser only.

@@ -156,6 +156,22 @@ impl<'a> Builder<'a> {
                 description: review.pr_description().map(Arc::new),
             })));
         self.finding_rows_of_the_whole_change();
+        self.conversation_rows();
+    }
+
+    fn conversation_rows(&mut self) {
+        let Some((entries, draft)) = self.review.conversation_views() else {
+            return;
+        };
+        self.rows.push(PageRow::ConversationHeading(entries.len()));
+        self.rows.extend(
+            entries
+                .into_iter()
+                .map(|entry| PageRow::ConversationEntry(Arc::new(entry))),
+        );
+        self.rows.push(PageRow::ConversationComposer {
+            text_lines: draft.map(line_count),
+        });
     }
 
     /// What the AI review found about the change as a whole, under the first screen's text.
@@ -174,6 +190,7 @@ impl<'a> Builder<'a> {
         self.rows
             .push(PageRow::Overview(Arc::new(self.review.overview_page())));
         self.finding_rows_of_the_whole_change();
+        self.conversation_rows();
     }
 
     /// A file screen is a step page with no text: its toolbar, the file's boxes, the way on.
@@ -202,8 +219,10 @@ impl<'a> Builder<'a> {
         } else {
             DiffShown::Full
         };
-        let after_code = self.hang_threads_and_comments(page.threads);
+        let mut after_code = self.hang_threads_and_comments(page.threads);
         for block in FileBlock::group(page.pieces) {
+            let file_threads = after_code.take_file_comments(&block.path);
+            self.rows.extend(file_threads);
             if !self.holds_file_comments(&block) {
                 let on_file = self.under_lines.take_whole_file(&block.path);
                 self.hang(on_file);
@@ -297,8 +316,10 @@ impl<'a> Builder<'a> {
         } else {
             DiffShown::Full
         };
-        let after_code = self.hang_threads_and_comments(page.threads);
+        let mut after_code = self.hang_threads_and_comments(page.threads);
         for block in FileBlock::group(page.pieces) {
+            let file_threads = after_code.take_file_comments(&block.path);
+            self.rows.extend(file_threads);
             let screen = Screen::Step(id.clone());
             let fold = BoxFold {
                 is_folded: review.is_box_folded(&screen, &block.path),
@@ -806,6 +827,21 @@ fn finding_row(
 struct AfterCode {
     threads: Vec<ThreadView>,
     findings: Vec<FindingView>,
+}
+
+impl AfterCode {
+    /// The threads about the whole file at `path`: they go above its box, where its Comment on file
+    /// button is, not after the code of the screen.
+    fn take_file_comments(&mut self, path: &FilePath) -> Vec<PageRow> {
+        let (on_file, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.threads)
+            .into_iter()
+            .partition(|view| view.thread.is_file_comment && view.thread.path == *path);
+        self.threads = rest;
+        on_file
+            .into_iter()
+            .map(|view| thread_row(view, ThreadRowPlace::AfterCode))
+            .collect()
+    }
 }
 
 /// What hangs under a row of code, in this order: threads, findings, queued comments, comment boxes.

@@ -119,6 +119,15 @@ impl ChangeInView {
     /// How far to scroll to bring the unseen part of a change taller than the view nearer, a
     /// step that leaves a fifth of the view for the reader to keep their place. A change that fits
     /// the view is moved on from, not scrolled.
+    /// A step of the page past the screen's first or last change: the view less the fifth kept.
+    fn page_step(self, way: Way) -> f32 {
+        let step = self.view_height * 4.0 / 5.0;
+        match way {
+            Way::Next => step,
+            Way::Previous => -step,
+        }
+    }
+
     fn unseen_scroll(self, way: Way) -> Option<f32> {
         if self.bottom - self.top <= self.view_height {
             return None;
@@ -222,7 +231,8 @@ impl Review {
     }
 
     /// `Down`: scrolls through a focused change taller than the view until its end shows, then
-    /// focuses the next change; at the last one it does nothing.
+    /// focuses the next change; past the last one it scrolls the page, so the rest of the file and
+    /// the screen's end can be reached by keys.
     pub fn read_down(&mut self, focused: Option<ChangeInView>) -> ReadStep {
         self.read(Way::Next, focused)
     }
@@ -246,10 +256,12 @@ impl Review {
             Way::Next => at.checked_add(1),
             Way::Previous => at.checked_sub(1),
         };
-        target
-            .and_then(|target| page.changes().get(target))
-            .map(|change| self.focus(change))
-            .map_or(ReadStep::Nothing, ReadStep::Focused)
+        match target.and_then(|target| page.changes().get(target)) {
+            Some(change) => ReadStep::Focused(self.focus(change)),
+            None => focused.map_or(ReadStep::Nothing, |view| {
+                ReadStep::Scroll(view.page_step(way))
+            }),
+        }
     }
 
     /// What the palette can do on the open screen, with the toggles of the focused change's file.

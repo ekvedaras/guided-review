@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
 mod blade;
+mod yaml_scripts;
 
 use crate::code_source::{CodeSource, FileAt, FileStatus};
 use crate::file_path::FilePath;
@@ -40,10 +41,14 @@ pub enum Capture {
     Variable,
     VariableBuiltin,
     VariableParameter,
+    /// Markup: drawn in the text colour, in bold, italic or struck through.
+    Strong,
+    Emphasis,
+    Strikethrough,
 }
 
 impl Capture {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 27] = [
         Self::Attribute,
         Self::Comment,
         Self::Constant,
@@ -68,6 +73,9 @@ impl Capture {
         Self::Variable,
         Self::VariableBuiltin,
         Self::VariableParameter,
+        Self::Strong,
+        Self::Emphasis,
+        Self::Strikethrough,
     ];
 
     /// The name the grammars' highlight queries use.
@@ -97,6 +105,9 @@ impl Capture {
             Self::Variable => "variable",
             Self::VariableBuiltin => "variable.builtin",
             Self::VariableParameter => "variable.parameter",
+            Self::Strong => "strong",
+            Self::Emphasis => "emphasis",
+            Self::Strikethrough => "strikethrough",
         }
     }
 }
@@ -182,6 +193,9 @@ enum HighlightLanguage {
     Python,
     Go,
     Sql,
+    Markdown,
+    /// The text inside a Markdown block, which the Markdown grammar hands on.
+    MarkdownInline,
 }
 
 impl HighlightLanguage {
@@ -199,13 +213,49 @@ impl HighlightLanguage {
             "css" => Some(Self::Css),
             "html" | "htm" => Some(Self::Html),
             "rs" => Some(Self::Rust),
-            "sh" | "bash" => Some(Self::Bash),
+            "sh" | "bash" | "zsh" => Some(Self::Bash),
             "yml" | "yaml" => Some(Self::Yaml),
             "py" | "pyi" => Some(Self::Python),
             "go" => Some(Self::Go),
             "sql" => Some(Self::Sql),
+            "md" | "markdown" => Some(Self::Markdown),
             _ => None,
         }
+    }
+
+    /// A script without an extension names its interpreter on its first line instead:
+    /// `#!/usr/bin/env python3`, `#!/bin/bash`.
+    fn for_file(path: &str, source: &str) -> Option<Self> {
+        Self::for_path(path).or_else(|| Self::for_shebang(source))
+    }
+
+    fn for_shebang(source: &str) -> Option<Self> {
+        let line = source.lines().next()?.strip_prefix("#!")?;
+        let mut words = line.split_whitespace();
+        let program = words.next()?.rsplit('/').next()?;
+        let interpreter = if program == "env" {
+            words.find(|word| !word.starts_with('-') && !word.contains('='))?
+        } else {
+            program
+        };
+        match interpreter.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.') {
+            "python" | "pypy" => Some(Self::Python),
+            "sh" | "bash" | "zsh" | "dash" | "ksh" => Some(Self::Bash),
+            "node" | "nodejs" | "deno" | "bun" => Some(Self::JavaScript),
+            "ts-node" | "tsx" => Some(Self::TypeScript),
+            "php" => Some(Self::Php),
+            _ => None,
+        }
+    }
+
+    /// Only a file without an extension may name its language on its first line.
+    fn may_have_shebang(path: &str) -> bool {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        !name.contains('.')
+    }
+
+    fn injected(name: &str) -> Option<&'static HighlightConfiguration> {
+        Self::for_fence(name).and_then(Self::configuration)
     }
 
     /// The names code fences use: a file extension or the language's own name.
@@ -218,6 +268,8 @@ impl HighlightLanguage {
             "rust" => "rs",
             "python" => "py",
             "golang" => "go",
+            "markdown" => "md",
+            "markdown_inline" => return Some(Self::MarkdownInline),
             "blade" => "blade.php",
             other => return Self::for_path(&format!("snippet.{other}")),
         };
@@ -228,14 +280,19 @@ impl HighlightLanguage {
     fn highlight(self, source: &str) -> Option<Vec<Vec<Span>>> {
         match self {
             Self::Blade => highlight_blade(source),
-            _ => Some(highlight_file(self.configuration()?, source)),
+            Self::Yaml => highlight_yaml(source),
+            _ => Some(highlight_file(
+                self.configuration()?,
+                source,
+                &Self::injected,
+            )),
         }
     }
 
     /// Compiling a language's queries takes milliseconds, so each is compiled once, on first use, and shared.
     /// Blade is drawn with the HTML configuration.
     fn configuration(self) -> Option<&'static HighlightConfiguration> {
-        const COMPILED_LANGUAGES: [HighlightLanguage; 13] = [
+        const COMPILED_LANGUAGES: [HighlightLanguage; 15] = [
             HighlightLanguage::Php,
             HighlightLanguage::TypeScript,
             HighlightLanguage::Tsx,
@@ -249,6 +306,8 @@ impl HighlightLanguage {
             HighlightLanguage::Python,
             HighlightLanguage::Go,
             HighlightLanguage::Sql,
+            HighlightLanguage::Markdown,
+            HighlightLanguage::MarkdownInline,
         ];
         static COMPILED: [OnceLock<Option<HighlightConfiguration>>; COMPILED_LANGUAGES.len()] =
             [const { OnceLock::new() }; COMPILED_LANGUAGES.len()];
@@ -350,7 +409,7 @@ impl HighlightLanguage {
                 "yaml",
                 tree_sitter_yaml::LANGUAGE.into(),
                 tree_sitter_yaml::HIGHLIGHTS_QUERY.to_owned(),
-                "",
+                include_str!("../../queries/yaml/injections.scm"),
                 "",
             ),
             Self::Python => (
@@ -374,6 +433,20 @@ impl HighlightLanguage {
                 "",
                 "",
             ),
+            Self::Markdown => (
+                "markdown",
+                tree_sitter_md::LANGUAGE.into(),
+                include_str!("../../queries/markdown/highlights.scm").to_owned(),
+                include_str!("../../queries/markdown/injections.scm"),
+                "",
+            ),
+            Self::MarkdownInline => (
+                "markdown_inline",
+                tree_sitter_md::INLINE_LANGUAGE.into(),
+                include_str!("../../queries/markdown/inline.scm").to_owned(),
+                "",
+                "",
+            ),
         };
         let mut configuration =
             HighlightConfiguration::new(language, name, &highlights, injections, locals)
@@ -388,10 +461,22 @@ impl HighlightLanguage {
     }
 }
 
+/// The configuration of a language a file names inside itself, as YAML names shell for a step's `run`.
+type Injected<'a> = &'a dyn Fn(&str) -> Option<&'static HighlightConfiguration>;
+
+/// For a part coloured on its own, which names no other language inside it.
+fn no_injections(_: &str) -> Option<&'static HighlightConfiguration> {
+    None
+}
+
 /// Spans per line of a whole file. Whole files, because a PHP fragment is read as HTML
 /// and a multi-line string or comment is only coloured right with the lines around it.
-fn highlight_file(configuration: &HighlightConfiguration, source: &str) -> Vec<Vec<Span>> {
-    split_into_lines(source, &highlight_ranges(configuration, source))
+fn highlight_file(
+    configuration: &HighlightConfiguration,
+    source: &str,
+    injected: Injected,
+) -> Vec<Vec<Span>> {
+    split_into_lines(source, &highlight_ranges(configuration, source, injected))
 }
 
 /// A Blade file is HTML with Blade parts and PHP in them, each part coloured by its own grammar.
@@ -402,15 +487,68 @@ fn highlight_blade(source: &str) -> Option<Vec<Vec<Span>>> {
     Some(split_into_lines(source, &ranges))
 }
 
+/// YAML with each quoted step script coloured as shell between its quotes.
+fn highlight_yaml(source: &str) -> Option<Vec<Vec<Span>>> {
+    let yaml = HighlightLanguage::Yaml.configuration()?;
+    let shell = HighlightLanguage::Bash.configuration()?;
+    let scripts = yaml_scripts::quoted_scripts(source);
+    let mut ranges: Vec<(Range<usize>, Capture)> =
+        highlight_ranges(yaml, source, &HighlightLanguage::injected)
+            .into_iter()
+            .flat_map(|(range, capture)| {
+                outside(range, &scripts)
+                    .into_iter()
+                    .map(move |part| (part, capture))
+            })
+            .collect();
+    for script in &scripts {
+        let Some(text) = source.get(script.clone()) else {
+            continue;
+        };
+        ranges.extend(
+            highlight_ranges(shell, text, &no_injections)
+                .into_iter()
+                .map(|(range, capture)| {
+                    (
+                        range.start + script.start..range.end + script.start,
+                        capture,
+                    )
+                }),
+        );
+    }
+    ranges.sort_by_key(|(range, _)| range.start);
+    Some(split_into_lines(source, &ranges))
+}
+
+/// The parts of `range` that no script covers.
+fn outside(range: Range<usize>, scripts: &[Range<usize>]) -> Vec<Range<usize>> {
+    let mut parts = vec![range];
+    for script in scripts {
+        parts = parts
+            .into_iter()
+            .flat_map(|part| {
+                [
+                    part.start..part.end.min(script.start),
+                    part.start.max(script.end)..part.end,
+                ]
+            })
+            .filter(|part| !part.is_empty())
+            .collect();
+    }
+    parts
+}
+
 /// The innermost capture of every coloured stretch, in source order.
 fn highlight_ranges(
     configuration: &HighlightConfiguration,
     source: &str,
+    injected: Injected,
 ) -> Vec<(Range<usize>, Capture)> {
     let mut ranges = Vec::new();
     let mut highlighter = Highlighter::new();
-    let Ok(events) = highlighter.highlight(configuration, source.as_bytes(), None, None, |_| None)
-    else {
+    let Ok(events) = highlighter.highlight(configuration, source.as_bytes(), None, None, |name| {
+        injected(name)
+    }) else {
         return ranges;
     };
     let mut open: Vec<usize> = Vec::new();
@@ -497,7 +635,10 @@ impl HighlightRequest {
                 });
             }
         }
-        targets.retain(|target| HighlightLanguage::for_path(target.path.as_str()).is_some());
+        targets.retain(|target| {
+            HighlightLanguage::for_path(target.path.as_str()).is_some()
+                || HighlightLanguage::may_have_shebang(target.path.as_str())
+        });
         Self {
             base: base.clone(),
             head: head.clone(),
@@ -520,10 +661,10 @@ impl HighlightRequest {
         let mut base = HashMap::new();
         let mut head = HashMap::new();
         for target in &self.targets {
-            let Some(language) = HighlightLanguage::for_path(target.path.as_str()) else {
+            let Ok(text) = source.file_at(&target.sha, &target.path) else {
                 continue;
             };
-            let Ok(text) = source.file_at(&target.sha, &target.path) else {
+            let Some(language) = HighlightLanguage::for_file(target.path.as_str(), &text) else {
                 continue;
             };
             let Some(lines) = language.highlight(&text) else {
@@ -572,7 +713,7 @@ impl Highlights {
 /// Spans per line of a whole file, read in the context of all its lines; `None` for a file the
 /// highlighter has no language for.
 pub fn highlight_file_lines(path: &str, source: &str) -> Option<Vec<Vec<Span>>> {
-    HighlightLanguage::for_path(path)?.highlight(source)
+    HighlightLanguage::for_file(path, source)?.highlight(source)
 }
 
 /// Spans per line of a code fence in a comment. A language we cannot colour gives plain lines.
