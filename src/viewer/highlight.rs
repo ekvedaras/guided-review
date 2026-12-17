@@ -241,6 +241,10 @@ impl HighlightLanguage {
         !name.contains('.')
     }
 
+    fn injected(name: &str) -> Option<&'static HighlightConfiguration> {
+        Self::for_fence(name).and_then(Self::configuration)
+    }
+
     /// The names code fences use: a file extension or the language's own name.
     fn for_fence(language: &str) -> Option<Self> {
         let extension = match language.to_ascii_lowercase().as_str() {
@@ -262,7 +266,11 @@ impl HighlightLanguage {
     fn highlight(self, source: &str) -> Option<Vec<Vec<Span>>> {
         match self {
             Self::Blade => highlight_blade(source),
-            _ => Some(highlight_file(self.configuration()?, source)),
+            _ => Some(highlight_file(
+                self.configuration()?,
+                source,
+                &Self::injected,
+            )),
         }
     }
 
@@ -385,7 +393,7 @@ impl HighlightLanguage {
                 "yaml",
                 tree_sitter_yaml::LANGUAGE.into(),
                 tree_sitter_yaml::HIGHLIGHTS_QUERY.to_owned(),
-                "",
+                include_str!("../../queries/yaml/injections.scm"),
                 "",
             ),
             Self::Python => (
@@ -430,10 +438,22 @@ impl HighlightLanguage {
     }
 }
 
+/// The configuration of a language a file names inside itself, as YAML names shell for a step's `run`.
+type Injected<'a> = &'a dyn Fn(&str) -> Option<&'static HighlightConfiguration>;
+
+/// For a part coloured on its own, which names no other language inside it.
+fn no_injections(_: &str) -> Option<&'static HighlightConfiguration> {
+    None
+}
+
 /// Spans per line of a whole file. Whole files, because a PHP fragment is read as HTML
 /// and a multi-line string or comment is only coloured right with the lines around it.
-fn highlight_file(configuration: &HighlightConfiguration, source: &str) -> Vec<Vec<Span>> {
-    split_into_lines(source, &highlight_ranges(configuration, source))
+fn highlight_file(
+    configuration: &HighlightConfiguration,
+    source: &str,
+    injected: Injected,
+) -> Vec<Vec<Span>> {
+    split_into_lines(source, &highlight_ranges(configuration, source, injected))
 }
 
 /// A Blade file is HTML with Blade parts and PHP in them, each part coloured by its own grammar.
@@ -448,11 +468,13 @@ fn highlight_blade(source: &str) -> Option<Vec<Vec<Span>>> {
 fn highlight_ranges(
     configuration: &HighlightConfiguration,
     source: &str,
+    injected: Injected,
 ) -> Vec<(Range<usize>, Capture)> {
     let mut ranges = Vec::new();
     let mut highlighter = Highlighter::new();
-    let Ok(events) = highlighter.highlight(configuration, source.as_bytes(), None, None, |_| None)
-    else {
+    let Ok(events) = highlighter.highlight(configuration, source.as_bytes(), None, None, |name| {
+        injected(name)
+    }) else {
         return ranges;
     };
     let mut open: Vec<usize> = Vec::new();

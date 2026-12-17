@@ -251,6 +251,32 @@ fn a_script_without_an_extension_is_coloured_by_its_shebang() {
 }
 
 #[test]
+fn a_yaml_steps_run_script_is_coloured_as_shell() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("ci.yml", "steps:\n  restock:\n    run: echo a\n");
+    let base = repo.commit("base");
+    repo.write(
+        "ci.yml",
+        "steps:\n  restock:\n    run: |\n      set -euo pipefail\n      echo \"$cart\"\n",
+    );
+    let head = repo.commit("head");
+    let (mut review, source) = open_review(&repo, &base, &head);
+
+    highlighted(&mut review, &source);
+
+    let all = lines(&review);
+    for needle in ["set -euo", "echo"] {
+        let script = captures_in(line_with(&all, Side::Head, needle));
+        assert!(
+            script
+                .iter()
+                .any(|(_, capture)| *capture != Capture::String),
+            "{script:?}"
+        );
+    }
+}
+
+#[test]
 fn python_go_and_sql_code_fences_are_coloured() {
     for (fence, code) in [
         ("python", "total = 1"),

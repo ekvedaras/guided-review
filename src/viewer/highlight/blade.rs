@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use tree_sitter_highlight::HighlightConfiguration;
 
-use super::{Capture, highlight_ranges};
+use super::{Capture, highlight_ranges, no_injections};
 
 /// No Blade grammar exists for tree-sitter 0.27, so a Blade file is read in two layers: its Blade
 /// parts are found here by scanning, and what is left over is plain HTML for the HTML grammar.
@@ -32,7 +32,7 @@ impl PhpCode {
         };
         let standalone = format!("{}{inner}{}", self.opening, self.closing);
         let shift = self.opening.len();
-        highlight_ranges(php, &standalone)
+        highlight_ranges(php, &standalone, &no_injections)
             .into_iter()
             .filter(|(range, _)| range.start >= shift && range.end <= shift + inner.len())
             .map(|(range, capture)| {
@@ -62,7 +62,7 @@ impl BladeScan {
         html: &HighlightConfiguration,
         php: &HighlightConfiguration,
     ) -> Vec<(Range<usize>, Capture)> {
-        let mut ranges = highlight_ranges(html, &self.html_only(source));
+        let mut ranges = highlight_ranges(html, &self.html_only(source), &no_injections);
         ranges.extend(self.marks.iter().cloned());
         for code in &self.php {
             ranges.extend(code.coloured(source, php));
