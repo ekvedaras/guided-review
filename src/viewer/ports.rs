@@ -14,7 +14,7 @@ use super::pr_reviewers::PullRequestReviews;
 use super::pr_status::{PrStatus, Readiness};
 use super::reactions::{Reaction, ReactionChange};
 use super::related_issues::{IssueDetails, PullRequestIssues};
-use super::relevant_prs::RelevantPullRequests;
+use super::relevant_prs::{RelevantPullRequest, RelevantPullRequests};
 use super::review_thread::{CommentId, ReviewThread, ThreadId};
 use crate::code_source::CodeSource;
 use crate::file_path::FilePath;
@@ -70,6 +70,10 @@ pub trait RelevantPullRequestsPort: Send + Sync {
     /// Every open PR that involves the viewer or asks one of their teams for a review, newest
     /// update first, one entry per PR url.
     fn relevant_pull_requests(&self) -> Result<RelevantPullRequests, HostError>;
+
+    /// Open PRs of anyone that `words` find in the viewer's own repos and their organisations' repos,
+    /// best match first, for a PR the reviewer has nothing to do with yet.
+    fn search_pull_requests(&self, words: &str) -> Result<Vec<RelevantPullRequest>, HostError>;
 }
 
 pub trait ViewedFilesPort: Send + Sync {

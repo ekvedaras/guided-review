@@ -145,12 +145,14 @@ enum Scene {
     SettingsCodeLook,
     BoxRead,
     HiddenScope,
+    /// The switcher searched everyone's PRs, as the words typed matched none of the reviewer's own.
+    PrSwitcherEveryone,
     /// A station card whose state is still being worked: icon tile, name, shimmering state and buttons on one line.
     StationWorking,
 }
 
 impl Scene {
-    const ALL: [Self; 90] = [
+    const ALL: [Self; 91] = [
         Self::Settings,
         Self::SettingsCodeLook,
         Self::StationWorking,
@@ -241,6 +243,7 @@ impl Scene {
         Self::SideBySideWrapped,
         Self::BoxRead,
         Self::HiddenScope,
+        Self::PrSwitcherEveryone,
     ];
 
     fn file_name(self) -> &'static str {
@@ -334,6 +337,7 @@ impl Scene {
             Self::SettingsCodeLook => "107-settings-code-look",
             Self::BoxRead => "108-box-read",
             Self::HiddenScope => "112-hidden-scope",
+            Self::PrSwitcherEveryone => "113-pr-switcher-everyone",
             Self::StationWorking => "109-station-working",
         }
     }
@@ -1048,6 +1052,10 @@ impl OneStepLayout {
                 self.pr_switcher
                     .update(cx, |switcher, cx| switcher.open_at_end(window, cx));
             }
+            Scene::PrSwitcherEveryone => self.pr_switcher.update(cx, |switcher, cx| {
+                switcher.open(window, cx);
+                switcher.stage_query("refunds", cx);
+            }),
             Scene::FinishReview => {
                 self.session.update(cx, |session, cx| {
                     session.type_in(
@@ -1575,7 +1583,7 @@ impl OneStepLayout {
             | Scene::JumpPaletteScrolled => self
                 .jump
                 .update(cx, |palette, cx| palette.close(window, cx)),
-            Scene::PrSwitcher | Scene::PrSwitcherEnd => self
+            Scene::PrSwitcher | Scene::PrSwitcherEnd | Scene::PrSwitcherEveryone => self
                 .pr_switcher
                 .update(cx, |switcher, cx| switcher.close(window, cx)),
             Scene::StationWorking => {

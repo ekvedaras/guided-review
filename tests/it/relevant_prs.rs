@@ -124,6 +124,48 @@ fn at_most_ten_teams_are_searched_and_the_rest_are_named_as_left_out() {
     assert_eq!(relevant.teams_left_out, ["acme/team11", "acme/team12"]);
 }
 
+const OWNERS: &str = r#"{"data":{"viewer":{"login":"ana","organizations":{"nodes":[{"login":"acme"},{"login":"umbrella"}]}}}}"#;
+
+fn found_node(url: &str, author: &str) -> String {
+    format!(
+        r#"{{"number":1,"url":"{url}","title":"Add the cart","isDraft":false,"updatedAt":"2026-11-06T07:00:00Z","author":{{"login":"{author}","avatarUrl":null}},"reviewRequests":{{"nodes":[]}}}}"#
+    )
+}
+
+#[test]
+fn a_search_of_everyones_prs_reads_the_open_prs_of_the_viewers_repos_and_organisations() {
+    let found = format!(
+        r#"{{"data":{{"search":{{"nodes":[{},{},{{}}]}}}}}}"#,
+        found_node("https://github.com/acme/shop/pull/9", "bob"),
+        found_node("https://github.com/ana/notes/pull/2", "ana"),
+    );
+    let (url, asked) = serve_graphql(vec![OWNERS.into(), found]);
+
+    let found = GitHub::at(&url).search_pull_requests(" cart ").unwrap();
+
+    assert_eq!(
+        searches_asked(&asked.lock().unwrap()[1]),
+        ["cart is:open is:pr archived:false user:ana org:acme org:umbrella"]
+    );
+    let listed: Vec<_> = found
+        .iter()
+        .map(|pr| (pr.url.to_string(), pr.why_listed))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (
+                "https://github.com/acme/shop/pull/9".to_owned(),
+                WhyListed::Found
+            ),
+            (
+                "https://github.com/ana/notes/pull/2".to_owned(),
+                WhyListed::Mine
+            ),
+        ]
+    );
+}
+
 #[test]
 fn without_a_token_the_list_is_refused_with_the_reason() {
     let error = GitHub::without_token_at("http://127.0.0.1:1")

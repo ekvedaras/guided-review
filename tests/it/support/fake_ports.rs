@@ -36,10 +36,10 @@ use guided_review::viewer::{
     OutageCause, PictureUploadPort, PrStatus, PullOfBranch, PullRequestDescriptionPort,
     PullRequestIssues, PullRequestOrigin, PullRequestOriginPort, PullRequestReactionsPort,
     PullRequestReviews, PullRequestStatusPort, PullsOfBranchPort, Reaction, ReactionChange,
-    ReactionCount, Readiness, RelevantPullRequests, RelevantPullRequestsPort, Resolution,
-    ReviewOutcome, ReviewThread, ReviewThreadsPort, ReviewVerdict, ReviewWritesPort, Reviewer,
-    SendMode, Side, Stance, Standing, SubmittedReview, ThreadComment, ThreadId, Viewed, ViewedFile,
-    ViewedFilesPort, ViewedState, Whose,
+    ReactionCount, Readiness, RelevantPullRequest, RelevantPullRequests, RelevantPullRequestsPort,
+    Resolution, ReviewOutcome, ReviewThread, ReviewThreadsPort, ReviewVerdict, ReviewWritesPort,
+    Reviewer, SendMode, Side, Stance, Standing, SubmittedReview, ThreadComment, ThreadId, Viewed,
+    ViewedFile, ViewedFilesPort, ViewedState, Whose,
 };
 
 /// What the app core sent out: what it asked of GitHub.
@@ -870,6 +870,10 @@ impl RelevantPullRequestsPort for FakeHost {
             return Err(answered_with_an_error());
         }
         Ok(self.relevant.lock().unwrap().clone())
+    }
+
+    fn search_pull_requests(&self, _words: &str) -> Result<Vec<RelevantPullRequest>, HostError> {
+        Ok(Vec::new())
     }
 }
 

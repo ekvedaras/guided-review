@@ -219,6 +219,42 @@ impl HostPicturePort for SamplePictures {
 pub struct SamplePullRequests;
 
 impl RelevantPullRequestsPort for SamplePullRequests {
+    /// Two PRs of others, whatever the words.
+    fn search_pull_requests(&self, _words: &str) -> Result<Vec<RelevantPullRequest>, HostError> {
+        let found = [
+            (
+                "acme/shop",
+                57,
+                "Payments: refunds go back to the card they came from",
+                "noor",
+            ),
+            (
+                "acme/shop",
+                51,
+                "Payments page shows the fee before the total",
+                "sam",
+            ),
+        ];
+        Ok(found
+            .into_iter()
+            .filter_map(|(repo, number, title, author)| {
+                Some(RelevantPullRequest {
+                    url: format!("https://github.com/{repo}/pull/{number}")
+                        .parse()
+                        .ok()?,
+                    title: title.to_owned(),
+                    author: PrAuthor {
+                        login: author.into(),
+                        avatar_url: None,
+                    },
+                    is_draft: false,
+                    updated_at: "2026-11-04T09:00:00Z".to_owned(),
+                    why_listed: WhyListed::Found,
+                })
+            })
+            .collect())
+    }
+
     fn relevant_pull_requests(&self) -> Result<RelevantPullRequests, HostError> {
         const OURS: &str = "ekvedaras/guided-review";
         const STOREFRONT: &str = "acme/storefront-checkout-and-payments-gateway";

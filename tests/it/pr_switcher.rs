@@ -75,6 +75,81 @@ fn visible_urls(switcher: &PrSwitcher) -> Vec<String> {
         .collect()
 }
 
+const SHOP_40: &str = "https://github.com/acme/shop/pull/40";
+
+fn found(switcher: &mut PrSwitcher, words: &str, home: &Path) {
+    let found = vec![
+        relevant(SHOP_7, "Add checkout", "alice", WhyListed::Found),
+        relevant(SHOP_40, "Add payments", "carol", WhyListed::Found),
+    ];
+    switcher.searching(words);
+    switcher.found(words, Ok(found), &folders_in(home));
+}
+
+#[test]
+fn words_none_of_your_rows_match_turn_on_the_search_of_everyones_prs() {
+    let home = TempDir::new().unwrap();
+    let mut switcher = loaded(&three_pull_requests(), home.path());
+
+    switcher.filter("checkout");
+    assert!(!switcher.searches_everyone());
+    assert_eq!(switcher.search_wanted(), None);
+
+    switcher.filter("payments");
+    assert!(switcher.searches_everyone());
+    assert_eq!(switcher.search_wanted().as_deref(), Some("payments"));
+}
+
+#[test]
+fn words_your_rows_hold_only_as_scattered_letters_turn_on_the_search_of_everyones_prs() {
+    let home = TempDir::new().unwrap();
+    let mut switcher = loaded(&three_pull_requests(), home.path());
+
+    switcher.filter("fxfd");
+
+    assert_eq!(visible_urls(&switcher), [BLOG_7]);
+    assert!(switcher.searches_everyone());
+}
+
+#[test]
+fn found_prs_join_their_repo_after_yours_and_one_you_have_shows_once() {
+    let home = TempDir::new().unwrap();
+    let mut switcher = loaded(&three_pull_requests(), home.path());
+    switcher.toggle_everyone();
+    switcher.filter("add");
+
+    found(&mut switcher, "add", home.path());
+
+    assert_eq!(visible_urls(&switcher), [SHOP_7, SHOP_40]);
+    assert_eq!(switcher.search_wanted(), None);
+}
+
+#[test]
+fn an_answer_for_words_no_longer_typed_is_dropped() {
+    let home = TempDir::new().unwrap();
+    let mut switcher = loaded(&three_pull_requests(), home.path());
+    switcher.toggle_everyone();
+    switcher.filter("pay");
+
+    found(&mut switcher, "pa", home.path());
+
+    assert_eq!(visible_urls(&switcher), Vec::<String>::new());
+    assert_eq!(switcher.search_wanted().as_deref(), Some("pay"));
+}
+
+#[test]
+fn turning_the_search_of_everyones_prs_off_leaves_only_yours() {
+    let home = TempDir::new().unwrap();
+    let mut switcher = loaded(&three_pull_requests(), home.path());
+    switcher.filter("add");
+    switcher.toggle_everyone();
+    found(&mut switcher, "add", home.path());
+
+    switcher.toggle_everyone();
+
+    assert_eq!(visible_urls(&switcher), [SHOP_7]);
+}
+
 #[test]
 fn a_row_carries_what_the_reviewer_needs_to_pick_without_opening() {
     let home = home_with_tour_of(API_31);

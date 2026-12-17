@@ -34,6 +34,7 @@ enum RememberedWhy {
     Mine,
     ReviewRequested,
     Involved,
+    Found,
 }
 
 impl RememberedPullRequestsFile {
@@ -88,6 +89,7 @@ impl RememberedPullRequestsFile {
                         RememberedWhy::Mine => WhyListed::Mine,
                         RememberedWhy::ReviewRequested => WhyListed::ReviewRequested,
                         RememberedWhy::Involved => WhyListed::Involved,
+                        RememberedWhy::Found => WhyListed::Found,
                     },
                 })
             })
@@ -108,6 +110,7 @@ impl RememberedPullRequestsFile {
                     WhyListed::Mine => RememberedWhy::Mine,
                     WhyListed::ReviewRequested => RememberedWhy::ReviewRequested,
                     WhyListed::Involved => RememberedWhy::Involved,
+                    WhyListed::Found => RememberedWhy::Found,
                 },
             })
             .collect();

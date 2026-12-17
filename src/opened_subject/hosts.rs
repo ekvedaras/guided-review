@@ -9,7 +9,7 @@ use crate::pull_request::{HostSite, HostedRepo, PullRequestUrl};
 use crate::review_subject::{BranchName, LocalChangeSet, ReviewSubject};
 use crate::viewer::{
     CodeHost, HostError, HostPicturePort, NoHost, PullOfBranch, PullsOfBranchPort,
-    RelevantPullRequests, RelevantPullRequestsPort,
+    RelevantPullRequest, RelevantPullRequests, RelevantPullRequestsPort,
 };
 
 pub fn adapter_of(host: HostSite) -> Arc<dyn CodeHost> {
@@ -105,6 +105,12 @@ impl RelevantPullRequestsPort for EveryHost {
     fn relevant_pull_requests(&self) -> Result<RelevantPullRequests, HostError> {
         RelevantPullRequests::merged(
             HostSite::ALL.map(|host| self.adapter(host).relevant_pull_requests()),
+        )
+    }
+
+    fn search_pull_requests(&self, words: &str) -> Result<Vec<RelevantPullRequest>, HostError> {
+        RelevantPullRequest::found_on_every_host(
+            HostSite::ALL.map(|host| self.adapter(host).search_pull_requests(words)),
         )
     }
 }

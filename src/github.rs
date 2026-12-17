@@ -44,6 +44,8 @@ pub struct GitHub {
     pull_request_ids: Arc<Mutex<HashMap<String, String>>>,
     /// The viewer's teams change rarely, so they are read once per app run.
     viewer_teams: Arc<Mutex<Option<Vec<String>>>>,
+    /// Likewise the viewer's login and organisations, whose repos a search of everyone's PRs reads.
+    viewer_owners: Arc<Mutex<Option<Vec<String>>>>,
 }
 
 mod conversation;
@@ -145,6 +147,7 @@ impl GitHub {
                 gh: PathBuf::from("gh"),
                 pull_request_ids: Arc::default(),
                 viewer_teams: Arc::default(),
+                viewer_owners: Arc::default(),
             },
         }
     }
@@ -165,6 +168,7 @@ impl GitHub {
             gh: PathBuf::from("gh"),
             pull_request_ids: Arc::default(),
             viewer_teams: Arc::default(),
+            viewer_owners: Arc::default(),
         }
     }
 

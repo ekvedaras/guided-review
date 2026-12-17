@@ -39,6 +39,30 @@ impl RelevantPullRequests {
     }
 }
 
+impl RelevantPullRequest {
+    /// What a search found on every code host, one host's after the other's. A host that fails is
+    /// left out, as in `RelevantPullRequests::merged`.
+    pub fn found_on_every_host<E>(
+        answers: impl IntoIterator<Item = Result<Vec<Self>, E>>,
+    ) -> Result<Vec<Self>, E> {
+        let mut found: Option<Vec<Self>> = None;
+        let mut first_error = None;
+        for answer in answers {
+            match answer {
+                Ok(listed) => found.get_or_insert_with(Vec::new).extend(listed),
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        match (found, first_error) {
+            (Some(found), _) => Ok(found),
+            (None, Some(error)) => Err(error),
+            (None, None) => Ok(Vec::new()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelevantPullRequest {
     pub url: PullRequestUrl,
@@ -58,4 +82,6 @@ pub enum WhyListed {
     ReviewRequested,
     /// The viewer is in it some other way: reviewed, commented, assigned or mentioned.
     Involved,
+    /// Someone else's, found by a search of everyone's pull requests.
+    Found,
 }
