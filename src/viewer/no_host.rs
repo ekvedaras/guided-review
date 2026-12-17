@@ -11,7 +11,7 @@ use super::pr_origin::PullRequestOrigin;
 use super::pr_reviewers::PullRequestReviews;
 use super::pr_status::{PrStatus, Readiness};
 use super::related_issues::PullRequestIssues;
-use super::relevant_prs::RelevantPullRequests;
+use super::relevant_prs::{RelevantPullRequest, RelevantPullRequests};
 use super::review_thread::{CommentId, ReviewThread, ThreadId};
 use crate::code_source::CodeSource;
 use crate::pull_request::{ChangeTips, HostedRepo, PullRequestUrl, RepoName};
@@ -117,6 +117,10 @@ impl HostedCodePort for NoHost {
 
 impl RelevantPullRequestsPort for NoHost {
     fn relevant_pull_requests(&self) -> Result<RelevantPullRequests, HostError> {
+        refused()
+    }
+
+    fn search_pull_requests(&self, _words: &str) -> Result<Vec<RelevantPullRequest>, HostError> {
         refused()
     }
 }

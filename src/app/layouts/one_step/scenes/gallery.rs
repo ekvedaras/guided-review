@@ -28,7 +28,9 @@ const SAMPLE_MARKDOWN: &str = "A note with `inline code`, a [link](https://examp
 - the first point\n- a second, longer point that wraps onto another line when the card is narrow\n\n\
 > A quote from the PR description.\n\n\
 ```rust\nfn total(order: &Order) -> Money {\n    order.lines.iter().map(Line::price).sum()\n}\n```\n\n\
-<details><summary>More detail</summary>\n\nHidden until opened.\n\n</details>\n\n---\n\n1. numbered\n2. items";
+<details><summary>More detail</summary>\n\nHidden until opened.\n\n</details>\n\n---\n\n1. numbered\n2. items\n\n\
+| Before | After |\n|---|---|\n\
+| ![Before](https://github.com/user-attachments/assets/sample-before) | ![After](https://github.com/user-attachments/assets/sample-after) |";
 
 pub fn gallery(colors: &Colors) -> AnyElement {
     div()

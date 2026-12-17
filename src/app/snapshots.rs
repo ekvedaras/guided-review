@@ -22,9 +22,9 @@ use crate::pull_request::PullRequestUrl;
 use crate::review_subject::ReviewSubject;
 use crate::viewer::HoveredName;
 use crate::viewer::{
-    AgentLinkOff, AgentStatus, AppAgent, HostError, LiveTerminal, PrAuthor, RelevantPullRequest,
-    RelevantPullRequests, RelevantPullRequestsPort, ReviewAgentStart, SendOutcome, TerminalId,
-    TourAgentPort, TourAgentStart, WhyListed,
+    AgentLinkOff, AgentStatus, AppAgent, HostError, HostPicturePort, LiveTerminal, PrAuthor,
+    RelevantPullRequest, RelevantPullRequests, RelevantPullRequestsPort, ReviewAgentStart,
+    SendOutcome, TerminalId, TourAgentPort, TourAgentStart, WhyListed,
 };
 
 const FOLDER_ENV: &str = "GUIDED_REVIEW_SNAPSHOTS";
@@ -193,11 +193,68 @@ pub struct StagedGallery(pub bool);
 
 impl Global for StagedGallery {}
 
+/// Where the gallery's screenshots are said to be kept: a picture there is one of the app's icons,
+/// so a run fetches nothing.
+pub const SAMPLE_PICTURES: &str = "https://github.com/user-attachments/assets/sample-";
+
+pub struct SamplePictures;
+
+impl HostPicturePort for SamplePictures {
+    fn stores(&self, url: &str) -> bool {
+        url.starts_with(SAMPLE_PICTURES)
+    }
+
+    fn picture(&self, url: &str) -> anyhow::Result<Vec<u8>> {
+        let picture: &[u8] = if url.ends_with("after") {
+            include_bytes!("../../assets/app-icon-dark.png")
+        } else {
+            include_bytes!("../../assets/app-icon-light.png")
+        };
+        Ok(picture.to_vec())
+    }
+}
+
 /// A fixed list of PRs for the switcher's pictures: this repo's own, and made-up ones on `acme` repos with a
 /// long repo name, long titles and drafts. The reviewer's real list may hold private repos.
 pub struct SamplePullRequests;
 
 impl RelevantPullRequestsPort for SamplePullRequests {
+    /// Two PRs of others, whatever the words.
+    fn search_pull_requests(&self, _words: &str) -> Result<Vec<RelevantPullRequest>, HostError> {
+        let found = [
+            (
+                "acme/shop",
+                57,
+                "Payments: refunds go back to the card they came from",
+                "noor",
+            ),
+            (
+                "acme/shop",
+                51,
+                "Payments page shows the fee before the total",
+                "sam",
+            ),
+        ];
+        Ok(found
+            .into_iter()
+            .filter_map(|(repo, number, title, author)| {
+                Some(RelevantPullRequest {
+                    url: format!("https://github.com/{repo}/pull/{number}")
+                        .parse()
+                        .ok()?,
+                    title: title.to_owned(),
+                    author: PrAuthor {
+                        login: author.into(),
+                        avatar_url: None,
+                    },
+                    is_draft: false,
+                    updated_at: "2026-11-04T09:00:00Z".to_owned(),
+                    why_listed: WhyListed::Found,
+                })
+            })
+            .collect())
+    }
+
     fn relevant_pull_requests(&self) -> Result<RelevantPullRequests, HostError> {
         const OURS: &str = "ekvedaras/guided-review";
         const STOREFRONT: &str = "acme/storefront-checkout-and-payments-gateway";

@@ -1,13 +1,13 @@
 use crate::app::components::palette::WithTextSize;
 use crate::app_folders::AppFolders;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, FontWeight, Global,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
+    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, px,
 };
 
 use crate::app::tour_writer;
@@ -57,6 +57,9 @@ const HEADING_HEIGHT: Pixels = px(34.);
 /// Room under the last row, so it does not touch the footer.
 const END_GAP: Pixels = px(8.);
 const ROW_HEIGHT: Pixels = px(56.);
+/// Everyone's PRs are searched once typing stops this long, not on every letter.
+const SEARCH_PAUSE: Duration = Duration::from_millis(350);
+const SEARCHING_EVERYONE: &str = "Searching everyone's pull requests...";
 const LEAD_SIZE: f32 = 30.;
 
 /// What the switcher needs from the app: where the list comes from, and how to ask the app to show
@@ -158,6 +161,8 @@ pub struct PrSwitcherView {
     focus: FocusHandle,
     owner_focus: FocusHandle,
     _list_changes: Subscription,
+    /// The search of everyone's PRs waiting for typing to stop; a new one replaces it.
+    search: Option<Task<()>>,
     /// A snapshot scene keeps the last row selected as the rows come in.
     #[cfg(feature = "snapshots")]
     staged_at_end: bool,
@@ -229,6 +234,7 @@ impl ShownRow {
                             WhyListed::Mine => "mine",
                             WhyListed::ReviewRequested => "review requested",
                             WhyListed::Involved => "involved",
+                            WhyListed::Found => "not yours",
                         }
                     )
                     .into(),
@@ -324,6 +330,7 @@ impl PrSwitcherView {
             focus: cx.focus_handle(),
             owner_focus,
             _list_changes: list_changes,
+            search: None,
             #[cfg(feature = "snapshots")]
             staged_at_end: false,
         };
@@ -344,10 +351,12 @@ impl PrSwitcherView {
             self.switching.active.clone(),
         );
         self.switching.list.update(cx, |list, cx| {
+            list.forget_search_of_everyone();
             list.filter("");
             list.check_tours(&folders, active.read(cx));
             list.select_active();
         });
+        self.search = None;
         self.refresh_shown(cx);
         self.scrolled.scroll_to_top();
         self.reveal_selected(cx);
@@ -402,6 +411,16 @@ impl PrSwitcherView {
                 cx.notify();
             }
         }
+    }
+
+    /// The list as it is after typing `query`, for a picture.
+    #[cfg(feature = "snapshots")]
+    pub fn stage_query(&mut self, query: &str, cx: &mut Context<Self>) {
+        query.clone_into(&mut self.query);
+        self.switching.list.update(cx, |list, _| list.filter(query));
+        self.search_everyone_soon(cx);
+        self.refresh_shown(cx);
+        cx.notify();
     }
 
     /// Opens it with the last row selected, which stays selected as the rows come in.
@@ -532,6 +551,52 @@ impl PrSwitcherView {
         .detach();
     }
 
+    /// Searches everyone's PRs for the words typed once typing stops, when they are not found yet.
+    fn search_everyone_soon(&mut self, cx: &mut Context<Self>) {
+        let Some(words) = self.switching.list.read(cx).search_wanted() else {
+            return;
+        };
+        let (list, active, folders, relevant) = (
+            self.switching.list.clone(),
+            self.switching.active.clone(),
+            self.switching.folders.clone(),
+            Arc::clone(&self.switching.relevant),
+        );
+        self.search = Some(cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(SEARCH_PAUSE).await;
+            let still_wanted = list.update(cx, |list, cx| {
+                let wanted = list.search_wanted().as_ref() == Some(&words);
+                if wanted {
+                    list.searching(&words);
+                    cx.notify();
+                }
+                wanted
+            });
+            if !still_wanted {
+                return;
+            }
+            let asked = words.clone();
+            let answer = cx
+                .background_executor()
+                .spawn(async move { relevant.search_pull_requests(&asked) })
+                .await;
+            list.update(cx, |list, cx| {
+                list.found(&words, answer, &folders);
+                list.check_tours(&folders, active.read(cx));
+                cx.notify();
+            });
+        }));
+    }
+
+    fn toggle_everyone(&mut self, cx: &mut Context<Self>) {
+        self.switching
+            .list
+            .update(cx, |list, _| list.toggle_everyone());
+        self.search_everyone_soon(cx);
+        self.refresh_shown(cx);
+        cx.notify();
+    }
+
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
             "down" => self.switching.list.update(cx, |list, _| list.select_next()),
@@ -539,6 +604,11 @@ impl PrSwitcherView {
                 .switching
                 .list
                 .update(cx, |list, _| list.select_previous()),
+            "tab" => {
+                self.toggle_everyone(cx);
+                cx.stop_propagation();
+                return;
+            }
             _ => return,
         }
         self.reveal_selected(cx);
@@ -557,6 +627,7 @@ impl PrSwitcherView {
                         .update(cx, |list, _| list.filter(&query));
                     this.query = query;
                     this.refusal = None;
+                    this.search_everyone_soon(cx);
                     this.refresh_shown(cx);
                     this.scrolled.scroll_to_top();
                     cx.notify();
@@ -842,9 +913,14 @@ impl Render for PrSwitcherView {
             switcher.is_refreshing(),
             switcher.is_finding_local(),
         );
+        let (searches_everyone, is_searching_everyone) = (
+            switcher.searches_everyone(),
+            switcher.is_searching_everyone(),
+        );
         let busy: Vec<&str> = [
             (is_refreshing && !is_loading).then_some(REFRESHING.as_str()),
             is_finding_local.then_some("Looking in your folders..."),
+            is_searching_everyone.then_some(SEARCHING_EVERYONE),
         ]
         .into_iter()
         .flatten()
@@ -853,6 +929,8 @@ impl Render for PrSwitcherView {
         let sticky = self.sticky_heading(&colors).filter(|_| overflows);
         let empty_text = if is_loading {
             LOADING.as_str()
+        } else if is_searching_everyone {
+            SEARCHING_EVERYONE
         } else {
             "No pull request matches."
         };
@@ -927,6 +1005,7 @@ impl Render for PrSwitcherView {
                             ))
                             .child(key_hint(&colors, &[KeyLabel::Icon(Icon::Enter)], "open"))
                             .child(key_hint(&colors, &[KeyLabel::Text("esc")], "close"))
+                            .child(everyone_toggle(&colors, searches_everyone, cx))
                             .child(div().flex_1())
                             .when(!busy.is_empty(), |footer| footer.child(busy.join(" · "))),
                     ),
@@ -935,4 +1014,36 @@ impl Render for PrSwitcherView {
             ))
             .into_any_element()
     }
+}
+
+/// The checkbox that adds everyone's PRs to the list; it ticks itself when the reviewer's own list
+/// has no match.
+fn everyone_toggle(
+    colors: &Colors,
+    is_on: bool,
+    cx: &mut Context<PrSwitcherView>,
+) -> impl IntoElement {
+    div()
+        .id("pr-switcher-everyone")
+        .flex()
+        .items_center()
+        .gap(colors.sizes.space.s1p5)
+        .cursor_pointer()
+        .role(gpui::Role::CheckBox)
+        .aria_label("Search everyone's pull requests")
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_everyone(cx)))
+        .child(sized_icon(
+            if is_on {
+                Icon::CircleCheck
+            } else {
+                Icon::Square
+            },
+            if is_on {
+                colors.accent
+            } else {
+                colors.muted_text
+            },
+            px(14.),
+        ))
+        .child(key_hint(colors, &[KeyLabel::Text("tab")], "everyone's PRs"))
 }

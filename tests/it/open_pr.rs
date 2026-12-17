@@ -148,6 +148,34 @@ fn a_local_review_offers_open_pr_and_not_open_on_github() {
 }
 
 #[test]
+fn a_pr_review_copies_its_link_and_a_local_review_has_none_to_copy() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    let review = pr_review(&repo);
+    let local = Feature::with_work_in_progress().open();
+
+    assert!(offered(&review, PaletteAction::CopyPrLink));
+    assert!(!offered(&local.review, PaletteAction::CopyPrLink));
+    assert_eq!(
+        review.decide(Intent::CopyPrLink, WindowMoment::default()),
+        Effect::CopyPrLink("https://github.com/acme/shop/pull/7".parse().unwrap())
+    );
+    assert_eq!(
+        local
+            .review
+            .decide(Intent::CopyPrLink, WindowMoment::default()),
+        Effect::Nothing
+    );
+    assert_eq!(
+        PaletteAction::CopyPrLink.command(),
+        Some(Command::CopyPrLink)
+    );
+    assert_eq!(
+        Command::CopyPrLink.default_chords()[0].keystroke(),
+        "shift-g"
+    );
+}
+
+#[test]
 fn a_pr_review_offers_open_on_github_and_not_open_pr() {
     let repo = FixtureRepo::cloned_from("acme/shop");
     let review = pr_review(&repo);

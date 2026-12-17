@@ -86,6 +86,7 @@ pub enum Intent {
     /// A PR its base conflicts with: asks its tour agent to rebase the branch.
     AskToRebase,
     OpenOnHost,
+    CopyPrLink,
     /// The host's checks page of the PR.
     OpenChecksOnHost,
     /// A row of the title bar's check list, by its place in the list; the row past the last is the
@@ -134,6 +135,7 @@ impl From<PaletteAction> for Intent {
             PaletteAction::OpenPr => Self::OpenPr,
             PaletteAction::Rebase => Self::AskToRebase,
             PaletteAction::OpenOnHost(_) => Self::OpenOnHost,
+            PaletteAction::CopyPrLink => Self::CopyPrLink,
             PaletteAction::OpenIssue => Self::OpenIssue,
             PaletteAction::OpenChecksOnHost(_) => Self::OpenChecksOnHost,
             PaletteAction::ConvertToDraft | PaletteAction::MarkReadyForReview => Self::ToggleDraft,
@@ -184,6 +186,7 @@ pub enum Effect {
     /// Asks the PR's tour agent to rebase its branch.
     AskToRebase,
     OpenOnHost(PullRequestUrl),
+    CopyPrLink(PullRequestUrl),
     OpenChecksOnHost(PullRequestUrl),
     OpenIssue(IssueLink),
     /// The review is about several issues: the window lists them to pick one.
@@ -342,6 +345,7 @@ impl Intent {
             | Self::OpenPr
             | Self::AskToRebase
             | Self::OpenOnHost
+            | Self::CopyPrLink
             | Self::OpenChecksOnHost
             | Self::OpenCheck(_)
             | Self::OpenIssue
@@ -467,6 +471,10 @@ impl ReviewCore {
                 .subject()
                 .pull_request()
                 .map_or(Effect::Nothing, |pr| Effect::OpenOnHost(pr.clone())),
+            Intent::CopyPrLink => self
+                .subject()
+                .pull_request()
+                .map_or(Effect::Nothing, |pr| Effect::CopyPrLink(pr.clone())),
             Intent::OpenChecksOnHost => self
                 .subject()
                 .pull_request()

@@ -13,6 +13,8 @@ use crate::viewer::{
 
 const TEAM_SEARCH_LIMIT: usize = 10;
 const SEARCH_SIZE: u32 = 100;
+/// A search of everyone's PRs is read a screen at a time; more words narrow it.
+const FOUND_SIZE: u32 = 30;
 const OPEN_PRS: &str = "is:open is:pr archived:false";
 
 const TEAMS_QUERY: &str = "query {
@@ -22,6 +24,10 @@ const TEAMS_QUERY: &str = "query {
             nodes { teams(first: 50, role: MEMBER) { nodes { combinedSlug } } }
         }
     }
+}";
+
+const OWNERS_QUERY: &str = "query {
+    viewer { login organizations(first: 100) { nodes { login } } }
 }";
 
 const PULL_REQUEST_FIELDS: &str = "fragment pr on PullRequest {
@@ -122,31 +128,7 @@ impl RelevantPullRequestsPort for GitHub {
                 if by_url.contains_key(&json.url) {
                     continue;
                 }
-                let url = json
-                    .url
-                    .parse::<PullRequestUrl>()
-                    .with_context(|| format!("GitHub listed {}", json.url))?;
-                let why_listed = why_listed(&json, me, teams.as_slice());
-                by_url.insert(
-                    json.url,
-                    RelevantPullRequest {
-                        url,
-                        title: json.title,
-                        author: json.author.map_or_else(
-                            || PrAuthor {
-                                login: "ghost".into(),
-                                avatar_url: None,
-                            },
-                            |author| PrAuthor {
-                                login: author.login.into(),
-                                avatar_url: author.avatar_url.map(Into::into),
-                            },
-                        ),
-                        is_draft: json.is_draft,
-                        updated_at: json.updated_at,
-                        why_listed,
-                    },
-                );
+                by_url.insert(json.url.clone(), json.relevant_to(me, teams.as_slice())?);
             }
         }
         let mut pull_requests: Vec<_> = by_url.into_values().collect();
@@ -160,32 +142,133 @@ impl RelevantPullRequestsPort for GitHub {
             teams_left_out: left_out.to_vec(),
         })
     }
+
+    fn search_pull_requests(&self, words: &str) -> Result<Vec<RelevantPullRequest>, HostError> {
+        let owners = self.owners_of_viewer()?;
+        let me = owners.first().cloned().unwrap_or_default();
+        let scope: Vec<String> = owners
+            .iter()
+            .enumerate()
+            .map(|(index, owner)| {
+                let qualifier = if index == 0 { "user" } else { "org" };
+                format!("{qualifier}:{owner}")
+            })
+            .collect();
+        let search = format!("{} {OPEN_PRS} {}", words.trim(), scope.join(" "));
+        let query = format!(
+            "query($q: String!) {{ search(query: $q, type: ISSUE, first: {FOUND_SIZE}) {{ nodes {{ ...pr }} }} }} {PULL_REQUEST_FIELDS}"
+        );
+        let data = self
+            .graphql(&query, &serde_json::json!({ "q": search }))
+            .map_err(|error| error.context("could not search the pull requests"))?;
+        let mut found = Vec::new();
+        for node in at(&data, "/search/nodes").as_array().into_iter().flatten() {
+            let Ok(json) = PullRequestJson::deserialize(node) else {
+                continue;
+            };
+            found.push(json.found_by(&me)?);
+        }
+        Ok(found)
+    }
 }
 
-fn why_listed(pr: &PullRequestJson, me: &str, my_teams: &[String]) -> WhyListed {
-    if pr.author.as_ref().is_some_and(|author| author.login == me) {
-        return WhyListed::Mine;
+impl PullRequestJson {
+    /// A PR of the viewer's own list, and why it is on it.
+    fn relevant_to(self, me: &str, my_teams: &[String]) -> anyhow::Result<RelevantPullRequest> {
+        let why_listed = if self.is_by(me) {
+            WhyListed::Mine
+        } else if self.asks_for_review_of(me, my_teams) {
+            WhyListed::ReviewRequested
+        } else {
+            WhyListed::Involved
+        };
+        self.listed_as(why_listed)
     }
-    let asked_me_or_my_team = pr
-        .review_requests
-        .nodes
-        .iter()
-        .filter_map(|request| request.requested_reviewer.as_ref())
-        .any(|reviewer| {
-            reviewer.login.as_deref() == Some(me)
-                || reviewer
-                    .combined_slug
-                    .as_ref()
-                    .is_some_and(|slug| my_teams.contains(slug))
-        });
-    if asked_me_or_my_team {
-        WhyListed::ReviewRequested
-    } else {
-        WhyListed::Involved
+
+    /// A PR a search of everyone's found: the viewer's own, or someone else's.
+    fn found_by(self, me: &str) -> anyhow::Result<RelevantPullRequest> {
+        let why_listed = if self.is_by(me) {
+            WhyListed::Mine
+        } else {
+            WhyListed::Found
+        };
+        self.listed_as(why_listed)
+    }
+
+    fn is_by(&self, login: &str) -> bool {
+        self.author
+            .as_ref()
+            .is_some_and(|author| author.login == login)
+    }
+
+    fn asks_for_review_of(&self, me: &str, my_teams: &[String]) -> bool {
+        self.review_requests
+            .nodes
+            .iter()
+            .filter_map(|request| request.requested_reviewer.as_ref())
+            .any(|reviewer| {
+                reviewer.login.as_deref() == Some(me)
+                    || reviewer
+                        .combined_slug
+                        .as_ref()
+                        .is_some_and(|slug| my_teams.contains(slug))
+            })
+    }
+
+    fn listed_as(self, why_listed: WhyListed) -> anyhow::Result<RelevantPullRequest> {
+        let url = self
+            .url
+            .parse::<PullRequestUrl>()
+            .with_context(|| format!("GitHub listed {}", self.url))?;
+        Ok(RelevantPullRequest {
+            url,
+            title: self.title,
+            author: self.author.map_or_else(
+                || PrAuthor {
+                    login: "ghost".into(),
+                    avatar_url: None,
+                },
+                |author| PrAuthor {
+                    login: author.login.into(),
+                    avatar_url: author.avatar_url.map(Into::into),
+                },
+            ),
+            is_draft: self.is_draft,
+            updated_at: self.updated_at,
+            why_listed,
+        })
     }
 }
 
 impl GitHub {
+    /// The viewer's login, then the logins of their organisations, read from GitHub once per app run.
+    fn owners_of_viewer(&self) -> Result<Vec<String>, HostError> {
+        let mut known = self
+            .viewer_owners
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(owners) = known.as_ref() {
+            return Ok(owners.clone());
+        }
+        let data = self
+            .graphql(OWNERS_QUERY, &serde_json::Value::Null)
+            .map_err(|error| error.context("could not read your organisations from GitHub"))?;
+        let owners: Vec<String> = at(&data, "/viewer/login")
+            .as_str()
+            .into_iter()
+            .chain(
+                at(&data, "/viewer/organizations/nodes")
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|organization| at(organization, "/login").as_str()),
+            )
+            .map(str::to_owned)
+            .collect();
+        *known = Some(owners.clone());
+        Ok(owners)
+    }
+
     /// The teams the viewer is a member of, read from GitHub once per app run.
     fn teams_of_viewer(&self) -> Result<Vec<String>, HostError> {
         let mut known = self

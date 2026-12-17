@@ -77,14 +77,15 @@ use components::settings_panel::SettingsPanel;
 use components::shortcuts_sheet::ShortcutsSheet;
 use components::text_box;
 use layouts::one_step::{
-    AskToOpenPr, CloseWindow, Collaborators, CopySelection, FocusNextChange, FocusPreviousChange,
-    GoBack, GoDownSidebar, GoForward, GoToNextFinding, GoToNextUnread, GoUpSidebar, HistoryBack,
-    HistoryForward, KeptSession, MarkFindingFixed, OneStepLayout, OpenIssue, OpenPrOnHost,
-    ReadDown, ReadUp, RefreshTour, RunAiReview, ShowMoreAbove, ShowMoreBelow, ShowTourAgent,
-    ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead, ToggleCommentsList, ToggleDiffLayout,
-    ToggleDraft, ToggleFilesList, ToggleFindingsList, ToggleFold, ToggleJump, TogglePieceLabels,
-    TogglePrSwitcher, ToggleRead, ToggleRenderedView, ToggleSettings, ToggleShortcuts,
-    ToggleWhitespace, ToggleWrapLines, UpdateTour, WriteGuidedTour,
+    AskToOpenPr, CloseWindow, Collaborators, CopyPrLink, CopySelection, FocusNextChange,
+    FocusPreviousChange, GoBack, GoDownSidebar, GoForward, GoToNextFinding, GoToNextUnread,
+    GoUpSidebar, HistoryBack, HistoryForward, KeptSession, MarkFindingFixed, OneStepLayout,
+    OpenIssue, OpenPrOnHost, ReadDown, ReadUp, RefreshTour, RunAiReview, ShowMoreAbove,
+    ShowMoreBelow, ShowTourAgent, ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead,
+    ToggleCommentsList, ToggleDiffLayout, ToggleDraft, ToggleFilesList, ToggleFindingsList,
+    ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead, ToggleRenderedView,
+    ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines, UpdateTour,
+    WriteGuidedTour,
 };
 use review_session::TourWork;
 use settings_window::SettingsWindow;
@@ -145,7 +146,7 @@ pub fn serve(listener: AppListener, folders: AppFolders) {
         let remembered = AppStateFile::in_folders(&folders);
         let active = cx.new(|_| ActivePr::remembering_in(remembered));
         let hosts = Arc::new(EveryHost::from_env());
-        web_pictures::WebPictures::install(Arc::clone(&hosts) as Arc<dyn HostPicturePort>, cx);
+        web_pictures::WebPictures::install(picture_store(&hosts), cx);
         let switching = pr_switching(&requests_to_self, &folders, &hosts, active.clone(), cx);
         switching.refresh(cx);
         let review_agents = review_agent::agents_of(&switching);
@@ -260,6 +261,14 @@ fn head_branches(hosts: &Arc<EveryHost>) -> Arc<dyn PullsOfBranchPort> {
         return Arc::new(crate::viewer::NoHost::default());
     }
     Arc::clone(hosts) as Arc<dyn PullsOfBranchPort>
+}
+
+fn picture_store(hosts: &Arc<EveryHost>) -> Arc<dyn HostPicturePort> {
+    #[cfg(feature = "snapshots")]
+    if snapshots::is_on() {
+        return Arc::new(snapshots::SamplePictures);
+    }
+    Arc::clone(hosts) as Arc<dyn HostPicturePort>
 }
 
 fn relevant_pull_requests(hosts: &Arc<EveryHost>) -> Arc<dyn RelevantPullRequestsPort> {
@@ -1278,6 +1287,7 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
                 Command::CommentsList => Box::new(ToggleCommentsList),
                 Command::FilesList => Box::new(ToggleFilesList),
                 Command::OpenOnHost => Box::new(OpenPrOnHost),
+                Command::CopyPrLink => Box::new(CopyPrLink),
                 Command::OpenIssue => Box::new(OpenIssue),
                 Command::OpenPr => Box::new(AskToOpenPr),
                 Command::ShowTourAgent => Box::new(ShowTourAgent),

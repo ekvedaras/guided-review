@@ -4,7 +4,7 @@ use crate::pull_request::HostSite;
 use crate::review_subject::ReviewSubject;
 
 use super::active_pr::ActivePr;
-use super::fuzzy::SearchQuery;
+use super::fuzzy::{MatchKind, SearchQuery};
 use super::local_row::LocalRow;
 use super::ports::HostError;
 use super::relevant_prs::{RelevantPullRequest, RelevantPullRequests};
@@ -30,6 +30,26 @@ pub struct PrSwitcher {
     memory: Option<RememberedPullRequestsFile>,
     /// The list from last time could not be read, or this one could not be kept for next time.
     memory_problem: Option<String>,
+    everyone: EveryonesSearch,
+}
+
+/// The search of everyone's PRs, for one the reviewer has nothing to do with yet. Its rows follow
+/// the reviewer's own, each under its repo.
+#[derive(Default)]
+struct EveryonesSearch {
+    is_on: bool,
+    /// The words `rows` were found by.
+    found_by: String,
+    rows: Vec<SwitcherRow>,
+    state: SearchState,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum SearchState {
+    #[default]
+    Idle,
+    Searching(String),
+    Failed(String),
 }
 
 enum LoadState {
@@ -111,6 +131,7 @@ impl Default for PrSwitcher {
             is_finding_local: true,
             memory: None,
             memory_problem: None,
+            everyone: EveryonesSearch::default(),
         }
     }
 }
@@ -204,7 +225,12 @@ impl PrSwitcher {
     /// Looks for tours again, as one may have been written since the list loaded, and takes what the
     /// app knows beyond the disk: tours being written and agent replies not seen.
     pub fn check_tours(&mut self, folders: &AppFolders, active: &ActivePr) {
-        for row in self.pull_requests.iter_mut().chain(&mut self.local) {
+        for row in self
+            .pull_requests
+            .iter_mut()
+            .chain(&mut self.local)
+            .chain(&mut self.everyone.rows)
+        {
             row.tour = TourFact {
                 on_disk: ToursOnDisk::of(folders, &row.subject),
                 writing: active.writing_fact_of(&row.subject),
@@ -259,10 +285,29 @@ impl PrSwitcher {
         SearchQuery::new(&self.filter).highlights_in(parts)
     }
 
+    /// Words none of the reviewer's own rows hold turn the search of everyone's PRs on: their letters
+    /// scattered over a long title are no match the reviewer meant.
     pub fn filter(&mut self, text: &str) {
         text.clone_into(&mut self.filter);
+        if !text.trim().is_empty() && !self.own_rows_hold(text) {
+            self.everyone.is_on = true;
+        }
         self.apply_filter();
         self.selected = 0;
+    }
+
+    fn own_rows_hold(&self, words: &str) -> bool {
+        let own: Vec<&SwitcherRow> = self.pull_requests.iter().chain(&self.local).collect();
+        SearchQuery::new(words)
+            .scored(own, |row| row.searched.clone())
+            .iter()
+            .any(|(rank, _)| rank.kind() > MatchKind::Fuzzy)
+    }
+
+    /// The switcher opens on the reviewer's own list again.
+    pub fn forget_search_of_everyone(&mut self) {
+        self.everyone = EveryonesSearch::default();
+        self.apply_filter();
     }
 
     pub fn selected(&self) -> usize {
@@ -307,6 +352,9 @@ impl PrSwitcher {
     /// Something the reviewer should know about the list: the host could not be reached, or some
     /// teams were not searched.
     pub fn notice(&self) -> Option<String> {
+        if let SearchState::Failed(reason) = &self.everyone.state {
+            return Some(reason.clone());
+        }
         match &self.state {
             LoadState::Loading => self.memory_problem.clone(),
             LoadState::Failed(reason) => Some(reason.clone()),
@@ -371,15 +419,79 @@ impl PrSwitcher {
             .min(lines.len().saturating_sub(1))
     }
 
+    /// Whether the PRs of everyone are searched with the typed words, besides the reviewer's own.
+    pub fn searches_everyone(&self) -> bool {
+        self.everyone.is_on
+    }
+
+    pub fn toggle_everyone(&mut self) {
+        self.everyone.is_on = !self.everyone.is_on;
+        self.apply_filter();
+    }
+
+    /// The words to search everyone's PRs with now, when they are not searched or found yet. A
+    /// single letter finds too much to read.
+    pub fn search_wanted(&self) -> Option<String> {
+        let words = self.filter.trim();
+        let is_known = self.everyone.found_by == words
+            || self.everyone.state == SearchState::Searching(words.to_owned());
+        (self.everyone.is_on && words.chars().count() > 1 && !is_known).then(|| words.to_owned())
+    }
+
+    pub fn searching(&mut self, words: &str) {
+        self.everyone.state = SearchState::Searching(words.to_owned());
+    }
+
+    pub fn is_searching_everyone(&self) -> bool {
+        matches!(self.everyone.state, SearchState::Searching(_))
+    }
+
+    /// Takes what the search of `words` found; an answer for words no longer typed is dropped.
+    pub fn found(
+        &mut self,
+        words: &str,
+        answer: Result<Vec<RelevantPullRequest>, HostError>,
+        folders: &AppFolders,
+    ) {
+        if words != self.filter.trim() {
+            if self.everyone.state == SearchState::Searching(words.to_owned()) {
+                self.everyone.state = SearchState::Idle;
+            }
+            return;
+        }
+        let place = self.place();
+        match answer {
+            Ok(found) => {
+                self.everyone.state = SearchState::Idle;
+                self.everyone.rows = found
+                    .into_iter()
+                    .map(|pull_request| SwitcherRow::of_pull_request(pull_request, folders))
+                    .collect();
+            }
+            Err(error) => {
+                self.everyone.state = SearchState::Failed(format!(
+                    "Could not search everyone's pull requests: {error}"
+                ));
+                self.everyone.rows.clear();
+            }
+        }
+        words.clone_into(&mut self.everyone.found_by);
+        self.apply_filter();
+        self.keep(place);
+    }
+
     /// The rows the filter lets through, newest update first.
     pub fn visible(&self) -> impl Iterator<Item = &SwitcherRow> {
         self.visible.iter().filter_map(|&index| self.row_at(index))
     }
 
     fn row_at(&self, index: usize) -> Option<&SwitcherRow> {
+        let after_own = index.checked_sub(self.pull_requests.len());
+        let after_local = after_own.and_then(|index| index.checked_sub(self.local.len()));
         self.pull_requests
             .get(index)
-            .or_else(|| self.local.get(index.checked_sub(self.pull_requests.len())?))
+            .or_else(|| self.local.get(after_own?))
+            .or_else(|| self.everyone.rows.get(after_local?))
     }
 
     /// What picking the `nth` visible row does.
@@ -416,6 +528,25 @@ impl PrSwitcher {
         self.visible = ranked.into_iter().map(|(_, index)| index).collect();
     }
 
+    /// The indexes of the rows the search of everyone's PRs found for the words typed now, less those
+    /// the reviewer's own list has. The host matched them, so the filter does not narrow them again.
+    fn found_not_listed(&self) -> Vec<usize> {
+        let shown = self.everyone.is_on && self.everyone.found_by == self.filter.trim();
+        let first = self.pull_requests.len() + self.local.len();
+        self.everyone
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|_| shown)
+            .filter(|(_, row)| {
+                self.pull_requests
+                    .iter()
+                    .all(|own| own.subject != row.subject)
+            })
+            .map(|(index, _)| first + index)
+            .collect()
+    }
+
     fn apply_filter(&mut self) {
         let rows: Vec<(usize, &SwitcherRow)> = self
             .pull_requests
@@ -428,6 +559,7 @@ impl PrSwitcher {
             .into_iter()
             .map(|(index, _)| index)
             .collect();
+        self.visible.extend(self.found_not_listed());
         self.group_visible();
         let last = self.visible.len().saturating_sub(1);
         self.select(self.selected.min(last));

@@ -66,6 +66,7 @@ impl OneStepLayout {
                 .as_ref()
                 .map(|(label, _)| (ActionKey::Issue, label.clone())),
         );
+        present.extend(host.map(|_| (ActionKey::CopyLink, "Copy link".into())));
         present.extend(host.map(|host| (ActionKey::Host, host.name().into())));
         present.push((ActionKey::Jump, "Jump".into()));
         let window_width = window.viewport_size().width;
@@ -108,6 +109,19 @@ impl OneStepLayout {
             )
             .aria_label(format!("Open on {}", host.name()))
             .on_click(cx.listener(|this, _, window, cx| this.act(Intent::OpenOnHost, window, cx)))
+        });
+        let copy_link = host.map(|_| {
+            toolbar_action(
+                "title-bar-copy-link",
+                Icon::Copy,
+                "Copy link",
+                None,
+                Command::CopyPrLink,
+                form_of(ActionKey::CopyLink),
+                cx,
+            )
+            .aria_label("Copy the pull request's link")
+            .on_click(cx.listener(|this, _, window, cx| this.act(Intent::CopyPrLink, window, cx)))
         });
         let open_pr = review.can_open_pr().then(|| {
             toolbar_action(
@@ -269,6 +283,8 @@ impl OneStepLayout {
                 .map(|button| action(ActionKey::Issue, button.into_any_element())),
         );
         parts.extend(open_pr.map(|button| action(ActionKey::OpenPr, button.into_any_element())));
+        parts
+            .extend(copy_link.map(|button| action(ActionKey::CopyLink, button.into_any_element())));
         parts.extend(open_on_host.map(|button| action(ActionKey::Host, button.into_any_element())));
         let (roles, elements) = Part::split(parts);
         let drawn = Drawn {

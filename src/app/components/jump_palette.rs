@@ -148,6 +148,7 @@ fn action_icon(action: PaletteAction) -> Icon {
         PaletteAction::MarkDone => Icon::CircleCheck,
         PaletteAction::SendTasks => Icon::Send,
         PaletteAction::OpenOnHost(_) | PaletteAction::OpenChecksOnHost(_) => Icon::ExternalLink,
+        PaletteAction::CopyPrLink => Icon::Copy,
         PaletteAction::NextUnreadStep | PaletteAction::NextFinding | PaletteAction::OpenIssue => {
             Icon::CircleDot
         }

@@ -114,21 +114,44 @@ pub enum Block {
         width: u32,
         height: u32,
     },
-    /// A picture at a web address, where a block may stand. It shows where a code host's store
-    /// keeps it (`HostPictures`); anywhere else its alt text links to it.
+    /// A picture at a web address, where a block may stand or in a table cell. It shows where a code
+    /// host's store keeps it (`HostPictures`); anywhere else its alt text links to it.
     WebPicture {
         url: String,
         alt: String,
     },
 }
 
-/// A GitHub table: a header row and body rows of cells, each cell inline text.
+/// A GitHub table: a header row and body rows of cells.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Table {
     /// One per column, from the header's separator line (`:--`, `:-:`, `--:`).
     pub alignments: Vec<ColumnAlignment>,
-    pub header: Vec<Vec<Run>>,
-    pub rows: Vec<Vec<Vec<Run>>>,
+    pub header: Vec<TableCell>,
+    pub rows: Vec<Vec<TableCell>>,
+}
+
+/// A table cell: inline text, and the web pictures GitHub draws in it, as a PR's before and after
+/// table of screenshots holds.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct TableCell {
+    pub parts: Vec<CellPart>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CellPart {
+    Text(Vec<Run>),
+    WebPicture { url: String, alt: String },
+}
+
+impl TableCell {
+    /// Its text, pictures left out.
+    pub fn runs(&self) -> impl Iterator<Item = &Run> {
+        self.parts.iter().flat_map(|part| match part {
+            CellPart::Text(runs) => runs.as_slice(),
+            CellPart::WebPicture { .. } => &[],
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -157,8 +180,7 @@ pub struct Run {
     pub italic: bool,
     pub strikethrough: bool,
     pub code: bool,
-    /// A picture that cannot stand as a block of its own, in a link, table or heading, becomes a
-    /// link to it.
+    /// A picture that cannot stand as a block of its own, in a link or heading, becomes a link to it.
     pub link: Option<String>,
 }
 
@@ -373,7 +395,9 @@ struct Builder {
     code: Option<(Option<String>, String)>,
     heading: Option<u8>,
     table: Option<Table>,
-    row: Vec<Vec<Run>>,
+    row: Vec<TableCell>,
+    /// The parts of the open cell before the runs being gathered.
+    cell: Vec<CellPart>,
     image: Option<(String, String)>,
     /// The tour's own folder, whose files pictures and links may name.
     files: Option<PathBuf>,
@@ -394,6 +418,7 @@ impl Default for Builder {
             heading: None,
             table: None,
             row: Vec::new(),
+            cell: Vec::new(),
             image: None,
             files: None,
             details_to_close: 0,
@@ -538,8 +563,9 @@ impl Builder {
                 self.close_waiting_details();
             }
             TagEnd::TableCell => {
-                let cell = std::mem::take(&mut self.runs);
-                self.row.push(cell);
+                self.flush_cell_text();
+                let parts = std::mem::take(&mut self.cell);
+                self.row.push(TableCell { parts });
             }
             TagEnd::TableHead => {
                 let header = std::mem::take(&mut self.row);
@@ -760,18 +786,26 @@ impl Builder {
         });
     }
 
-    /// Not in a link, whose target the picture would hide, nor in a table cell or heading, which
-    /// hold only text.
+    /// Not in a link, whose target the picture would hide, nor in a heading, which holds only text.
     fn takes_web_picture(&self, url: &str) -> bool {
-        url.starts_with("https://")
-            && self.style.links.is_empty()
-            && self.table.is_none()
-            && self.heading.is_none()
+        url.starts_with("https://") && self.style.links.is_empty() && self.heading.is_none()
     }
 
     fn push_web_picture(&mut self, url: String, alt: String) {
+        if self.table.is_some() {
+            self.flush_cell_text();
+            self.cell.push(CellPart::WebPicture { url, alt });
+            return;
+        }
         self.flush_runs();
         self.push_block(Block::WebPicture { url, alt });
+    }
+
+    fn flush_cell_text(&mut self) {
+        let runs = std::mem::take(&mut self.runs);
+        if !runs.is_empty() {
+            self.cell.push(CellPart::Text(runs));
+        }
     }
 
     fn file_named(&self, url: &str) -> Option<PathBuf> {

@@ -1740,6 +1740,7 @@ impl ReviewCore {
             .chain(self.subject.pull_request().into_iter().flat_map(|pr| {
                 [
                     PaletteAction::OpenOnHost(pr.host),
+                    PaletteAction::CopyPrLink,
                     PaletteAction::OpenChecksOnHost(pr.host),
                 ]
             }))
