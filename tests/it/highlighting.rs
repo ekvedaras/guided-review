@@ -310,6 +310,30 @@ fn a_one_line_yaml_run_is_coloured_as_shell_quoted_or_not() {
 }
 
 #[test]
+fn markdown_shows_its_markup_and_colours_a_fence_in_its_language() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("notes.md", "# Cart\n");
+    let base = repo.commit("base");
+    repo.write(
+        "notes.md",
+        "# Cart\n\nA **total** in `cents`, *rounded*.\n\n```json\n{\"total\": 42}\n```\n",
+    );
+    let head = repo.commit("head");
+    let (mut review, source) = open_review(&repo, &base, &head);
+
+    highlighted(&mut review, &source);
+
+    let all = lines(&review);
+    let prose = captures_in(line_with(&all, Side::Head, "A **total"));
+    let json = captures_in(line_with(&all, Side::Head, "42"));
+    assert!(prose.contains(&("total", Capture::Strong)), "{prose:?}");
+    assert!(prose.contains(&("rounded", Capture::Emphasis)), "{prose:?}");
+    assert!(prose.contains(&("cents", Capture::String)), "{prose:?}");
+    assert!(json.contains(&("42", Capture::Number)), "{json:?}");
+    assert!(json.contains(&("\"total\"", Capture::String)), "{json:?}");
+}
+
+#[test]
 fn python_go_and_sql_code_fences_are_coloured() {
     for (fence, code) in [
         ("python", "total = 1"),

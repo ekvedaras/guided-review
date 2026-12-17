@@ -983,15 +983,7 @@ fn code_line(colors: &Colors, line: &CodeLine) -> Div {
     let highlights: Vec<_> = line
         .highlights
         .iter()
-        .map(|(range, capture)| {
-            (
-                range.clone(),
-                HighlightStyle {
-                    color: Some(colors.code(*capture).into()),
-                    ..Default::default()
-                },
-            )
-        })
+        .map(|(range, capture)| (range.clone(), colors.code_style(*capture)))
         .collect();
     let row = div()
         .px(colors.sizes.space.s2)

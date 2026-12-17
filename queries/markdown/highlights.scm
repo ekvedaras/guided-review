@@ -22,10 +22,7 @@
   (block_quote_marker)
 ] @punctuation.special
 
-[
-  (indented_code_block)
-  (code_fence_content)
-] @string
+(indented_code_block) @string
 
 (fenced_code_block_delimiter) @punctuation.delimiter
 (info_string) @attribute

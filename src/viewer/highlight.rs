@@ -41,10 +41,14 @@ pub enum Capture {
     Variable,
     VariableBuiltin,
     VariableParameter,
+    /// Markup: drawn in the text colour, in bold, italic or struck through.
+    Strong,
+    Emphasis,
+    Strikethrough,
 }
 
 impl Capture {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 27] = [
         Self::Attribute,
         Self::Comment,
         Self::Constant,
@@ -69,6 +73,9 @@ impl Capture {
         Self::Variable,
         Self::VariableBuiltin,
         Self::VariableParameter,
+        Self::Strong,
+        Self::Emphasis,
+        Self::Strikethrough,
     ];
 
     /// The name the grammars' highlight queries use.
@@ -98,6 +105,9 @@ impl Capture {
             Self::Variable => "variable",
             Self::VariableBuiltin => "variable.builtin",
             Self::VariableParameter => "variable.parameter",
+            Self::Strong => "strong",
+            Self::Emphasis => "emphasis",
+            Self::Strikethrough => "strikethrough",
         }
     }
 }
@@ -184,6 +194,8 @@ enum HighlightLanguage {
     Go,
     Sql,
     Markdown,
+    /// The text inside a Markdown block, which the Markdown grammar hands on.
+    MarkdownInline,
 }
 
 impl HighlightLanguage {
@@ -257,6 +269,7 @@ impl HighlightLanguage {
             "python" => "py",
             "golang" => "go",
             "markdown" => "md",
+            "markdown_inline" => return Some(Self::MarkdownInline),
             "blade" => "blade.php",
             other => return Self::for_path(&format!("snippet.{other}")),
         };
@@ -279,7 +292,7 @@ impl HighlightLanguage {
     /// Compiling a language's queries takes milliseconds, so each is compiled once, on first use, and shared.
     /// Blade is drawn with the HTML configuration.
     fn configuration(self) -> Option<&'static HighlightConfiguration> {
-        const COMPILED_LANGUAGES: [HighlightLanguage; 14] = [
+        const COMPILED_LANGUAGES: [HighlightLanguage; 15] = [
             HighlightLanguage::Php,
             HighlightLanguage::TypeScript,
             HighlightLanguage::Tsx,
@@ -294,6 +307,7 @@ impl HighlightLanguage {
             HighlightLanguage::Go,
             HighlightLanguage::Sql,
             HighlightLanguage::Markdown,
+            HighlightLanguage::MarkdownInline,
         ];
         static COMPILED: [OnceLock<Option<HighlightConfiguration>>; COMPILED_LANGUAGES.len()] =
             [const { OnceLock::new() }; COMPILED_LANGUAGES.len()];
@@ -423,6 +437,13 @@ impl HighlightLanguage {
                 "markdown",
                 tree_sitter_md::LANGUAGE.into(),
                 include_str!("../../queries/markdown/highlights.scm").to_owned(),
+                include_str!("../../queries/markdown/injections.scm"),
+                "",
+            ),
+            Self::MarkdownInline => (
+                "markdown_inline",
+                tree_sitter_md::INLINE_LANGUAGE.into(),
+                include_str!("../../queries/markdown/inline.scm").to_owned(),
                 "",
                 "",
             ),

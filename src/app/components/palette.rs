@@ -19,8 +19,8 @@ use crate::platform::{FontRole, NativeLook, OmarchyPalette, Os, WindowRounding};
 use crate::update::running_build;
 
 use gpui::{
-    App, Background, BoxShadow, Global, Pixels, Rgba, Window, WindowAppearance, linear_color_stop,
-    linear_gradient, px,
+    App, Background, BoxShadow, FontStyle, FontWeight, Global, HighlightStyle, Pixels, Rgba,
+    StrikethroughStyle, Window, WindowAppearance, linear_color_stop, linear_gradient, px,
 };
 
 use crate::code_theme::CodeTheme;
@@ -984,6 +984,33 @@ impl Colors {
             | Capture::PunctuationBracket
             | Capture::PunctuationDelimiter
             | Capture::PunctuationSpecial => code.punctuation,
+            Capture::Strong | Capture::Emphasis | Capture::Strikethrough => self.text,
+        }
+    }
+
+    /// How code shows a capture: its colour, and the weight, slant or line of Markdown's markup.
+    pub fn code_style(&self, capture: Capture) -> HighlightStyle {
+        let style = HighlightStyle {
+            color: Some(self.code(capture).into()),
+            ..HighlightStyle::default()
+        };
+        match capture {
+            Capture::Strong => HighlightStyle {
+                font_weight: Some(FontWeight::BOLD),
+                ..style
+            },
+            Capture::Emphasis => HighlightStyle {
+                font_style: Some(FontStyle::Italic),
+                ..style
+            },
+            Capture::Strikethrough => HighlightStyle {
+                strikethrough: Some(StrikethroughStyle {
+                    thickness: px(1.),
+                    color: None,
+                }),
+                ..style
+            },
+            _ => style,
         }
     }
 

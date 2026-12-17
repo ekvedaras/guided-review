@@ -170,13 +170,7 @@ impl RenderOnce for DiffRow {
         let highlights: Vec<_> = line
             .highlights
             .iter()
-            .map(|(range, capture)| {
-                let style = HighlightStyle {
-                    color: Some(colors.code(*capture).into()),
-                    ..Default::default()
-                };
-                (range.clone(), style)
-            })
+            .map(|(range, capture)| (range.clone(), colors.code_style(*capture)))
             .collect();
         let word_background = match line.kind {
             LineKind::Removed => Some(colors.removed_word),
