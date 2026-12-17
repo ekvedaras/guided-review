@@ -1,4 +1,4 @@
-use guided_review::viewer::{Block, ColumnAlignment, Markdown, Run, Table};
+use guided_review::viewer::{Block, CellPart, ColumnAlignment, Markdown, Run, Table, TableCell};
 
 fn plain(text: &str) -> Run {
     Run {
@@ -437,8 +437,8 @@ fn table_of(block: &Block) -> &Table {
     }
 }
 
-fn cell_text(cell: &[Run]) -> String {
-    cell.iter().map(|run| run.text.as_str()).collect()
+fn cell_text(cell: &TableCell) -> String {
+    cell.runs().map(|run| run.text.as_str()).collect()
 }
 
 #[test]
@@ -458,7 +458,7 @@ fn a_summary_table_is_one_table_with_header_rows_and_inline_style() {
     assert_eq!(cell_text(&table.rows[0][0]), "\u{274c} Before");
     let sent = &table.rows[0][1];
     assert_eq!(cell_text(sent), "reminder sent");
-    assert!(sent.iter().any(|run| run.bold && run.text == "sent"));
+    assert!(sent.runs().any(|run| run.bold && run.text == "sent"));
     assert_eq!(cell_text(&table.rows[1][1]), "reminder waits");
 }
 
@@ -482,10 +482,33 @@ fn cells_keep_code_and_links() {
     let markdown = Markdown::parse("| a |\n|---|\n| `x` [d](https://x.test) |");
 
     let cell = &table_of(&markdown.blocks[0]).rows[0][0];
-    assert!(cell.iter().any(|run| run.code && run.text == "x"));
+    assert!(cell.runs().any(|run| run.code && run.text == "x"));
     assert!(
-        cell.iter()
+        cell.runs()
             .any(|run| run.link.as_deref() == Some("https://x.test"))
+    );
+}
+
+#[test]
+fn web_pictures_in_table_cells_show_in_their_cells() {
+    let markdown = Markdown::parse(
+        "| Before | After |\n|---|---|\n| ![Before](https://img.test/a.png) | <img alt=\"After\" src=\"https://img.test/b.png\"> |",
+    );
+
+    let row = &table_of(&markdown.blocks[0]).rows[0];
+    assert_eq!(
+        row[0].parts,
+        [CellPart::WebPicture {
+            url: "https://img.test/a.png".to_owned(),
+            alt: "Before".to_owned(),
+        }]
+    );
+    assert_eq!(
+        row[1].parts,
+        [CellPart::WebPicture {
+            url: "https://img.test/b.png".to_owned(),
+            alt: "After".to_owned(),
+        }]
     );
 }
 

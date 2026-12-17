@@ -145,7 +145,7 @@ pub fn serve(listener: AppListener, folders: AppFolders) {
         let remembered = AppStateFile::in_folders(&folders);
         let active = cx.new(|_| ActivePr::remembering_in(remembered));
         let hosts = Arc::new(EveryHost::from_env());
-        web_pictures::WebPictures::install(Arc::clone(&hosts) as Arc<dyn HostPicturePort>, cx);
+        web_pictures::WebPictures::install(picture_store(&hosts), cx);
         let switching = pr_switching(&requests_to_self, &folders, &hosts, active.clone(), cx);
         switching.refresh(cx);
         let review_agents = review_agent::agents_of(&switching);
@@ -260,6 +260,14 @@ fn head_branches(hosts: &Arc<EveryHost>) -> Arc<dyn PullsOfBranchPort> {
         return Arc::new(crate::viewer::NoHost::default());
     }
     Arc::clone(hosts) as Arc<dyn PullsOfBranchPort>
+}
+
+fn picture_store(hosts: &Arc<EveryHost>) -> Arc<dyn HostPicturePort> {
+    #[cfg(feature = "snapshots")]
+    if snapshots::is_on() {
+        return Arc::new(snapshots::SamplePictures);
+    }
+    Arc::clone(hosts) as Arc<dyn HostPicturePort>
 }
 
 fn relevant_pull_requests(hosts: &Arc<EveryHost>) -> Arc<dyn RelevantPullRequestsPort> {

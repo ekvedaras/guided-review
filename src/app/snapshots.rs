@@ -22,9 +22,9 @@ use crate::pull_request::PullRequestUrl;
 use crate::review_subject::ReviewSubject;
 use crate::viewer::HoveredName;
 use crate::viewer::{
-    AgentLinkOff, AgentStatus, AppAgent, HostError, LiveTerminal, PrAuthor, RelevantPullRequest,
-    RelevantPullRequests, RelevantPullRequestsPort, ReviewAgentStart, SendOutcome, TerminalId,
-    TourAgentPort, TourAgentStart, WhyListed,
+    AgentLinkOff, AgentStatus, AppAgent, HostError, HostPicturePort, LiveTerminal, PrAuthor,
+    RelevantPullRequest, RelevantPullRequests, RelevantPullRequestsPort, ReviewAgentStart,
+    SendOutcome, TerminalId, TourAgentPort, TourAgentStart, WhyListed,
 };
 
 const FOLDER_ENV: &str = "GUIDED_REVIEW_SNAPSHOTS";
@@ -192,6 +192,27 @@ impl Global for StagedFinishReview {}
 pub struct StagedGallery(pub bool);
 
 impl Global for StagedGallery {}
+
+/// Where the gallery's screenshots are said to be kept: a picture there is one of the app's icons,
+/// so a run fetches nothing.
+pub const SAMPLE_PICTURES: &str = "https://github.com/user-attachments/assets/sample-";
+
+pub struct SamplePictures;
+
+impl HostPicturePort for SamplePictures {
+    fn stores(&self, url: &str) -> bool {
+        url.starts_with(SAMPLE_PICTURES)
+    }
+
+    fn picture(&self, url: &str) -> anyhow::Result<Vec<u8>> {
+        let picture: &[u8] = if url.ends_with("after") {
+            include_bytes!("../../assets/app-icon-dark.png")
+        } else {
+            include_bytes!("../../assets/app-icon-light.png")
+        };
+        Ok(picture.to_vec())
+    }
+}
 
 /// A fixed list of PRs for the switcher's pictures: this repo's own, and made-up ones on `acme` repos with a
 /// long repo name, long titles and drafts. The reviewer's real list may hold private repos.

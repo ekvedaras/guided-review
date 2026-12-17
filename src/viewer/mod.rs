@@ -228,7 +228,7 @@ pub use local_row::LocalRow;
 pub use local_task_staging::{stage_answered_task, stage_held_back_task, stage_queued_task};
 pub use local_thread_store::{LocalThreadStore, ThreadHome, ThreadHomes};
 pub use local_threads::{LocalAuthor, LocalThreads};
-pub use markdown::{Block, ColumnAlignment, Markdown, Run, Table};
+pub use markdown::{Block, CellPart, ColumnAlignment, Markdown, Run, Table, TableCell};
 pub use merging::{
     AutoMerge, MergeChange, MergeMethods, MergeOffer, MergeRefusal, Mergeability, Merging,
 };

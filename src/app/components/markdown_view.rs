@@ -21,7 +21,8 @@ use crate::app::prose_selection::ProseSelections;
 use crate::app::web_pictures::{WebPicture, WebPictures};
 use crate::image_facts::{PixelSize, is_svg_path};
 use crate::viewer::{
-    Block, Capture, ColumnAlignment, FenceLine, Markdown, Run, Span, Table, byte_runs, fence_lines,
+    Block, Capture, CellPart, ColumnAlignment, FenceLine, Markdown, Run, Span, Table, TableCell,
+    byte_runs, fence_lines,
 };
 
 use super::diagram::{DiagramSet, DiagramView};
@@ -232,21 +233,84 @@ impl PreparedBlock {
     }
 }
 
-/// A table with its cells made into text once and its columns weighed by the text they hold.
+/// A table with its cells made into text once and its columns weighed by what they hold.
 #[derive(Debug, PartialEq)]
 struct PreparedTable {
     columns: Vec<TableColumn>,
-    header: Vec<Rc<InlineText>>,
-    rows: Vec<Vec<Rc<InlineText>>>,
+    header: Vec<PreparedCell>,
+    rows: Vec<Vec<PreparedCell>>,
     /// About what the cells take on one line each, so a small table is not stretched across the
     /// column, and a large one wraps inside its cells.
     natural_width: f32,
 }
 
 #[derive(Debug, PartialEq)]
+struct PreparedCell {
+    parts: Vec<PreparedCellPart>,
+}
+
+#[derive(Debug, PartialEq)]
+enum PreparedCellPart {
+    Text(Rc<InlineText>),
+    WebPicture {
+        url: SharedString,
+        alt: Rc<InlineText>,
+    },
+}
+
+impl PreparedCell {
+    fn of(cell: Option<&TableCell>, bold: bool) -> Self {
+        let parts = cell.map_or_default(|cell| {
+            cell.parts
+                .iter()
+                .map(|part| match part {
+                    CellPart::Text(runs) => {
+                        let runs: Vec<Run> = runs
+                            .iter()
+                            .map(|run| Run {
+                                bold: run.bold || bold,
+                                ..run.clone()
+                            })
+                            .collect();
+                        PreparedCellPart::Text(Rc::new(InlineText::of(&runs)))
+                    }
+                    CellPart::WebPicture { url, alt } => PreparedCellPart::WebPicture {
+                        url: SharedString::from(url.clone()),
+                        alt: picture_alt(url, alt),
+                    },
+                })
+                .collect()
+        });
+        Self { parts }
+    }
+
+    /// In `text_units`; a picture weighs as text half the picture room wide, so a before and after
+    /// pair of screenshots shares the room.
+    fn width_units(&self) -> f32 {
+        self.parts
+            .iter()
+            .map(|part| match part {
+                PreparedCellPart::Text(text) => text.width_units(),
+                PreparedCellPart::WebPicture { .. } => PreparedTable::PICTURE_WEIGHT,
+            })
+            .fold(0., f32::max)
+    }
+
+    fn widest_word_units(&self) -> f32 {
+        self.parts
+            .iter()
+            .map(|part| match part {
+                PreparedCellPart::Text(text) => text.widest_word_units(),
+                PreparedCellPart::WebPicture { .. } => 0.,
+            })
+            .fold(0., f32::max)
+    }
+}
+
+#[derive(Debug, PartialEq)]
 struct TableColumn {
     alignment: ColumnAlignment,
-    /// Its longest cell in characters (wide ones count double): the column's share of the width.
+    /// Its widest cell in characters (wide ones count double): the column's share of the width.
     weight: f32,
     /// Its longest word, which the column never narrows past, so a header is not broken mid-word.
     least_width: f32,
@@ -269,22 +333,13 @@ impl PreparedTable {
     const CELL_FRAME: f32 = 25.;
     /// Even an empty column keeps this much of the width.
     const LEAST_WEIGHT: f32 = 5.;
+    const PICTURE_WEIGHT: f32 = PICTURE_ROOM / 2. / Self::CHARACTER_WIDTH;
 
     fn of(table: &Table) -> Self {
         let columns = table.alignments.len().max(table.header.len());
-        let cells = |row: &[Vec<Run>], bold: bool| -> Vec<Rc<InlineText>> {
+        let cells = |row: &[TableCell], bold: bool| -> Vec<PreparedCell> {
             (0..columns)
-                .map(|column| {
-                    let runs: Vec<Run> = row.get(column).map_or_default(|cell| {
-                        cell.iter()
-                            .map(|run| Run {
-                                bold: run.bold || bold,
-                                ..run.clone()
-                            })
-                            .collect()
-                    });
-                    Rc::new(InlineText::of(&runs))
-                })
+                .map(|column| PreparedCell::of(row.get(column), bold))
                 .collect()
         };
         let header = cells(&table.header, true);
@@ -298,10 +353,10 @@ impl PreparedTable {
             .map(|column| TableColumn {
                 alignment: table.alignments.get(column).copied().unwrap_or_default(),
                 weight: cells_of(column)
-                    .map(|cell| cell.width_units())
+                    .map(PreparedCell::width_units)
                     .fold(Self::LEAST_WEIGHT, f32::max),
                 least_width: cells_of(column)
-                    .map(|cell| cell.widest_word_units())
+                    .map(PreparedCell::widest_word_units)
                     .fold(0., f32::max),
             })
             .collect();
@@ -414,17 +469,22 @@ fn prepare_block(block: &Block) -> PreparedBlock {
         },
         Block::WebPicture { url, alt } => PreparedBlock::WebPicture {
             url: SharedString::from(url.clone()),
-            alt: Rc::new(InlineText::of(&[Run {
-                text: if alt.is_empty() {
-                    "image".to_owned()
-                } else {
-                    alt.clone()
-                },
-                link: Some(url.clone()),
-                ..Run::default()
-            }])),
+            alt: picture_alt(url, alt),
         },
     }
+}
+
+/// What a web picture shows while it is not drawn: its alt text, linked to it.
+fn picture_alt(url: &str, alt: &str) -> Rc<InlineText> {
+    Rc::new(InlineText::of(&[Run {
+        text: if alt.is_empty() {
+            "image".to_owned()
+        } else {
+            alt.to_owned()
+        },
+        link: Some(url.to_owned()),
+        ..Run::default()
+    }]))
 }
 
 /// Read here, once per summary text, not by gpui, which would draw some emoji of the SVG as boxes.
@@ -689,9 +749,7 @@ fn block_element(
         PreparedBlock::Details { summary, body } => details(summary, body, key, embeds, window, cx),
         PreparedBlock::Rule => div().h(px(1.)).bg(colors.subtle_border).into_any_element(),
         PreparedBlock::WebPicture { url, alt } => web_picture(&colors, url, alt, key, embeds, cx),
-        PreparedBlock::Table(table) => {
-            table_view(&colors, table, key, embeds.selectable_as.as_ref(), cx)
-        }
+        PreparedBlock::Table(table) => table_view(&colors, table, key, embeds, cx),
         PreparedBlock::Picture {
             path,
             drawn,
@@ -826,11 +884,11 @@ fn table_view(
     colors: &Colors,
     table: &PreparedTable,
     key: &str,
-    selectable_as: Option<&SharedString>,
+    embeds: &Embeds,
     cx: &mut App,
 ) -> AnyElement {
     let mut row =
-        |cells: &[Rc<InlineText>], row_key: String, ground: Option<gpui::Rgba>, first: bool| {
+        |cells: &[PreparedCell], row_key: String, ground: Option<gpui::Rgba>, first: bool| {
             let row = div().flex().w_full().when_some(ground, Styled::bg);
             let row = if first {
                 row.rounded_t(px(inside_edge(colors.radii.control)))
@@ -847,15 +905,26 @@ fn table_view(
                         .when(index > 0, |cell| {
                             cell.border_l_1().border_color(colors.subtle_border)
                         })
-                        .child(styled_text(
-                            colors,
-                            cell,
-                            &format!("{row_key}-{index}"),
-                            selectable_as,
-                            Tone::Neutral,
-                            &[],
-                            cx,
-                        ));
+                        .flex()
+                        .flex_col()
+                        .gap(colors.sizes.space.s1)
+                        .children(cell.parts.iter().enumerate().map(|(part, shown)| {
+                            let part_key = format!("{row_key}-{index}-{part}");
+                            match shown {
+                                PreparedCellPart::Text(text) => styled_text(
+                                    colors,
+                                    text,
+                                    &part_key,
+                                    embeds.selectable_as.as_ref(),
+                                    Tone::Neutral,
+                                    &[],
+                                    cx,
+                                ),
+                                PreparedCellPart::WebPicture { url, alt } => {
+                                    web_picture(colors, url, alt, &part_key, embeds, cx)
+                                }
+                            }
+                        }));
                     cell_view.style().flex_grow = Some(column.weight);
                     match column.alignment {
                         ColumnAlignment::Left => cell_view,
@@ -1085,7 +1154,7 @@ fn runs_of(blocks: &[Block]) -> Vec<Run> {
                 .iter()
                 .chain(table.rows.iter().flatten())
                 .flat_map(|cell| {
-                    cell.iter().cloned().chain([Run {
+                    cell.runs().cloned().chain([Run {
                         text: " ".into(),
                         ..Run::default()
                     }])
@@ -1449,17 +1518,29 @@ mod tests {
         let [PreparedBlock::Table(table)] = &blocks[..] else {
             panic!("expected a table");
         };
-        assert!(
-            table
-                .header
-                .iter()
-                .all(|cell| cell.styled.iter().all(|(_, run)| run.bold))
-        );
+        assert!(table.header.iter().flat_map(|cell| &cell.parts).all(|part| {
+            matches!(part, PreparedCellPart::Text(text) if text.styled.iter().all(|(_, run)| run.bold))
+        }));
         assert_eq!(table.columns[0].alignment, ColumnAlignment::Center);
         assert_eq!(table.columns[1].alignment, ColumnAlignment::Right);
         assert_eq!(table.columns[0].weight, 10.);
         assert_eq!(table.columns[1].weight, 11.);
         assert!(table.rows.iter().all(|row| row.len() == 2));
+    }
+
+    #[test]
+    fn a_column_of_screenshots_weighs_as_half_the_picture_room() {
+        let blocks =
+            prepared("| Before | After |\n|---|---|\n| ![Before](https://img.test/a.png) | x |");
+
+        let [PreparedBlock::Table(table)] = &blocks[..] else {
+            panic!("expected a table");
+        };
+        assert!(matches!(
+            table.rows[0][0].parts[..],
+            [PreparedCellPart::WebPicture { .. }]
+        ));
+        assert_eq!(table.columns[0].weight, PreparedTable::PICTURE_WEIGHT);
     }
 
     #[test]
