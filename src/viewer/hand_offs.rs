@@ -567,7 +567,7 @@ impl DeliveryRequest {
         let sent = if self.anyway {
             agents.send_anyway(&self.subject, &text)
         } else {
-            agents.send_if_idle(&self.subject, &text)
+            agents.deliver(&self.subject, &text)
         };
         let how = match sent {
             Ok(SendOutcome::Delivered) => Delivery::Delivered,

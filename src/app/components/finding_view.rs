@@ -19,6 +19,7 @@ use super::key_cap::{KeyLabel, key_hint};
 use super::markdown_view::{MarkdownView, parsed_markdown};
 use super::outdated_lines::before_block;
 use super::palette::{Colors, Tone};
+use super::selectable_text::SelectableText;
 use super::text_box::{Field, TextBox};
 use super::text_input::Lines;
 use crate::findings::{FindingId, Severity};
@@ -130,7 +131,10 @@ pub fn finding_card(
             div()
                 .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
-                .child(line.to_string())
+                .child(SelectableText::new(
+                    format!("finding-{}-fix", row.id),
+                    line.to_string(),
+                ))
         }))
         .children(talk(
             colors,
@@ -143,7 +147,10 @@ pub fn finding_card(
             div()
                 .with_text_size(colors.sizes.text.body)
                 .text_color(colors.muted_text)
-                .child(line.to_string())
+                .child(SelectableText::new(
+                    format!("finding-{}-asked", row.id),
+                    line.to_string(),
+                ))
         }))
         .children(question)
         .child(actions)

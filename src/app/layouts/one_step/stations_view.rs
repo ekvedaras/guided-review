@@ -859,7 +859,7 @@ impl OneStepLayout {
                         } else {
                             colors.muted_text
                         })
-                        .child(InlineMarkdown::new("tour-agent-line", &agent.line)),
+                        .child(InlineMarkdown::new("tour-agent-line", &agent.line).selectable()),
                 )
                 .children(retry)
                 .children(choices),
@@ -943,7 +943,10 @@ impl OneStepLayout {
                         div()
                             .with_text_size(colors.sizes.text.caption)
                             .text_color(colors.text)
-                            .child(SharedString::from(stage.line.clone())),
+                            .child(SelectableText::new(
+                                "guided-tour-stage-line",
+                                stage.line.clone(),
+                            )),
                     )
                 })
                 .children(stage.activity.clone().map(|activity| {
@@ -951,7 +954,7 @@ impl OneStepLayout {
                         .with_text_size(colors.sizes.text.caption)
                         .text_color(colors.muted_text)
                         .line_clamp(2)
-                        .child(SharedString::from(activity))
+                        .child(SelectableText::new("guided-tour-activity", activity))
                 }))
                 .children(try_again)
         });

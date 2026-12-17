@@ -63,7 +63,18 @@ impl ReviewCore {
         let station = |health, state: &str| Station::new(StationKind::Tour, health, state);
         if self.is_basic() {
             return match &self.guided_tour {
-                GuidedTourProgress::NotAsked => station(NotStarted, "not written"),
+                // The agent may be at work on comments, or on a tour it was asked for outside the app.
+                GuidedTourProgress::NotAsked => match agent {
+                    TourAgentState::Agent {
+                        status: AgentStatus::Working,
+                        ..
+                    } => station(Working, "agent working"),
+                    TourAgentState::Agent {
+                        status: AgentStatus::WaitingForYou,
+                        ..
+                    } => station(Waiting, "agent waits for you"),
+                    _ => station(NotStarted, "not written"),
+                },
                 GuidedTourProgress::Writing(writing) => match writing.phase() {
                     WritingPhase::WaitsForYou => station(Waiting, "agent waits for you"),
                     WritingPhase::Starting if writing.latest_step().is_none() => {

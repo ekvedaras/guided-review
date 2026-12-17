@@ -106,7 +106,7 @@ impl OneStepLayout {
                 div()
                     .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.warning)
-                    .child(news.line.clone()),
+                    .child(SelectableText::new("sidebar-news-line", news.line.clone())),
             )
             .children(failure)
             .children(action)
@@ -128,7 +128,10 @@ impl OneStepLayout {
                 div()
                     .with_text_size(colors.sizes.text.caption)
                     .text_color(colors.accent)
-                    .child(offer.heading.clone()),
+                    .child(SelectableText::new(
+                        "sidebar-move-offer",
+                        offer.heading.clone(),
+                    )),
             )
             .child(
                 div()

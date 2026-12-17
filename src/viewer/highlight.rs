@@ -182,6 +182,7 @@ enum HighlightLanguage {
     Python,
     Go,
     Sql,
+    Markdown,
 }
 
 impl HighlightLanguage {
@@ -199,13 +200,45 @@ impl HighlightLanguage {
             "css" => Some(Self::Css),
             "html" | "htm" => Some(Self::Html),
             "rs" => Some(Self::Rust),
-            "sh" | "bash" => Some(Self::Bash),
+            "sh" | "bash" | "zsh" => Some(Self::Bash),
             "yml" | "yaml" => Some(Self::Yaml),
             "py" | "pyi" => Some(Self::Python),
             "go" => Some(Self::Go),
             "sql" => Some(Self::Sql),
+            "md" | "markdown" => Some(Self::Markdown),
             _ => None,
         }
+    }
+
+    /// A script without an extension names its interpreter on its first line instead:
+    /// `#!/usr/bin/env python3`, `#!/bin/bash`.
+    fn for_file(path: &str, source: &str) -> Option<Self> {
+        Self::for_path(path).or_else(|| Self::for_shebang(source))
+    }
+
+    fn for_shebang(source: &str) -> Option<Self> {
+        let line = source.lines().next()?.strip_prefix("#!")?;
+        let mut words = line.split_whitespace();
+        let program = words.next()?.rsplit('/').next()?;
+        let interpreter = if program == "env" {
+            words.find(|word| !word.starts_with('-') && !word.contains('='))?
+        } else {
+            program
+        };
+        match interpreter.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.') {
+            "python" | "pypy" => Some(Self::Python),
+            "sh" | "bash" | "zsh" | "dash" | "ksh" => Some(Self::Bash),
+            "node" | "nodejs" | "deno" | "bun" => Some(Self::JavaScript),
+            "ts-node" | "tsx" => Some(Self::TypeScript),
+            "php" => Some(Self::Php),
+            _ => None,
+        }
+    }
+
+    /// Only a file without an extension may name its language on its first line.
+    fn may_have_shebang(path: &str) -> bool {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        !name.contains('.')
     }
 
     /// The names code fences use: a file extension or the language's own name.
@@ -218,6 +251,7 @@ impl HighlightLanguage {
             "rust" => "rs",
             "python" => "py",
             "golang" => "go",
+            "markdown" => "md",
             "blade" => "blade.php",
             other => return Self::for_path(&format!("snippet.{other}")),
         };
@@ -235,7 +269,7 @@ impl HighlightLanguage {
     /// Compiling a language's queries takes milliseconds, so each is compiled once, on first use, and shared.
     /// Blade is drawn with the HTML configuration.
     fn configuration(self) -> Option<&'static HighlightConfiguration> {
-        const COMPILED_LANGUAGES: [HighlightLanguage; 13] = [
+        const COMPILED_LANGUAGES: [HighlightLanguage; 14] = [
             HighlightLanguage::Php,
             HighlightLanguage::TypeScript,
             HighlightLanguage::Tsx,
@@ -249,6 +283,7 @@ impl HighlightLanguage {
             HighlightLanguage::Python,
             HighlightLanguage::Go,
             HighlightLanguage::Sql,
+            HighlightLanguage::Markdown,
         ];
         static COMPILED: [OnceLock<Option<HighlightConfiguration>>; COMPILED_LANGUAGES.len()] =
             [const { OnceLock::new() }; COMPILED_LANGUAGES.len()];
@@ -371,6 +406,13 @@ impl HighlightLanguage {
                 "sql",
                 tree_sitter_sequel::LANGUAGE.into(),
                 tree_sitter_sequel::HIGHLIGHTS_QUERY.to_owned(),
+                "",
+                "",
+            ),
+            Self::Markdown => (
+                "markdown",
+                tree_sitter_md::LANGUAGE.into(),
+                include_str!("../../queries/markdown/highlights.scm").to_owned(),
                 "",
                 "",
             ),
@@ -497,7 +539,10 @@ impl HighlightRequest {
                 });
             }
         }
-        targets.retain(|target| HighlightLanguage::for_path(target.path.as_str()).is_some());
+        targets.retain(|target| {
+            HighlightLanguage::for_path(target.path.as_str()).is_some()
+                || HighlightLanguage::may_have_shebang(target.path.as_str())
+        });
         Self {
             base: base.clone(),
             head: head.clone(),
@@ -520,10 +565,10 @@ impl HighlightRequest {
         let mut base = HashMap::new();
         let mut head = HashMap::new();
         for target in &self.targets {
-            let Some(language) = HighlightLanguage::for_path(target.path.as_str()) else {
+            let Ok(text) = source.file_at(&target.sha, &target.path) else {
                 continue;
             };
-            let Ok(text) = source.file_at(&target.sha, &target.path) else {
+            let Some(language) = HighlightLanguage::for_file(target.path.as_str(), &text) else {
                 continue;
             };
             let Some(lines) = language.highlight(&text) else {
@@ -572,7 +617,7 @@ impl Highlights {
 /// Spans per line of a whole file, read in the context of all its lines; `None` for a file the
 /// highlighter has no language for.
 pub fn highlight_file_lines(path: &str, source: &str) -> Option<Vec<Vec<Span>>> {
-    HighlightLanguage::for_path(path)?.highlight(source)
+    HighlightLanguage::for_file(path, source)?.highlight(source)
 }
 
 /// Spans per line of a code fence in a comment. A language we cannot colour gives plain lines.

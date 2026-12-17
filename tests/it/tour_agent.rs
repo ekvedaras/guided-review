@@ -464,7 +464,7 @@ fn sends(fake: &FakeTourAgent) -> Vec<TourAgentCall> {
 }
 
 #[test]
-fn a_message_is_handed_only_to_an_idle_agent_the_reviewer_started() {
+fn a_message_is_handed_only_to_an_agent_the_reviewer_started_even_while_it_works() {
     let mine = Arc::new(FakeTourAgent::new().with_terminal("mine", Some(PR), AgentStatus::Idle));
     assert_eq!(
         agents(&mine).hand_to_own_agent(&pr(), "do it"),
@@ -488,9 +488,15 @@ fn a_message_is_handed_only_to_an_idle_agent_the_reviewer_started() {
     let busy = Arc::new(FakeTourAgent::new().with_terminal("mine", Some(PR), AgentStatus::Working));
     assert_eq!(
         agents(&busy).hand_to_own_agent(&pr(), "do it"),
-        OwnAgentHandOff::NotSent("mine is working".to_owned())
+        OwnAgentHandOff::Delivered(TerminalId::new("mine"))
     );
-    assert_eq!(sends(&busy), []);
+    assert_eq!(
+        sends(&busy),
+        [TourAgentCall::Send {
+            terminal: TerminalId::new("mine"),
+            text: "do it".to_owned()
+        }]
+    );
 
     let none = Arc::new(FakeTourAgent::new());
     assert_eq!(

@@ -251,7 +251,10 @@ impl ThreadElement {
                             div()
                                 .with_text_size(colors.sizes.text.body)
                                 .text_color(colors.muted_text)
-                                .child(line.to_string())
+                                .child(SelectableText::new(
+                                    format!("used-finding-fix-{line}"),
+                                    line.to_string(),
+                                ))
                         })
                         .into_iter()
                         .chain(talk(

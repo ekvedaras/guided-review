@@ -202,8 +202,10 @@ impl<'a> Builder<'a> {
         } else {
             DiffShown::Full
         };
-        let after_code = self.hang_threads_and_comments(page.threads);
+        let mut after_code = self.hang_threads_and_comments(page.threads);
         for block in FileBlock::group(page.pieces) {
+            let file_threads = after_code.take_file_comments(&block.path);
+            self.rows.extend(file_threads);
             if !self.holds_file_comments(&block) {
                 let on_file = self.under_lines.take_whole_file(&block.path);
                 self.hang(on_file);
@@ -297,8 +299,10 @@ impl<'a> Builder<'a> {
         } else {
             DiffShown::Full
         };
-        let after_code = self.hang_threads_and_comments(page.threads);
+        let mut after_code = self.hang_threads_and_comments(page.threads);
         for block in FileBlock::group(page.pieces) {
+            let file_threads = after_code.take_file_comments(&block.path);
+            self.rows.extend(file_threads);
             let screen = Screen::Step(id.clone());
             let fold = BoxFold {
                 is_folded: review.is_box_folded(&screen, &block.path),
@@ -806,6 +810,21 @@ fn finding_row(
 struct AfterCode {
     threads: Vec<ThreadView>,
     findings: Vec<FindingView>,
+}
+
+impl AfterCode {
+    /// The threads about the whole file at `path`: they go above its box, where its Comment on file
+    /// button is, not after the code of the screen.
+    fn take_file_comments(&mut self, path: &FilePath) -> Vec<PageRow> {
+        let (on_file, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.threads)
+            .into_iter()
+            .partition(|view| view.thread.is_file_comment && view.thread.path == *path);
+        self.threads = rest;
+        on_file
+            .into_iter()
+            .map(|view| thread_row(view, ThreadRowPlace::AfterCode))
+            .collect()
+    }
 }
 
 /// What hangs under a row of code, in this order: threads, findings, queued comments, comment boxes.

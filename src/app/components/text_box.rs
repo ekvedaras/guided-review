@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use crate::platform::{Os, TextEdit};
+use crate::viewer::SendAction;
 
 use super::palette::Colors;
 use super::text_input::{Caret, Direction, Lines, Step, TextDraft};
@@ -309,6 +310,25 @@ impl TextBox {
         on_suggest_change: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         self.send_keys.suggest_change = enabled.then(|| Rc::new(on_suggest_change) as OnKey);
+        self
+    }
+
+    /// A box that sends one way sends on the key of `action`, the key its send button shows.
+    pub fn on_key_of(
+        mut self,
+        action: SendAction,
+        on_send: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        let on_send: Option<OnKey> = Some(Rc::new(on_send));
+        let keys = &mut self.send_keys;
+        match action {
+            SendAction::AddToReview => keys.submit = on_send,
+            SendAction::CommentNow => keys.submit_now = on_send,
+            SendAction::SuggestChange => keys.suggest_change = on_send,
+            SendAction::CommentAndAskAgent => keys.submit_and_ask_agent = on_send,
+            SendAction::CommentAndAskAgentNow => keys.submit_and_ask_agent_now = on_send,
+            SendAction::AskAgent => keys.submit_ask_agent = on_send,
+        }
         self
     }
 

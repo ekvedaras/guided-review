@@ -700,7 +700,8 @@ impl TourAgents {
             .collect())
     }
 
-    /// Types the task into the agent when it is idle, never into a working one; else the task waits.
+    /// Types the task into the agent when it is idle; else the task waits. Unlike a message, a task is
+    /// done when the agent goes idle after working on it, which a task queued mid-turn would misread.
     fn hand_task(&self, terminal: TerminalId, task: &str) -> anyhow::Result<WriterHandOver> {
         match self.port.status(&terminal)? {
             AgentStatus::Working | AgentStatus::WaitingForYou => {
@@ -907,14 +908,17 @@ impl TourAgents {
         follow_state(self.port.as_ref(), self.lookup(subject), on_change);
     }
 
-    /// Types the text into the PR's tour agent only when it is idle: never into a working agent and never
-    /// past one that waits for the reviewer.
-    pub fn send_if_idle(&self, subject: &ReviewSubject, text: &str) -> anyhow::Result<SendOutcome> {
+    /// Types the text into the PR's tour agent. A working agent queues it and takes it after its turn, so
+    /// only an agent that waits for the reviewer refuses it: typed text would answer its prompt.
+    pub fn deliver(&self, subject: &ReviewSubject, text: &str) -> anyhow::Result<SendOutcome> {
         match self.lookup(subject) {
             TourAgentState::Agent {
                 terminal,
                 status: AgentStatus::Working,
-            } => Ok(SendOutcome::Refused(format!("{terminal} is working"))),
+            } => {
+                self.port.send(&terminal, text)?;
+                Ok(SendOutcome::Delivered)
+            }
             TourAgentState::Agent {
                 terminal,
                 status: AgentStatus::WaitingForYou,
@@ -981,7 +985,7 @@ impl TourAgents {
                 Err(error) => return OwnAgentHandOff::NotSent(format!("{error:#}")),
             }
         }
-        match self.send_if_idle(subject, text) {
+        match self.deliver(subject, text) {
             Ok(SendOutcome::Delivered) => OwnAgentHandOff::Delivered(terminal),
             Ok(SendOutcome::Refused(reason)) => OwnAgentHandOff::NotSent(reason),
             Ok(SendOutcome::Starting) => {

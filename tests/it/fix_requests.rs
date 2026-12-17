@@ -208,18 +208,13 @@ fn a_batch_reads_in_the_order_of_the_tours_steps_not_the_order_of_the_changed_fi
 }
 
 #[test]
-fn a_busy_tour_agent_gets_the_batch_when_it_is_idle() {
+fn a_busy_tour_agent_gets_the_batch_at_once_to_take_after_its_turn() {
     let shop = Shop::with_findings(&[on_line("a", 1, "First.")]);
     let mut review = shop.open();
     let fake = Arc::new(FakeTourAgent::new().with_terminal("t1", Some(PR), AgentStatus::Working));
     let agents = agents_of(&fake);
 
     review.fix_findings(&[id("a")]);
-    shop.deliver(&mut review, &agents);
-    assert_eq!(review.fix_state_of(&id("a")), Some(&FixState::Queued));
-
-    fake.set_status("t1", AgentStatus::Idle);
-    review.tour_agent_is(&agents.lookup(&pr()));
     shop.deliver(&mut review, &agents);
 
     assert_eq!(review.fix_state_of(&id("a")), Some(&FixState::Delivered));
@@ -638,7 +633,7 @@ fn the_reviewers_answer_is_typed_into_the_tour_agent_and_said_on_the_thread() {
 }
 
 #[test]
-fn an_answer_waits_for_a_busy_tour_agent() {
+fn an_answer_goes_to_a_busy_tour_agent_at_once() {
     let shop = Shop::with_findings(&[on_line("a", 1, "First."), on_line("b", 2, "Second.")]);
     let mut review = shop.open();
     let fake = idle_agent();
@@ -648,14 +643,6 @@ fn an_answer_waits_for_a_busy_tour_agent() {
         .answer_fix_question(&id("a"), "Call it total.")
         .unwrap();
 
-    shop.deliver(&mut review, &agents);
-    assert!(matches!(
-        review.fix_state_of(&id("a")),
-        Some(FixState::AnswerQueued { .. })
-    ));
-
-    fake.set_status("t1", AgentStatus::Idle);
-    review.tour_agent_is(&agents.lookup(&pr()));
     shop.deliver(&mut review, &agents);
 
     assert_eq!(review.fix_state_of(&id("a")), Some(&FixState::Delivered));

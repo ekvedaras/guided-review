@@ -89,7 +89,7 @@ pub enum PageRow {
 pub enum ThreadRowPlace {
     /// Hangs under the line it is about.
     UnderLine,
-    /// Follows the step's code, for a thread with no line to hang under.
+    /// Has no line to hang under: follows the step's code, or for a file comment heads its file's box.
     AfterCode,
 }
 

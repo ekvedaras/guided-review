@@ -182,6 +182,8 @@ fn other_common_languages_are_coloured_too() {
     repo.write("a.sh", "echo a\n");
     repo.write("a.yml", "a: 1\n");
     repo.write("a.js", "let a = 1;\n");
+    repo.write("a.zsh", "echo a\n");
+    repo.write("a.md", "a\n");
     let base = repo.commit("base");
     repo.write("a.json", "{\"key\": \"value\"}\n");
     repo.write("a.rs", "fn a() { let x = 1; }\n");
@@ -189,6 +191,8 @@ fn other_common_languages_are_coloured_too() {
     repo.write("a.sh", "echo \"b\"\n");
     repo.write("a.yml", "a: \"b\"\n");
     repo.write("a.js", "let a = \"b\";\n");
+    repo.write("a.zsh", "echo \"b\"\n");
+    repo.write("a.md", "# Orders\n");
     let head = repo.commit("head");
     let (mut review, source) = open_review(&repo, &base, &head);
 
@@ -224,6 +228,26 @@ fn python_go_and_sql_files_are_coloured() {
     assert!(python.contains(&("\"b\"", Capture::String)), "{python:?}");
     assert!(go.contains(&("var", Capture::Keyword)), "{go:?}");
     assert!(sql.contains(&("SELECT", Capture::Keyword)), "{sql:?}");
+}
+
+#[test]
+fn a_script_without_an_extension_is_coloured_by_its_shebang() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("bin/restock", "#!/usr/bin/env python3\ntotal = 1\n");
+    repo.write("bin/deploy", "#!/bin/bash\necho a\n");
+    let base = repo.commit("base");
+    repo.write("bin/restock", "#!/usr/bin/env python3\ntotal = \"b\"\n");
+    repo.write("bin/deploy", "#!/bin/bash\necho \"b\"\n");
+    let head = repo.commit("head");
+    let (mut review, source) = open_review(&repo, &base, &head);
+
+    highlighted(&mut review, &source);
+
+    let all = lines(&review);
+    let python = captures_in(line_with(&all, Side::Head, "total = "));
+    let bash = captures_in(line_with(&all, Side::Head, "echo"));
+    assert!(python.contains(&("\"b\"", Capture::String)), "{python:?}");
+    assert!(!bash.is_empty(), "{bash:?}");
 }
 
 #[test]
