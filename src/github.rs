@@ -27,9 +27,9 @@ use crate::viewer::{
     MergeRoute, MergingPort, NoAccess, OutageCause, PictureUploadPort, PrAuthor, PullOfBranch,
     PullRequestDescriptionPort, PullRequestIssues, PullRequestOrigin, PullRequestOriginPort,
     PullRequestReactionsPort, PullRequestReviews, PullRequestStatusPort, PullsOfBranchPort,
-    Reaction, ReactionChange, ReactionCount, RelatedIssue, Resolution, ReviewRecord, ReviewThread,
+    Reaction, ReactionChange, RelatedIssue, Resolution, ReviewRecord, ReviewThread,
     ReviewThreadsPort, ReviewWritesPort, Reviewer, ReviewersOnHost, SendMode, Side,
-    SubmittedReview, ThreadComment, ThreadId, Viewed, ViewedFile, ViewedFilesPort, ViewedState,
+    SubmittedReview, ThreadId, Viewed, ViewedFile, ViewedFilesPort, ViewedState,
 };
 
 #[derive(Clone)]
@@ -46,6 +46,7 @@ pub struct GitHub {
     viewer_teams: Arc<Mutex<Option<Vec<String>>>>,
 }
 
+mod conversation;
 pub mod names;
 mod relevant_prs;
 
@@ -1810,40 +1811,13 @@ pub(crate) fn parse_review_threads(
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct CommentJson {
-        id: String,
-        url: String,
-        #[serde(default)]
-        reaction_groups: Vec<ReactionGroupJson>,
-        body: String,
-        #[serde(default)]
-        viewer_did_author: bool,
         original_commit: Option<CommitJson>,
-        /// GitHub answers `null` for a deleted account.
-        author: Option<AuthorJson>,
-    }
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct ReactionGroupJson {
-        content: String,
-        viewer_has_reacted: bool,
-        reactors: ReactorsJson,
-    }
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct ReactorsJson {
-        total_count: usize,
+        #[serde(flatten)]
+        comment: conversation::CommentJson,
     }
     #[derive(Deserialize)]
     struct CommitJson {
         oid: String,
-    }
-    #[derive(Deserialize)]
-    struct AuthorJson {
-        login: String,
-        #[serde(default, rename = "avatarUrl")]
-        avatar_url: String,
-        #[serde(rename = "__typename")]
-        kind: String,
     }
 
     let answer: Answer = serde_json::from_value(answer.clone())?;
@@ -1887,37 +1861,7 @@ pub(crate) fn parse_review_threads(
                     .comments
                     .nodes
                     .into_iter()
-                    .map(|comment| ThreadComment {
-                        avatar_url: comment
-                            .author
-                            .as_ref()
-                            .map(|author| author.avatar_url.clone())
-                            .filter(|url| !url.is_empty()),
-                        is_bot: comment
-                            .author
-                            .as_ref()
-                            .is_some_and(|author| author.kind == "Bot"),
-                        by_agent: None,
-                        author: comment
-                            .author
-                            .map_or_else(|| "ghost".to_owned(), |author| author.login),
-                        id: CommentId::new(&comment.id),
-                        by_viewer: comment.viewer_did_author,
-                        body: comment.body,
-                        url: comment.url,
-                        reactions: comment
-                            .reaction_groups
-                            .into_iter()
-                            .filter(|group| group.reactors.total_count > 0)
-                            .filter_map(|group| {
-                                Some(ReactionCount {
-                                    reaction: names::reaction_named(&group.content)?,
-                                    count: group.reactors.total_count,
-                                    viewer_has_reacted: group.viewer_has_reacted,
-                                })
-                            })
-                            .collect(),
-                    })
+                    .map(|comment| comment.comment.into_comment())
                     .collect(),
             })
             .collect(),

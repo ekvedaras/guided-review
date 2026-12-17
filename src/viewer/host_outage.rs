@@ -33,6 +33,7 @@ pub enum Affected {
     NewCommits,
     Description,
     Comments,
+    Conversation,
     ViewedMarks,
     PendingReview,
     Authorship,
@@ -45,6 +46,7 @@ impl From<Read> for Affected {
         match read {
             Read::PrHead => Self::NewCommits,
             Read::PrDescription => Self::Description,
+            Read::Conversation => Self::Conversation,
             Read::PendingReview => Self::PendingReview,
             Read::Authorship => Self::Authorship,
             Read::LastReview => Self::LastReview,
@@ -59,6 +61,7 @@ impl fmt::Display for Affected {
             Self::NewCommits => "new commits",
             Self::Description => "the PR description",
             Self::Comments => "comments",
+            Self::Conversation => "the PR conversation",
             Self::ViewedMarks => "viewed marks",
             Self::PendingReview => "the pending review",
             Self::Authorship => "who wrote the PR",
@@ -147,6 +150,7 @@ pub(super) fn waiting(duration: Duration) -> String {
 pub enum Read {
     PrHead,
     PrDescription,
+    Conversation,
     PendingReview,
     Authorship,
     LastReview,

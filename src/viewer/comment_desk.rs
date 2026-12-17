@@ -14,7 +14,7 @@ use super::hand_offs::{SentComment, SentFrom};
 use super::line_location::{LineLocation, Side};
 use super::local_thread_store::{ThreadHome, ThreadHomes};
 use super::review_state::{ReviewState, ReviewStateFile};
-use super::review_thread::{CommentId, ReviewThread, ThreadId};
+use super::review_thread::{CommentId, ThreadComment, ThreadId};
 use super::row_selection::{RowSelection, SelectedLines};
 use super::saved_state::SavedState;
 use super::suggestion::suggestion_block;
@@ -456,7 +456,7 @@ impl CommentDesk {
     pub(super) fn thread_action_request(
         &self,
         (home, head): (ThreadHome, &Sha),
-        threads: &[ReviewThread],
+        comments: &[&ThreadComment],
         action: ThreadAction,
         reply_body: Option<String>,
         freshness: TourFreshness,
@@ -467,7 +467,7 @@ impl CommentDesk {
         };
         let refusal = match &action {
             ThreadAction::DeleteComment { comment_id } => {
-                self.deletion_refusal(threads, comment_id)
+                self.deletion_refusal(comments, comment_id)
             }
             ThreadAction::SetReaction { .. } if !self.can_react() => {
                 Some(CommentRefusal::NotOffered)
@@ -486,10 +486,10 @@ impl CommentDesk {
 
     fn deletion_refusal(
         &self,
-        threads: &[ReviewThread],
+        comments: &[&ThreadComment],
         comment_id: &CommentId,
     ) -> Option<CommentRefusal> {
-        if !is_own_comment(threads, comment_id) {
+        if !is_own_comment(comments, comment_id) {
             Some(CommentRefusal::NotYourComment)
         } else if self.delete_asked.as_ref() != Some(comment_id) {
             Some(CommentRefusal::DeleteNotConfirmed)
@@ -500,8 +500,8 @@ impl CommentDesk {
 
     /// Asks the reviewer to confirm the deletion of one of the viewer's own comments; another
     /// person's comment is left alone. One question at a time.
-    pub(super) fn ask_to_delete(&mut self, threads: &[ReviewThread], comment_id: &CommentId) {
-        self.delete_asked = is_own_comment(threads, comment_id).then(|| comment_id.clone());
+    pub(super) fn ask_to_delete(&mut self, comments: &[&ThreadComment], comment_id: &CommentId) {
+        self.delete_asked = is_own_comment(comments, comment_id).then(|| comment_id.clone());
     }
 
     pub(super) fn withdraw_delete(&mut self) {
@@ -540,7 +540,7 @@ impl CommentDesk {
     pub(super) fn open(
         &mut self,
         state: &mut SavedState,
-        threads: &[ReviewThread],
+        comments: &[&ThreadComment],
         text_box: &TextBox,
     ) -> anyhow::Result<()> {
         self.boxes.takes_keys(text_box);
@@ -554,7 +554,7 @@ impl CommentDesk {
             TextBox::FinishBody => Ok(()),
             TextBox::Reply(thread_id) => state.record(|state| state.open_reply(thread_id)),
             TextBox::Edit(comment_id) => {
-                self.open_edit(threads, comment_id);
+                self.open_edit(comments, comment_id);
                 Ok(())
             }
         }
@@ -633,10 +633,9 @@ impl CommentDesk {
 
     /// Opens the edit on the comment's current text, when the viewer wrote it. Another
     /// person's comment is left alone, as is an edit already open.
-    fn open_edit(&mut self, threads: &[ReviewThread], comment_id: &CommentId) {
-        let own_comment = threads
+    fn open_edit(&mut self, comments: &[&ThreadComment], comment_id: &CommentId) {
+        let own_comment = comments
             .iter()
-            .flat_map(|thread| &thread.comments)
             .find(|comment| comment.id == *comment_id && comment.by_viewer);
         if let Some(comment) = own_comment {
             self.comment_edits
@@ -754,10 +753,9 @@ pub fn land_elsewhere(outcome: CommentOutcome, file: &ReviewStateFile) -> anyhow
 }
 
 /// Puts `text` after what the draft holds already. `None` when there is no draft at `place`.
-fn is_own_comment(threads: &[ReviewThread], comment_id: &CommentId) -> bool {
-    threads
+fn is_own_comment(comments: &[&ThreadComment], comment_id: &CommentId) -> bool {
+    comments
         .iter()
-        .flat_map(|thread| &thread.comments)
         .any(|comment| comment.id == *comment_id && comment.by_viewer)
 }
 

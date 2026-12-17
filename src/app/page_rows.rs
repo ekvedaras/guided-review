@@ -456,6 +456,23 @@ fn key(row: &PageRow, open_details: &OpenDetails) -> RowKey {
             finding.fixes_offer.hash(&mut hasher);
             finding.can_decide.hash(&mut hasher);
         }
+        PageRow::ConversationHeading(entries) => entries.hash(&mut hasher),
+        PageRow::ConversationEntry(view) => {
+            let comment = &view.entry.comment;
+            comment.id.hash(&mut hasher);
+            comment.body.hash(&mut hasher);
+            for count in &comment.reactions {
+                count.reaction.hash(&mut hasher);
+                count.count.hash(&mut hasher);
+                count.viewer_has_reacted.hash(&mut hasher);
+            }
+            view.edit_draft.as_deref().map(line_count).hash(&mut hasher);
+            view.delete_asked.hash(&mut hasher);
+            open_details
+                .open_under(&format!("conversation-{}-", comment.id))
+                .hash(&mut hasher);
+        }
+        PageRow::ConversationComposer { text_lines } => text_lines.hash(&mut hasher),
         PageRow::QueuedComment(queued) => {
             queued.draft.place.hash(&mut hasher);
             queued.failed_because.hash(&mut hasher);

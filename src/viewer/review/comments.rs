@@ -12,6 +12,7 @@ use crate::viewer::comments::{
     CommentPlace, CommentProblem, CommentRefusal, CommentResult, QueuedComment, SendMode,
 };
 use crate::viewer::comments_list::{CommentsList, ListedThread, ThreadVisit};
+use crate::viewer::conversation::{Conversation, EntryView, known_comments};
 use crate::viewer::hand_offs::{HandOff, HandOffState, HandOffs, HandToAgentRefused, SentFrom};
 use crate::viewer::host_outage::Affected;
 use crate::viewer::line_location::LineLocation;
@@ -55,6 +56,38 @@ impl ReviewCore {
                 .cloned(),
         );
         self.place_threads();
+    }
+
+    /// The PR's conversation as the host has it now.
+    pub fn conversation_is(&mut self, conversation: Conversation) {
+        self.host_answered(Affected::Conversation);
+        self.conversation = Some(conversation);
+    }
+
+    pub fn conversation(&self) -> Option<&Conversation> {
+        self.conversation.as_ref()
+    }
+
+    /// The conversation's entries with the edits and the deletion question the reviewer has begun,
+    /// and the comment they are writing in it; `None` until the conversation is read.
+    pub(crate) fn conversation_views(&self) -> Option<(Vec<EntryView>, Option<&str>)> {
+        let conversation = self.conversation.as_ref()?;
+        let work = self.thread_work();
+        let views = conversation
+            .entries()
+            .iter()
+            .map(|entry| EntryView {
+                entry: entry.clone(),
+                edit_draft: work.comment_edits.get(&entry.comment.id).cloned(),
+                delete_asked: work.delete_asked == Some(&entry.comment.id),
+            })
+            .collect();
+        Some((
+            views,
+            work.reply_drafts
+                .get(&Conversation::thread_id())
+                .map(String::as_str),
+        ))
     }
 
     /// Outdated threads hang under the lines they were followed to; the others stay after the code.
@@ -181,7 +214,7 @@ impl ReviewCore {
         let home = action.home_in(&self.thread_homes());
         let mut request = self.comment_desk.thread_action_request(
             (home, &self.head),
-            &self.pulled_threads,
+            &self.known_comments(),
             action,
             reply_body,
             self.tour_freshness(),
@@ -194,8 +227,8 @@ impl ReviewCore {
 
     /// Asks the reviewer to confirm deleting one of their own comments, which a deletion needs.
     pub fn ask_to_delete(&mut self, comment_id: &CommentId) {
-        self.comment_desk
-            .ask_to_delete(&self.pulled_threads, comment_id);
+        let comments = known_comments(&self.pulled_threads, self.conversation.as_ref());
+        self.comment_desk.ask_to_delete(&comments, comment_id);
     }
 
     /// The reviewer said no, or looked away.
@@ -211,8 +244,8 @@ impl ReviewCore {
     /// Opens a reply box, or the edit of one of the viewer's own comments on its current text;
     /// nothing opens for a comment someone else wrote.
     pub fn open_box(&mut self, text_box: &TextBox) -> anyhow::Result<()> {
-        self.comment_desk
-            .open(&mut self.state, &self.pulled_threads, text_box)
+        let comments = known_comments(&self.pulled_threads, self.conversation.as_ref());
+        self.comment_desk.open(&mut self.state, &comments, text_box)
     }
 
     /// For every key: changes the text in memory only. `typing_save` takes it to disk, off the UI thread.
@@ -235,6 +268,11 @@ impl ReviewCore {
         self.comment_desk
             .apply_thread_action(&mut self.state, &outcome, sent_from(&self.screen));
         self.show_threads_of(&outcome.home, outcome.threads.as_ref());
+        match outcome.conversation {
+            Some(Ok(conversation)) => self.conversation_is(conversation),
+            Some(Err(reason)) => self.raise_problem(Problem::ThreadsNotRead(reason)),
+            None => {}
+        }
         if outcome.result == ThreadActionResult::Done {
             match &outcome.action {
                 ThreadAction::Resolve { thread_id } => self.fold_thread(thread_id, true),

@@ -157,6 +157,9 @@ impl OneStepLayout {
             PageRow::Toolbar(toolbar) => self.toolbar(&toolbar, cx).into_any_element(),
             PageRow::ScreenFooter(footer) => screen_footer(&footer, cx).into_any_element(),
             PageRow::Overview(overview) => self.overview(&overview, cx).into_any_element(),
+            PageRow::ConversationHeading(_)
+            | PageRow::ConversationEntry(_)
+            | PageRow::ConversationComposer { .. } => self.conversation_row(&row, cx),
             PageRow::SafetyNetIntro => SafetyNetIntro.into_any_element(),
             PageRow::PieceHeader(heading) => {
                 let open_code = heading.code_link.as_ref().map(|link| {

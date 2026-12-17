@@ -156,6 +156,22 @@ impl<'a> Builder<'a> {
                 description: review.pr_description().map(Arc::new),
             })));
         self.finding_rows_of_the_whole_change();
+        self.conversation_rows();
+    }
+
+    fn conversation_rows(&mut self) {
+        let Some((entries, draft)) = self.review.conversation_views() else {
+            return;
+        };
+        self.rows.push(PageRow::ConversationHeading(entries.len()));
+        self.rows.extend(
+            entries
+                .into_iter()
+                .map(|entry| PageRow::ConversationEntry(Arc::new(entry))),
+        );
+        self.rows.push(PageRow::ConversationComposer {
+            text_lines: draft.map(line_count),
+        });
     }
 
     /// What the AI review found about the change as a whole, under the first screen's text.
@@ -174,6 +190,7 @@ impl<'a> Builder<'a> {
         self.rows
             .push(PageRow::Overview(Arc::new(self.review.overview_page())));
         self.finding_rows_of_the_whole_change();
+        self.conversation_rows();
     }
 
     /// A file screen is a step page with no text: its toolbar, the file's boxes, the way on.

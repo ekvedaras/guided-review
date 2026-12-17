@@ -169,6 +169,8 @@ impl CommentRequest {
                 });
                 (how, threads)
             }
+            // A new comment starts a thread; the conversation is never one's home.
+            ThreadHome::Conversation(..) => (Outcome::Refused(CommentRefusal::NotOffered), None),
             ThreadHome::StateFile(store) => {
                 let how = self.keep_locally(store);
                 let threads = matches!(how, Outcome::Sent).then(|| {

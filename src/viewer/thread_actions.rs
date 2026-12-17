@@ -6,6 +6,7 @@ use super::local_threads::LocalAuthor;
 use super::capability::Capability;
 use super::comments::Audience;
 use super::comments::{CommentRefusal, SendMode};
+use super::conversation::{Conversation, EntryKind};
 use super::ports::{CodeHost, HostError, Resolution};
 use super::reactions::{Reaction, ReactionChange};
 use super::review_thread::{CommentId, ReviewThread, ThreadId};
@@ -86,8 +87,10 @@ pub struct ThreadActionOutcome {
     pub(super) home: ThreadHome,
     pub(super) result: ThreadActionResult,
     /// The threads as the host has them after the action, so the screen shows what the host shows;
-    /// `None` when the action did not go through, so nothing changed.
+    /// `None` when the action did not go through, so nothing changed, or was in the conversation.
     pub(super) threads: Option<Result<Vec<ReviewThread>, String>>,
+    /// The conversation as the host has it after an action in it that went through.
+    pub(super) conversation: Option<Result<Conversation, String>>,
     /// The text of the reply a `Reply` sent.
     pub(super) reply_body: Option<String>,
 }
@@ -102,15 +105,32 @@ impl ThreadActionRequest {
             ThreadHome::StateFile(store) => self
                 .perform_locally(store)
                 .unwrap_or_else(|error| ThreadActionResult::Failed(format!("{error:#}"))),
+            ThreadHome::Conversation(pr, conversation) => {
+                match self.perform_in_conversation(host, pr, conversation) {
+                    Ok(result) => result,
+                    Err(error) => classify(&error),
+                }
+            }
         };
-        let threads = (result == ThreadActionResult::Done).then(|| match &self.home {
-            ThreadHome::Host(pr) => host
-                .review_threads(pr)
-                .map_err(|error| format!("{error:#}")),
-            ThreadHome::StateFile(store) => store
-                .threads_at(&self.head)
-                .map_err(|error| format!("{error:#}")),
-        });
+        let is_done = result == ThreadActionResult::Done;
+        let threads = match &self.home {
+            ThreadHome::Host(pr) if is_done => Some(
+                host.review_threads(pr)
+                    .map_err(|error| format!("{error:#}")),
+            ),
+            ThreadHome::StateFile(store) if is_done => Some(
+                store
+                    .threads_at(&self.head)
+                    .map_err(|error| format!("{error:#}")),
+            ),
+            _ => None,
+        };
+        let conversation = match &self.home {
+            ThreadHome::Conversation(pr, _) if is_done => {
+                Some(host.conversation(pr).map_err(|error| format!("{error:#}")))
+            }
+            _ => None,
+        };
         let reply_body = matches!(self.action, ThreadAction::Reply { .. })
             .then_some(self.draft_body)
             .flatten();
@@ -119,8 +139,65 @@ impl ThreadActionRequest {
             home: self.home,
             result,
             threads,
+            conversation,
             reply_body,
         }
+    }
+
+    /// The conversation has no pending review: a comment in it is posted at once, and a review's text
+    /// stays as long as its review.
+    fn perform_in_conversation(
+        &self,
+        host: &dyn CodeHost,
+        pr: &PullRequestUrl,
+        conversation: &Conversation,
+    ) -> Result<ThreadActionResult, HostError> {
+        if let Some(refusal) = &self.refusal {
+            return Ok(ThreadActionResult::Refused(refusal.clone()));
+        }
+        let text = self.text();
+        match &self.action {
+            ThreadAction::Reply { mode, .. } if *mode != SendMode::CommentNow => {
+                return Ok(ThreadActionResult::Refused(CommentRefusal::NotOffered));
+            }
+            ThreadAction::Reply { .. } => {
+                let Some(text) = text else {
+                    return Ok(ThreadActionResult::Refused(CommentRefusal::EmptyReply));
+                };
+                host.comment_on_conversation(pr, text)?;
+            }
+            ThreadAction::EditComment { comment_id } => {
+                let Some(text) = text else {
+                    return Ok(ThreadActionResult::Refused(CommentRefusal::EmptyComment));
+                };
+                let Some(entry) = conversation.entry(comment_id) else {
+                    return Ok(ThreadActionResult::Refused(CommentRefusal::NotYourComment));
+                };
+                host.edit_conversation_entry(comment_id, entry.kind, text)?;
+            }
+            ThreadAction::DeleteComment { comment_id } => {
+                match conversation.entry(comment_id).map(|entry| entry.kind) {
+                    Some(EntryKind::Comment) => host.delete_conversation_comment(comment_id)?,
+                    Some(EntryKind::Review(_)) | None => {
+                        return Ok(ThreadActionResult::Refused(CommentRefusal::NotOffered));
+                    }
+                }
+            }
+            ThreadAction::Resolve { .. } | ThreadAction::Unresolve { .. } => {
+                return Ok(ThreadActionResult::Refused(CommentRefusal::NotOffered));
+            }
+            ThreadAction::SetReaction {
+                comment_id,
+                reaction,
+                change,
+            } => match host.comment_reactions() {
+                Some(reactions) => {
+                    reactions.set_comment_reaction(comment_id, *reaction, *change)?;
+                }
+                None => return Err(HostError::NotOffered(Capability::CommentReactions)),
+            },
+        }
+        Ok(ThreadActionResult::Done)
     }
 
     /// What the review knows already, or the text, stops the action before it goes anywhere.

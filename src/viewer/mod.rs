@@ -19,6 +19,7 @@ mod comment_desk;
 mod comment_send;
 mod comments;
 mod comments_list;
+mod conversation;
 mod diff_display;
 mod diff_fence;
 mod diff_layout;
@@ -165,6 +166,7 @@ pub use comments::{
 pub use comments_list::{
     CommentsList, CommentsListRow, CommentsRowMarks, CommentsSection, ScreenGroup, ThreadVisit,
 };
+pub use conversation::{Conversation, ConversationEntry, EntryKind, EntryView};
 pub use diff_display::{
     ChangeId, Declaration, DiffHunk, Edge, FilesAtHead, FilesAtHeadRequest, HiddenLines,
     HiddenScope, MoreContext, hidden_lines_after, hidden_lines_before,
@@ -255,11 +257,12 @@ pub use page::{
 pub use piece_diff::PieceDiff;
 pub use piece_labels::{LabelSwitch, PieceLabels, TINY_PIECE_LINES};
 pub use ports::{
-    ChangeRequestsPort, ChangeTipsPort, ClonePort, CodeHost, CommentReactionsPort, HostError,
-    HostedCodePort, IssueDetailsPort, MergingPort, NoAccess, PictureUploadPort, PullOfBranch,
-    PullRequestDescriptionPort, PullRequestOriginPort, PullRequestReactionsPort,
-    PullRequestStatusPort, PullsOfBranchPort, RefreshWriter, RelevantPullRequestsPort, Resolution,
-    ReviewThreadsPort, ReviewWritesPort, Viewed, ViewedFile, ViewedFilesPort, ViewedState,
+    ChangeRequestsPort, ChangeTipsPort, ClonePort, CodeHost, CommentReactionsPort,
+    ConversationPort, HostError, HostedCodePort, IssueDetailsPort, MergingPort, NoAccess,
+    PictureUploadPort, PullOfBranch, PullRequestDescriptionPort, PullRequestOriginPort,
+    PullRequestReactionsPort, PullRequestStatusPort, PullsOfBranchPort, RefreshWriter,
+    RelevantPullRequestsPort, Resolution, ReviewThreadsPort, ReviewWritesPort, Viewed, ViewedFile,
+    ViewedFilesPort, ViewedState,
 };
 pub use pr_notes::{NoteSubject, NotesButton, ToNotes, ToNotesOutcome, with_diagram_in_notes};
 pub use pr_origin::{HeadBranch, MergeRoute, PrAuthor, PullRequestOrigin};

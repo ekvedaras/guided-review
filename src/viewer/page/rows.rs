@@ -14,7 +14,7 @@ use crate::tour::Step;
 use crate::viewer::SearchQuery;
 use crate::viewer::finding_threads::WhyMessage;
 use crate::viewer::{
-    Capture, CodeLink, CommentPlace, CommentProblem, DiffLayout, DiffLine, HiddenLines,
+    Capture, CodeLink, CommentPlace, CommentProblem, DiffLayout, DiffLine, EntryView, HiddenLines,
     LabelSwitch, LineKind, LineLocation, Markdown, NextScreen, NotesButton, OverviewPage,
     QueuedComment, ReadSubject, RenderedBlock, Screen, Side, StepId, SummaryStats, ThreadView,
     TourLead, ViewSwitch,
@@ -81,6 +81,13 @@ pub enum PageRow {
     },
     /// The space under a piece box; the box's last row draws its bottom edge.
     PieceEnd,
+    /// The PR's conversation, under the summary or the overview: its heading with the number of
+    /// entries, each entry, then the box to say something in it, closed or with its lines.
+    ConversationHeading(usize),
+    ConversationEntry(Arc<EntryView>),
+    ConversationComposer {
+        text_lines: Option<usize>,
+    },
     ScreenFooter(Arc<ScreenFooter>),
 }
 

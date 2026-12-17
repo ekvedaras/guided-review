@@ -15,8 +15,9 @@ use super::local_thread_store::{LocalThreadStore, ThreadHome};
 use super::local_threads::LocalAuthor;
 
 use super::comments::SendMode;
+use super::conversation::EntryKind;
 use super::hidden_text::HiddenText;
-use super::ports::{CodeHost, HostError, ReviewThreadsPort, ReviewWritesPort};
+use super::ports::{CodeHost, ConversationPort, HostError, ReviewThreadsPort, ReviewWritesPort};
 use super::reactions::{Reaction, ReactionChange};
 use super::review::StepId;
 use super::review_thread::{AGENT_MARK, CommentId, ReviewThread, ThreadComment, ThreadId};
@@ -1345,6 +1346,7 @@ impl AgentReplyRequest {
     pub fn run(&self, host: &dyn CodeHost) -> Result<AgentReplyDone, HostError> {
         let (placement, working_on_it) = match &self.home {
             ThreadHome::Host(pr) => self.post_on_host(host, pr)?,
+            ThreadHome::Conversation(pr, _) => self.post_in_conversation(host, pr)?,
             ThreadHome::StateFile(store) => self.keep_locally(store).map_err(|error| {
                 HostError::Other(error.context("could not write the local thread"))
             })?,
@@ -1386,6 +1388,35 @@ impl AgentReplyRequest {
                 let (placement, reply) =
                     self.post(host, pr, &format!("{AGENT_MARK} {WORKING_ON_IT}"))?;
                 (placement, Some(reply))
+            }
+        })
+    }
+
+    /// The conversation has no pending review to join, so the agent's words are posted at once.
+    fn post_in_conversation(
+        &self,
+        host: &(impl ConversationPort + ?Sized),
+        pr: &PullRequestUrl,
+    ) -> Result<(ReplyPlacement, Option<CommentId>), HostError> {
+        let marked = |text: &str| format!("{AGENT_MARK} {text}");
+        Ok(match &self.kind {
+            AgentReplyKind::Answer {
+                said,
+                replacing: Some(reply),
+            } => {
+                host.edit_conversation_entry(reply, EntryKind::Comment, &marked(said))?;
+                (ReplyPlacement::ReplacedWorkingOnIt, None)
+            }
+            AgentReplyKind::Answer {
+                said,
+                replacing: None,
+            } => {
+                host.comment_on_conversation(pr, &marked(said))?;
+                (ReplyPlacement::PostedAtOnce, None)
+            }
+            AgentReplyKind::WorkingOnIt => {
+                let reply = host.comment_on_conversation(pr, &marked(WORKING_ON_IT))?;
+                (ReplyPlacement::PostedAtOnce, Some(reply))
             }
         })
     }

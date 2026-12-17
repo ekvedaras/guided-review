@@ -107,6 +107,7 @@ impl ReviewCore {
                 Job::PullIssueDetails(issues)
             }
             WorkKind::SyncViewed => Job::SyncViewed(self.sync_request()?),
+            WorkKind::PullConversation => Job::PullConversation(pr()?),
             WorkKind::PullThreads => Job::PullThreads {
                 homes: self.thread_homes(),
                 head: self.head.clone(),
@@ -236,6 +237,12 @@ impl ReviewCore {
                 }
                 Err(error) => self.threads_not_read(&error),
             },
+            Done::Conversation(Ok(conversation)) => {
+                self.clear_problem(ProblemKind::NotRead(Read::Conversation));
+                self.conversation_is(conversation);
+                self.read_from_host_in(WorkKind::PullConversation, HOST_RECHECK);
+            }
+            Done::Conversation(Err(error)) => self.could_not_read(Read::Conversation, &error),
             Done::PendingReview { exists, authored } => {
                 match exists {
                     Ok(exists) => self.pending_review_is(exists),

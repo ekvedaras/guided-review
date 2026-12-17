@@ -7,6 +7,7 @@ pub mod chip;
 pub mod code_pane;
 pub mod comment_composer;
 pub mod comments_sheet;
+pub mod conversation_view;
 pub mod diagram;
 pub mod diff_view;
 pub mod files_sheet;

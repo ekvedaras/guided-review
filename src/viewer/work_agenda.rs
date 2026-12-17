@@ -15,6 +15,7 @@ use crate::review_subject::{BranchName, LocalChangeSet, ReviewSubject};
 
 use super::capability::Capability;
 use super::comment_send::{CommentOutcome, CommentRequest};
+use super::conversation::Conversation;
 use super::fix_requests::{FixDeliveryOutcome, FixDeliveryRequest};
 use super::hand_offs::{DeliveryOutcome, DeliveryRequest, SeenMarkOff, SeenMarkOffOutcome};
 use super::local_thread_store::ThreadHomes;
@@ -63,6 +64,7 @@ pub enum WorkKind {
     PullIssueDetails,
     SyncViewed,
     PullThreads,
+    PullConversation,
     PullPendingReview,
     PullReviews,
     PullPrStatus,
@@ -89,7 +91,7 @@ impl WorkKind {
     /// What a window coming to the front reads and sends again. A review turns each into work only
     /// when it has a use for it: a PR's work with its host, a local review's look at its folder.
     /// A PR's head branch is not among them: it never changes, so it is looked up once per open.
-    pub(super) const READ_AGAIN_ON_FOCUS: [Self; 16] = [
+    pub(super) const READ_AGAIN_ON_FOCUS: [Self; 17] = [
         Self::CheckPrHead,
         Self::CheckWorkingTree,
         Self::CheckWorkingCopy,
@@ -101,6 +103,7 @@ impl WorkKind {
         Self::PullIssueDetails,
         Self::SyncViewed,
         Self::PullThreads,
+        Self::PullConversation,
         Self::PullPendingReview,
         Self::PullReviews,
         Self::PullPrStatus,
@@ -128,6 +131,7 @@ impl WorkKind {
             | Self::PullPrOrigin
             | Self::PullIssueDetails
             | Self::PullThreads
+            | Self::PullConversation
             | Self::PullPendingReview
             | Self::PullReviews
             | Self::PullPrStatus => WhileRunning::Replaces,
@@ -275,6 +279,7 @@ pub(super) enum Job {
         homes: ThreadHomes,
         head: Sha,
     },
+    PullConversation(PullRequestUrl),
     PullPendingReview(PullRequestUrl),
     PullReviews(PullRequestUrl),
     PullPrStatus(PullRequestUrl),
@@ -313,6 +318,7 @@ impl Job {
             Self::PullIssueDetails(_) => WorkKind::PullIssueDetails,
             Self::SyncViewed(_) => WorkKind::SyncViewed,
             Self::PullThreads { .. } => WorkKind::PullThreads,
+            Self::PullConversation(_) => WorkKind::PullConversation,
             Self::PullPendingReview(_) => WorkKind::PullPendingReview,
             Self::PullReviews(_) => WorkKind::PullReviews,
             Self::PullPrStatus(_) => WorkKind::PullPrStatus,
@@ -366,6 +372,7 @@ impl Work {
             Job::PullThreads { homes, head } => {
                 Done::Threads(homes.read(host, ports.source, &head))
             }
+            Job::PullConversation(pr) => Done::Conversation(host.conversation(&pr)),
             Job::PullPendingReview(pr) => Done::PendingReview {
                 exists: host.has_pending_review(&pr),
                 authored: host.viewer_authored(&pr),
@@ -440,6 +447,7 @@ pub(super) enum Done {
     IssueDetails(Result<Vec<(IssueUrl, IssueDetails)>, HostError>),
     SyncViewed(SyncOutcome),
     Threads(Result<(Vec<ReviewThread>, BTreeMap<ThreadId, FollowedLines>), HostError>),
+    Conversation(Result<Conversation, HostError>),
     PendingReview {
         exists: Result<bool, HostError>,
         authored: Result<bool, HostError>,
@@ -487,6 +495,7 @@ impl Affected {
             Self::NewCommits => WorkKind::CheckPrHead,
             Self::Description => WorkKind::PullPrDescription,
             Self::Comments => WorkKind::PullThreads,
+            Self::Conversation => WorkKind::PullConversation,
             Self::ViewedMarks => WorkKind::SyncViewed,
             Self::PendingReview | Self::Authorship => WorkKind::PullPendingReview,
             Self::LastReview => WorkKind::PullReviews,
