@@ -347,7 +347,7 @@ impl<'a> CutContext<'a> {
                     &removed,
                     &added,
                 )
-                .with_signature(Some(hunk.header.clone()))
+                .with_signature(Some(hunk.header()))
             })
             .collect()
     }

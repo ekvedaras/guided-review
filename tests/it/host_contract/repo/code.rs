@@ -1,9 +1,13 @@
 use guided_review::code_source::{CodeSource, parse_unified_diff};
 use guided_review::pull_request::Sha;
-use guided_review::viewer::CodeHost;
+use guided_review::tour::GuidedTour;
+use guided_review::viewer::{CodeHost, LineKind, Review, ReviewStateFile};
+use serde_json::json;
+use tempfile::TempDir;
 
-use crate::host_contract::{HostBuilder, PullOnHost, SeedCode};
-use crate::support::file_path;
+use crate::host_contract::{HostBuilder, PullOnHost, SeedCode, pr};
+use crate::support::fake_ports::every_capability;
+use crate::support::{file_path, folders_in};
 
 const CART_DIFF: &str = "diff --git a/cart.rs b/cart.rs
 index 1111111..2222222 100644
@@ -83,4 +87,47 @@ pub fn the_diff_and_merge_base_of_the_tips_read_as_the_host_has_them(host: HostB
         format!("{:?}", parse_unified_diff(CART_DIFF).unwrap())
     );
     assert_eq!(merge_base, Sha::new("fork-point"));
+}
+
+pub fn a_review_of_the_hosts_code_shows_the_changed_lines(host: HostBuilder) {
+    let host = host(shop());
+    let code = code_of(host.as_ref());
+    let tour: GuidedTour = serde_json::from_value(json!({
+        "pr": pr().to_string(),
+        "base": "main-tip",
+        "head": "cart-head",
+        "title": "Cart",
+        "summary": [],
+        "steps": [{
+            "id": "cart",
+            "title": "Cart",
+            "why": "because",
+            "pieces": [{"file": "cart.rs"}],
+            "children": [],
+        }],
+    }))
+    .unwrap();
+    let home = TempDir::new().unwrap();
+    let state_file = ReviewStateFile::for_subject(&folders_in(home.path()), &pr().into());
+
+    let mut review = Review::open(tour, code.as_ref(), state_file, every_capability()).unwrap();
+    let files_at_head = review.files_at_head_request().read(code.as_ref());
+    review.set_files_at_head(files_at_head);
+    review.go_forward();
+
+    let pieces = review.current_step().unwrap().pieces;
+    let shown: Vec<(LineKind, &str)> = pieces
+        .iter()
+        .flat_map(|piece| piece.lines())
+        .filter(|line| line.is_change())
+        .map(|line| (line.kind, line.text.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (LineKind::Removed, "pub fn total() {}"),
+            (LineKind::Added, "pub fn total() -> u32 { 0 }"),
+        ]
+    );
+    assert!(pieces.iter().all(|piece| !piece.changes_only_whitespace));
 }
