@@ -53,7 +53,7 @@ const CHANGES: &[(&str, Option<&str>, Option<&str>)] = &[
 fn a_diff_with_context_lines_has_the_hunks_of_one_without() {
     for (change, base, head) in CHANGES {
         let repo = FixtureRepo::cloned_from("acme/shop");
-        let commit = |text: &Option<&str>, message: &str| {
+        let commit = |text: Option<&str>, message: &str| {
             match text {
                 Some(text) => repo.write("notes.txt", text),
                 None => {
@@ -62,16 +62,16 @@ fn a_diff_with_context_lines_has_the_hunks_of_one_without() {
             }
             repo.commit(message)
         };
-        let base = commit(base, "base");
-        let head = commit(head, "head");
+        let base = commit(*base, "base");
+        let head = commit(*head, "head");
         let diff = |context: &str| repo.git(&["diff", "-M", context, &base, &head]);
         let without_context = diff("-U0");
 
         let expected = parse_unified_diff(&without_context).unwrap();
-        let headers: Vec<&str> = without_context
+        let headers: Vec<String> = without_context
             .lines()
             .filter(|line| line.starts_with("@@ "))
-            .map(|line| &line[..line.rfind(" @@").unwrap() + 3])
+            .map(|line| format!("{} @@", line.rsplit_once(" @@").unwrap().0))
             .collect();
         let parsed_headers: Vec<String> = expected
             .iter()

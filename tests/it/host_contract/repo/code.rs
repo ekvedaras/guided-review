@@ -1,7 +1,7 @@
 use guided_review::code_source::{CodeSource, parse_unified_diff};
 use guided_review::pull_request::Sha;
 use guided_review::tour::GuidedTour;
-use guided_review::viewer::{CodeHost, LineKind, Review, ReviewStateFile};
+use guided_review::viewer::{CodeHost, LineKind, PieceDiff, Review, ReviewStateFile};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -118,7 +118,7 @@ pub fn a_review_of_the_hosts_code_shows_the_changed_lines(host: HostBuilder) {
     let pieces = review.current_step().unwrap().pieces;
     let shown: Vec<(LineKind, &str)> = pieces
         .iter()
-        .flat_map(|piece| piece.lines())
+        .flat_map(PieceDiff::lines)
         .filter(|line| line.is_change())
         .map(|line| (line.kind, line.text.as_str()))
         .collect();
