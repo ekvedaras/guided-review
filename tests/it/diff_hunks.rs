@@ -1,5 +1,8 @@
 use crate::support::FixtureRepo;
+use guided_review::code_source::{BlobInfo, CodeSource, FileDiff};
+use guided_review::file_path::FilePath;
 use guided_review::local_git::LocalGit;
+use guided_review::pull_request::Sha;
 use guided_review::tour::GuidedTour;
 use guided_review::viewer::{
     DiffHunk, FileBlock, LineKind, LineLocation, Review, ReviewStateFile, Side, hidden_lines_after,
@@ -7,6 +10,7 @@ use guided_review::viewer::{
 };
 use serde_json::{Value, json};
 use std::fmt::Write;
+use std::sync::Arc;
 
 fn numbered_lines(count: usize, change: impl Fn(usize) -> Option<String>) -> String {
     (1..=count)
@@ -36,6 +40,16 @@ impl Pull {
 
     /// The step `notes` shows the whole changed file; its text at head is already read.
     fn open_step(&self, pieces: Value) -> Review {
+        self.open_step_from(&self.clone_on_disk(), pieces)
+    }
+
+    fn clone_on_disk(&self) -> LocalGit {
+        LocalGit::find(&crate::support::shop_on_github(), self.repo.path())
+            .unwrap()
+            .unwrap()
+    }
+
+    fn open_step_from(&self, source: &dyn CodeSource, pieces: Value) -> Review {
         let tour: GuidedTour = serde_json::from_value(json!({
             "pr": "https://github.com/acme/shop/pull/7",
             "base": self.base,
@@ -45,24 +59,57 @@ impl Pull {
             "steps": [{"id": "notes", "title": "Notes", "why": "because", "pieces": pieces, "children": []}],
         }))
         .unwrap();
-        let source = LocalGit::find(&crate::support::shop_on_github(), self.repo.path())
-            .unwrap()
-            .unwrap();
         let state_file = ReviewStateFile::for_subject(
             &self.repo.folders(),
             &"https://github.com/acme/shop/pull/7".parse().unwrap(),
         );
         let mut review = Review::open(
             tour,
-            &source,
+            source,
             state_file,
             crate::support::fake_ports::every_capability(),
         )
         .unwrap();
-        let files_at_head = review.files_at_head_request().read(&source);
+        let files_at_head = review.files_at_head_request().read(source);
         review.set_files_at_head(files_at_head);
         review.go_forward();
         review
+    }
+}
+
+/// Its diffs have every changed line, but only the first `kept` hunks to place them in.
+struct LosesHunks {
+    git: LocalGit,
+    kept: usize,
+}
+
+impl CodeSource for LosesHunks {
+    fn file_at(&self, sha: &Sha, path: &FilePath) -> anyhow::Result<String> {
+        self.git.file_at(sha, path)
+    }
+
+    fn blob_at(&self, sha: &Sha, path: &FilePath) -> anyhow::Result<Arc<[u8]>> {
+        self.git.blob_at(sha, path)
+    }
+
+    fn blob_info_at(&self, sha: &Sha, path: &FilePath) -> anyhow::Result<BlobInfo> {
+        self.git.blob_info_at(sha, path)
+    }
+
+    fn diff(&self, base: &Sha, head: &Sha) -> anyhow::Result<Vec<FileDiff>> {
+        let mut files = self.git.diff(base, head)?;
+        for file in &mut files {
+            file.hunks.truncate(self.kept);
+        }
+        Ok(files)
+    }
+
+    fn merge_base(&self, a: &Sha, b: &Sha) -> anyhow::Result<Sha> {
+        self.git.merge_base(a, b)
+    }
+
+    fn working_tree_is_at(&self, head: &Sha) -> bool {
+        self.git.working_tree_is_at(head)
     }
 }
 
@@ -379,6 +426,37 @@ fn a_piece_that_changes_only_whitespace_says_so_when_whitespace_is_ignored() {
     let piece = review.current_step().unwrap().pieces.remove(0);
     assert!(piece.hunks.is_empty());
     assert!(piece.changes_only_whitespace);
+}
+
+#[test]
+fn lines_lost_while_whitespace_is_shown_are_not_called_whitespace() {
+    let pull = Pull::changing("notes.txt", "a\nb\n", "a\n  b\n");
+    let source = LosesHunks {
+        git: pull.clone_on_disk(),
+        kept: 0,
+    };
+
+    let review = pull.open_step_from(&source, json!([{"file": "notes.txt"}]));
+
+    let piece = review.current_step().unwrap().pieces.remove(0);
+    assert!(piece.hunks.is_empty());
+    assert!(!piece.changes_only_whitespace);
+}
+
+#[test]
+fn a_lost_line_next_to_a_hidden_whitespace_change_is_not_called_whitespace() {
+    let pull = Pull::changing("notes.txt", "a\nb\nc\n", "  a\nb\nsea\n");
+    let source = LosesHunks {
+        git: pull.clone_on_disk(),
+        kept: 1,
+    };
+    let mut review = pull.open_step_from(&source, json!([{"file": "notes.txt"}]));
+
+    review.display_options_mut().toggle_ignore_whitespace();
+
+    let piece = review.current_step().unwrap().pieces.remove(0);
+    assert!(piece.hunks.is_empty());
+    assert!(!piece.changes_only_whitespace);
 }
 
 #[test]

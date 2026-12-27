@@ -265,6 +265,7 @@ macro_rules! every_case_for {
                 a_clone_is_a_git_folder_whose_origin_is_the_repo_on_the_host in repo::clones,
                 a_clone_from_a_host_not_answering_fails_and_makes_no_folder in repo::clones,
                 the_diff_and_merge_base_of_the_tips_read_as_the_host_has_them in repo::code,
+                a_review_of_the_hosts_code_shows_the_changed_lines in repo::code,
             );
         )*
     };

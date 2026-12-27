@@ -195,6 +195,7 @@ mod tour_file;
 mod tour_skill;
 mod tour_writer_on_head_branch;
 mod tour_writing;
+mod unified_diff;
 mod updates;
 mod viewed_sync;
 mod viewer;

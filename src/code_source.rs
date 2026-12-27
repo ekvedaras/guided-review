@@ -85,57 +85,50 @@ pub struct FileDiff {
     pub hunks: Vec<Hunk>,
 }
 
+/// One run of changed lines, with no unchanged line in it.
 #[derive(Debug, Clone)]
 pub struct Hunk {
-    /// `@@ -2 +2 @@`
-    pub header: String,
-    /// As git writes it: the first added line, or the line above the cut when nothing was added.
-    pub head_start: usize,
-    /// The same at base, for the removed lines.
-    pub base_start: usize,
+    head_line_above: usize,
+    base_line_above: usize,
     pub removed: Vec<Line>,
     pub added: Vec<Line>,
 }
 
 impl Hunk {
+    /// `@@ -2 +2 @@`, as `git diff -U0` writes it.
+    pub fn header(&self) -> String {
+        format!(
+            "@@ -{} +{} @@",
+            header_range(self.base_line_above, self.removed.len()),
+            header_range(self.head_line_above, self.added.len())
+        )
+    }
+
     /// The last unchanged line at head above this hunk; 0 at the top of the file.
     pub fn head_line_above(&self) -> usize {
-        if self.added.is_empty() {
-            self.head_start
-        } else {
-            self.head_start - 1
-        }
+        self.head_line_above
     }
 
     /// The first unchanged line at head below this hunk.
     pub fn head_line_below(&self) -> usize {
-        self.head_line_above() + self.added.len() + 1
-    }
-
-    /// The last unchanged line at base above this hunk; 0 at the top of the file.
-    fn base_line_above(&self) -> usize {
-        if self.removed.is_empty() {
-            self.base_start
-        } else {
-            self.base_start - 1
-        }
+        self.head_line_above + self.added.len() + 1
     }
 
     /// The first unchanged line at base below this hunk.
     pub fn base_line_below(&self) -> usize {
-        self.base_line_above() + self.removed.len() + 1
+        self.base_line_above + self.removed.len() + 1
     }
 
     /// The index of the hunk that added this head line. `hunks` are in file order.
     pub fn index_of_added(hunks: &[Self], head_line: usize) -> Option<usize> {
         let index = hunks.partition_point(|hunk| hunk.head_line_below() <= head_line);
-        (hunks.get(index)?.head_line_above() < head_line).then_some(index)
+        (hunks.get(index)?.head_line_above < head_line).then_some(index)
     }
 
     /// The index of the hunk that removed this base line. `hunks` are in file order.
     pub fn index_of_removed(hunks: &[Self], base_line: usize) -> Option<usize> {
         let index = hunks.partition_point(|hunk| hunk.base_line_below() <= base_line);
-        (hunks.get(index)?.base_line_above() < base_line).then_some(index)
+        (hunks.get(index)?.base_line_above < base_line).then_some(index)
     }
 
     /// The last hunk that ends above this head line. `hunks` are in file order.
@@ -189,9 +182,26 @@ impl FileDiff {
             _ => FileStatus::Modified,
         }
     }
+
+    /// The hunk a changed line belongs to, when these are the next lines of both sides: the last
+    /// one if it reaches here, else a new one.
+    fn hunk_reaching(&mut self, base_line: usize, head_line: usize) -> Option<&mut Hunk> {
+        let is_reached = self.hunks.last().is_some_and(|hunk| {
+            hunk.base_line_below() == base_line && hunk.head_line_below() == head_line
+        });
+        if !is_reached {
+            self.hunks.push(Hunk {
+                head_line_above: head_line.saturating_sub(1),
+                base_line_above: base_line.saturating_sub(1),
+                removed: Vec::new(),
+                added: Vec::new(),
+            });
+        }
+        self.hunks.last_mut()
+    }
 }
 
-/// Parses `git diff` output. Context lines are skipped, so any `-U<n>` works.
+/// Parses `git diff` output. Context lines only separate hunks, so any `-U<n>` gives the hunks of `-U0`.
 pub fn parse_unified_diff(patch: &str) -> anyhow::Result<Vec<FileDiff>> {
     let mut files: Vec<FileDiff> = Vec::new();
     let mut old_line = 0;
@@ -209,7 +219,7 @@ pub fn parse_unified_diff(patch: &str) -> anyhow::Result<Vec<FileDiff>> {
                     number: LineNumber::try_from(old_line).context("a removed line of the diff")?,
                     text: text.to_owned(),
                 };
-                if let Some(hunk) = file.hunks.last_mut() {
+                if let Some(hunk) = file.hunk_reaching(old_line, new_line) {
                     hunk.removed.push(line.clone());
                 }
                 file.removed.push(line);
@@ -220,7 +230,7 @@ pub fn parse_unified_diff(patch: &str) -> anyhow::Result<Vec<FileDiff>> {
                     number: LineNumber::try_from(new_line).context("an added line of the diff")?,
                     text: text.to_owned(),
                 };
-                if let Some(hunk) = file.hunks.last_mut() {
+                if let Some(hunk) = file.hunk_reaching(old_line, new_line) {
                     hunk.added.push(line.clone());
                 }
                 file.added.push(line);
@@ -262,15 +272,8 @@ pub fn parse_unified_diff(patch: &str) -> anyhow::Result<Vec<FileDiff>> {
         } else if raw.starts_with("Binary files ") {
             file.binary = true;
         } else if let Some((old, new)) = hunk_ranges(raw) {
-            (old_line, old_left) = old;
-            (new_line, new_left) = new;
-            file.hunks.push(Hunk {
-                header: hunk_header(raw),
-                head_start: new.0,
-                base_start: old.0,
-                removed: Vec::new(),
-                added: Vec::new(),
-            });
+            (old_line, old_left) = (first_line_of(old), old.1);
+            (new_line, new_left) = (first_line_of(new), new.1);
         }
     }
     Ok(files)
@@ -335,11 +338,16 @@ fn unquote(path: &str) -> String {
     out
 }
 
-/// `@@ -2 +2 @@`: the hunk header without git's trailing function context.
-fn hunk_header(raw: &str) -> String {
-    match raw.split_once(" @@") {
-        Some((ranges, _)) => format!("{ranges} @@"),
-        None => raw.to_owned(),
+/// An empty range starts at the line above it.
+fn first_line_of((start, count): (usize, usize)) -> usize {
+    if count == 0 { start + 1 } else { start }
+}
+
+fn header_range(line_above: usize, count: usize) -> String {
+    match count {
+        0 => format!("{line_above},0"),
+        1 => (line_above + 1).to_string(),
+        _ => format!("{},{count}", line_above + 1),
     }
 }
 

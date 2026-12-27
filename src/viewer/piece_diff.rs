@@ -57,10 +57,10 @@ impl PieceDiff {
                 .map(|[first, last]| first as usize..=last as usize),
         );
         let is_image = piece.kind == PieceKind::Image;
-        let has_changes = !part.removed_lines.is_empty() || !part.added_lines.is_empty();
         Some(Self {
             id: piece.id.clone(),
-            changes_only_whitespace: has_changes && hunks.is_empty(),
+            changes_only_whitespace: hunks.is_empty()
+                && display.hides_as_whitespace(file, &part.removed_lines, &part.added_lines),
             hunks,
             binary_file: (file.binary && !is_image).then(|| display.links.to_file(file)),
             is_image,
@@ -133,7 +133,7 @@ impl PieceDiff {
             }
         }
         diff.changes_only_whitespace =
-            (!removed.is_empty() || !added.is_empty()) && diff.hunks.is_empty();
+            diff.hunks.is_empty() && display.hides_as_whitespace(file, &removed, &added);
         diff.binary_file =
             (file.binary && !changed_since.is_empty() && piece.kind != PieceKind::Image)
                 .then(|| display.links.to_file(file));

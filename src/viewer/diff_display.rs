@@ -360,18 +360,7 @@ impl DiffDisplay<'_> {
             links: self.links,
             within,
         };
-        let mut piece_changes: BTreeMap<usize, (Vec<&Line>, Vec<&Line>)> = BTreeMap::new();
-        for &line in removed {
-            if let Some(hunk) = Hunk::index_of_removed(&file.hunks, line.number.into()) {
-                piece_changes.entry(hunk).or_default().0.push(line);
-            }
-        }
-        for &line in added {
-            if let Some(hunk) = Hunk::index_of_added(&file.hunks, line.number.into()) {
-                piece_changes.entry(hunk).or_default().1.push(line);
-            }
-        }
-        let segments = piece_changes
+        let segments = lines_by_hunk(file, removed, added)
             .into_iter()
             .filter_map(|(hunk, (removed, added))| {
                 let hunk = file.hunks.get(hunk)?;
@@ -468,6 +457,24 @@ impl DiffDisplay<'_> {
             .collect()
     }
 
+    /// Whether ignoring whitespace is what hides every one of these lines. A line that no hunk of
+    /// the file holds is not shown either, but whitespace did not hide it.
+    pub(super) fn hides_as_whitespace(
+        &self,
+        file: &ChangedFile,
+        removed: &[&Line],
+        added: &[&Line],
+    ) -> bool {
+        if !self.ignores_whitespace || (removed.is_empty() && added.is_empty()) {
+            return false;
+        }
+        let hidden: usize = lines_by_hunk(file, removed, added)
+            .values()
+            .map(|(removed, added)| same_but_for_whitespace(removed, added).len())
+            .sum();
+        hidden == removed.len() && hidden == added.len()
+    }
+
     /// With whitespace ignored, a removed and an added line that differ only in whitespace
     /// show as one unchanged line, like GitHub's "hide whitespace".
     fn change_rows(
@@ -476,19 +483,11 @@ impl DiffDisplay<'_> {
         removed: &[&Line],
         added: &[&Line],
     ) -> Vec<DiffLine> {
-        let mut same_as_removed: HashMap<LineNumber, LineNumber> = HashMap::new();
-        if self.ignores_whitespace {
-            let mut next_removed = 0;
-            for line in added {
-                let rest = removed.get(next_removed..).unwrap_or_default();
-                if let Some((offset, old)) = rest.iter().enumerate().find(|(_, old)| {
-                    without_whitespace(&old.text) == without_whitespace(&line.text)
-                }) {
-                    same_as_removed.insert(line.number, old.number);
-                    next_removed += offset + 1;
-                }
-            }
-        }
+        let same_as_removed = if self.ignores_whitespace {
+            same_but_for_whitespace(removed, added)
+        } else {
+            HashMap::new()
+        };
         let hidden_removed: BTreeSet<LineNumber> = same_as_removed.values().copied().collect();
         let removed_rows = removed
             .iter()
@@ -509,6 +508,44 @@ impl DiffDisplay<'_> {
         mark_changed_words(&mut removed_rows, &mut added_rows);
         removed_rows.into_iter().chain(added_rows).collect()
     }
+}
+
+/// The removed and added lines each hunk of the file holds, by the hunk's index.
+fn lines_by_hunk<'l>(
+    file: &ChangedFile,
+    removed: &[&'l Line],
+    added: &[&'l Line],
+) -> BTreeMap<usize, (Vec<&'l Line>, Vec<&'l Line>)> {
+    let mut by_hunk: BTreeMap<usize, (Vec<&Line>, Vec<&Line>)> = BTreeMap::new();
+    for &line in removed {
+        if let Some(hunk) = Hunk::index_of_removed(&file.hunks, line.number.into()) {
+            by_hunk.entry(hunk).or_default().0.push(line);
+        }
+    }
+    for &line in added {
+        if let Some(hunk) = Hunk::index_of_added(&file.hunks, line.number.into()) {
+            by_hunk.entry(hunk).or_default().1.push(line);
+        }
+    }
+    by_hunk
+}
+
+/// Each added line that differs from a removed one only in whitespace, with that removed line.
+fn same_but_for_whitespace(removed: &[&Line], added: &[&Line]) -> HashMap<LineNumber, LineNumber> {
+    let mut same_as_removed = HashMap::new();
+    let mut next_removed = 0;
+    for line in added {
+        let rest = removed.get(next_removed..).unwrap_or_default();
+        if let Some((offset, old)) = rest
+            .iter()
+            .enumerate()
+            .find(|(_, old)| without_whitespace(&old.text) == without_whitespace(&line.text))
+        {
+            same_as_removed.insert(line.number, old.number);
+            next_removed += offset + 1;
+        }
+    }
+    same_as_removed
 }
 
 /// The n-th removed line pairs with the n-th added one, as both stand for the same line rewritten.
@@ -629,24 +666,15 @@ impl FileLines<'_> {
 #[cfg(test)]
 mod tests {
     use super::{FileText, is_in_pr_diff};
-    use crate::code_source::{Hunk, Line};
-    use crate::line_number::LineNumber;
+    use crate::code_source::parse_unified_diff;
 
     #[test]
     fn a_head_line_is_in_the_pr_diff_within_three_lines_of_a_hunk() {
-        let hunk = Hunk {
-            header: "@@ -10 +10 @@".to_owned(),
-            head_start: 10,
-            base_start: 9,
-            removed: Vec::new(),
-            added: vec![Line {
-                number: LineNumber::try_from(10_usize).unwrap(),
-                text: String::new(),
-            }],
-        };
+        let patch = "diff --git a/notes.txt b/notes.txt\n@@ -9,0 +10 @@\n+ten\n";
+        let files = parse_unified_diff(patch).unwrap();
 
         let shown: Vec<usize> = (1..=20)
-            .filter(|line| is_in_pr_diff(std::slice::from_ref(&hunk), *line))
+            .filter(|line| is_in_pr_diff(&files[0].hunks, *line))
             .collect();
 
         assert_eq!(shown, (7..=13).collect::<Vec<_>>());
