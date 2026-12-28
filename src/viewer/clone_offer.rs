@@ -1,33 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use crate::app_folders::AppFolders;
+use crate::code_folders::code_folders;
 use crate::code_source::CodeSource;
-use crate::home::expand_home;
+use crate::config::Config;
 use crate::local_git::LocalGit;
 use crate::pull_request::HostedRepo;
 
 use super::ports::ClonePort;
 use super::settings::{SaveOutcome, SettingProblem, Settings};
-
-/// Folders in home where people keep their code, the usual first.
-const CODE_FOLDERS: &[&str] = &[
-    "Work",
-    "Code",
-    "code",
-    "Projects",
-    "projects",
-    "Developer",
-    "dev",
-    "src",
-    "repos",
-    "git",
-    "PhpStormProjects",
-    "IdeaProjects",
-    "WebstormProjects",
-    "PycharmProjects",
-    "GolandProjects",
-    "RustroverProjects",
-];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CloneOfferState {
@@ -56,22 +37,12 @@ impl CloneOffer {
     }
 
     pub fn new(repo: HostedRepo, folders: &AppFolders) -> Self {
-        let home = folders.home();
-        let beside_clones = Settings::load(folders).ok().and_then(|settings| {
-            settings.clones().iter().find_map(|clone| {
-                expand_home(&clone.folder, home)
-                    .parent()
-                    .map(Path::to_path_buf)
-            })
-        });
-        let parent = beside_clones
-            .or_else(|| {
-                CODE_FOLDERS
-                    .iter()
-                    .map(|name| home.join(name))
-                    .find(|folder| folder.is_dir())
-            })
-            .unwrap_or_else(|| home.to_path_buf());
+        // Settings reports a config that cannot be read; here it only names no clones.
+        let config = Config::load_from(folders).unwrap_or_default();
+        let parent = code_folders(&config, folders.home(), &repo)
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| folders.home().to_path_buf());
         Self {
             folder: parent.join(repo.repo.name()),
             repo,
@@ -93,11 +64,14 @@ impl CloneOffer {
             |_| self.folder.display().to_string(),
             |in_home| format!("~/{}", in_home.display()),
         );
-        format!(
-            "The code comes from {}, so it loads slowly. Clone {} to {shown}?",
-            self.repo.host.name(),
-            self.repo.repo
-        )
+        match self.state {
+            CloneOfferState::Cloning => format!("Cloning {} to {shown}", self.repo.repo),
+            CloneOfferState::Offered | CloneOfferState::Failed(_) => format!(
+                "The code comes from {}, so it loads slowly. Clone {} to {shown}?",
+                self.repo.host.name(),
+                self.repo.repo
+            ),
+        }
     }
 
     /// A folder that already is a clone of the repo is used as it is; any other gets the clone inside it.

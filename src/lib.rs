@@ -7,6 +7,7 @@ pub mod app_link;
 pub mod build;
 pub mod cached_code_source;
 pub mod claude_cli;
+pub mod code_folders;
 pub mod code_source;
 pub mod code_theme;
 pub mod codebase;

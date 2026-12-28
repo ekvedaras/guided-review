@@ -875,11 +875,12 @@ impl ReviewSession {
         self.clone_offer.as_ref()
     }
 
+    /// Picking the folder is the answer to the offer, so the clone starts, or is used when it is there.
     pub fn pick_clone_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         if let Some(offer) = self.clone_offer.as_mut() {
             offer.pick_folder(folder);
         }
-        cx.notify();
+        self.start_clone(cx);
     }
 
     pub fn decline_clone(&mut self, cx: &mut Context<Self>) {

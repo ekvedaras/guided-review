@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use anyhow::{Context, bail};
 
+use crate::app_folders::AppFolders;
+use crate::code_folders::code_folders;
 use crate::code_source::{BlobInfo, CodeSource, FileDiff, parse_unified_diff};
 use crate::config::Config;
 use crate::file_path::FilePath;
@@ -64,8 +66,10 @@ impl LocalGit {
         if current.is_clone_of(repo) {
             return Ok(Some(current));
         }
-        let Some(configured) = Config::load()?.clone_of(repo) else {
-            return Ok(None);
+        let folders = AppFolders::running()?;
+        let config = Config::load_from(&folders)?;
+        let Some(configured) = config.clone_of(repo) else {
+            return Ok(Self::where_code_is_kept(repo, &config, folders.home()));
         };
         match Self::configured_clone(repo, &configured) {
             Ok(clone) => Ok(Some(clone)),
@@ -74,6 +78,14 @@ impl LocalGit {
                 configured.display()
             ),
         }
+    }
+
+    /// A clone the config does not name, in a folder of the repo's name where the reviewer keeps their code.
+    pub fn where_code_is_kept(repo: &HostedRepo, config: &Config, home: &Path) -> Option<Self> {
+        code_folders(config, home, repo)
+            .into_iter()
+            .chain([home.to_path_buf()])
+            .find_map(|folder| Self::configured_clone(repo, &folder.join(repo.repo.name())).ok())
     }
 
     /// The rule a folder set as the clone of `repo` must pass, both when a PR opens and when Settings saves.
