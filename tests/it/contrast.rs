@@ -98,6 +98,12 @@ fn shortfalls_coded(theme: Theme, code: CodeTheme) -> Vec<String> {
         ("warning", colors.warning, colors.warning_background),
         ("danger", colors.danger, colors.danger_background),
     ] {
+        // The status letter of a file row, which may be the current one or lie on a sheet.
+        on(
+            name,
+            tone,
+            &[("current", colors.current), ("overlay", colors.overlay)],
+        );
         on(
             name,
             tone,
@@ -107,6 +113,15 @@ fn shortfalls_coded(theme: Theme, code: CodeTheme) -> Vec<String> {
             ]),
         );
     }
+    on(
+        "updated",
+        colors.updated,
+        &with_sidebar(&[
+            ("background", colors.background),
+            ("current", colors.current),
+            ("overlay", colors.overlay),
+        ]),
+    );
     on(
         "on_accent_fill",
         colors.on_accent_fill,
@@ -127,6 +142,7 @@ fn shortfalls_coded(theme: Theme, code: CodeTheme) -> Vec<String> {
         ("code ground", colors.code_ground),
         ("added_line", colors.added_line),
         ("removed_line", colors.removed_line),
+        ("updated_line", colors.updated_line),
     ];
     for capture in Capture::ALL {
         let grounds = if code == CodeTheme::Default {
@@ -143,6 +159,7 @@ fn shortfalls_coded(theme: Theme, code: CodeTheme) -> Vec<String> {
             ("code ground", colors.code_ground),
             ("added_gutter", colors.added_gutter),
             ("removed_gutter", colors.removed_gutter),
+            ("updated_gutter", colors.updated_gutter),
         ],
     );
     on(
@@ -769,5 +786,40 @@ fn the_dark_mac_panel_is_darker_than_the_page_it_floats_over() {
             hex(colors.overlay),
             hex(colors.background)
         );
+    }
+}
+
+/// Light enough to lie under code, yet not taken for an added or a removed line.
+#[test]
+fn the_ground_of_an_updated_line_is_told_from_the_added_and_the_removed_one() {
+    const LEAST_APART: f32 = 0.02;
+    let apart = |a: Rgba, b: Rgba| {
+        [a.r - b.r, a.g - b.g, a.b - b.b]
+            .into_iter()
+            .fold(0., |most: f32, channel| most.max(channel.abs()))
+    };
+    let own = [Appearance::Light, Appearance::Dark].map(Theme::Own);
+    let omarchy = THEMES.map(|(_, palette)| Theme::Omarchy(palette));
+    for theme in own.into_iter().chain(omarchy) {
+        for code in CodeTheme::ALL {
+            let colors = theme.colors_coded(code);
+            for (name, updated, other) in [
+                ("added line", colors.updated_line, colors.added_line),
+                ("removed line", colors.updated_line, colors.removed_line),
+                ("added gutter", colors.updated_gutter, colors.added_gutter),
+                (
+                    "removed gutter",
+                    colors.updated_gutter,
+                    colors.removed_gutter,
+                ),
+            ] {
+                assert!(
+                    apart(updated, other) >= LEAST_APART,
+                    "{theme:?} {code:?} {name}: {} and {}",
+                    hex(updated),
+                    hex(other)
+                );
+            }
+        }
     }
 }

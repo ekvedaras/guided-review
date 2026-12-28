@@ -1,6 +1,6 @@
 use gpui::{FontWeight, px};
 use guided_review::app::components::palette::{
-    Appearance, ButtonSize, ControlStyle, ListKind, MacAccent, OnOffLook, Theme, ToolbarLook,
+    Appearance, ButtonSize, ControlStyle, ListKind, MacAccent, OnOffLook, Theme,
 };
 use guided_review::oklch::Oklch;
 use guided_review::platform::{OmarchyPalette, Os, ThemeColor};
@@ -440,24 +440,6 @@ fn the_mac_theme_draws_an_on_off_setting_as_a_switch() {
         assert_eq!(
             theme.colors().on_off_look(),
             OnOffLook::Segmented,
-            "{theme:?}"
-        );
-    }
-}
-
-#[test]
-fn a_mac_title_bar_shows_only_the_icon_of_its_actions_and_the_other_themes_their_names() {
-    for theme in mac_themes() {
-        assert_eq!(
-            theme.colors().toolbar_look(),
-            ToolbarLook::Adapts,
-            "{theme:?}"
-        );
-    }
-    for theme in other_themes() {
-        assert_eq!(
-            theme.colors().toolbar_look(),
-            ToolbarLook::Labeled,
             "{theme:?}"
         );
     }

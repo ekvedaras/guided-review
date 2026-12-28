@@ -1,15 +1,25 @@
 use gpui::{Div, IntoElement, ParentElement, Rgba, Styled, div};
 
 use super::palette::{Colors, TextSize, WithTextSize};
+use crate::viewer::signed_count;
 
 /// Counts up to this many digits fit their column; a larger one widens only its own row.
 const DIGITS: f32 = 5.;
 /// The width of a character of the code font, in ems.
 const CODE_ADVANCE: f32 = 0.62;
 
-/// A count of nothing added or removed is no news, so it stays quiet instead of green or red.
+/// How strongly a count of nothing shows: it is no news, so it is dimmer than any text beside it.
+const NOTHING_OPACITY: f32 = 0.45;
+
 fn count_color(colors: &Colors, count: usize, tone: Rgba) -> Rgba {
-    if count == 0 { colors.muted_text } else { tone }
+    if count == 0 {
+        Rgba {
+            a: colors.muted_text.a * NOTHING_OPACITY,
+            ..colors.muted_text
+        }
+    } else {
+        tone
+    }
 }
 
 /// Added lines in green, removed in red, one after the other.
@@ -23,12 +33,12 @@ pub fn line_counts(colors: &Colors, added: usize, removed: usize, size: TextSize
         .child(
             div()
                 .text_color(count_color(colors, added, colors.success))
-                .child(format!("+{added}")),
+                .child(signed_count('+', added)),
         )
         .child(
             div()
                 .text_color(count_color(colors, removed, colors.danger))
-                .child(format!("\u{2212}{removed}")),
+                .child(signed_count('\u{2212}', removed)),
         )
 }
 
@@ -59,10 +69,10 @@ pub fn line_counts_in_columns(
         .font_family(colors.fonts.code)
         .child(column(
             count_color(colors, added, colors.success),
-            format!("+{added}"),
+            signed_count('+', added),
         ))
         .child(column(
             count_color(colors, removed, colors.danger),
-            format!("\u{2212}{removed}"),
+            signed_count('\u{2212}', removed),
         ))
 }

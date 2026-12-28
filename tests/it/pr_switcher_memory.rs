@@ -19,6 +19,7 @@ fn relevant(number: u32) -> RelevantPullRequest {
             avatar_url: Some("https://avatars.githubusercontent.com/alice?s=64".into()),
         },
         is_draft: number == 2,
+        state: guided_review::viewer::PrState::Open,
         updated_at: "2026-11-06T07:00:00Z".to_owned(),
         why_listed: WhyListed::ReviewRequested,
     }

@@ -87,6 +87,9 @@ pub enum Intent {
     AskToRebase,
     OpenOnHost,
     CopyPrLink,
+    /// Its key and the palette: reads the PR again from its host, or a local review's folder, as a window
+    /// coming to the front does.
+    FetchLatest,
     /// The host's checks page of the PR.
     OpenChecksOnHost,
     /// A row of the title bar's check list, by its place in the list; the row past the last is the
@@ -142,6 +145,7 @@ impl From<PaletteAction> for Intent {
             PaletteAction::EnableAutoMerge
             | PaletteAction::DisableAutoMerge
             | PaletteAction::MergeNow => Self::ToggleAutoMerge,
+            PaletteAction::FetchLatest => Self::FetchLatest,
             PaletteAction::SwitchPr => Self::TogglePrSwitcher,
             PaletteAction::Settings => Self::ToggleSettings,
             PaletteAction::Shortcuts => Self::ToggleShortcuts,
@@ -187,6 +191,7 @@ pub enum Effect {
     AskToRebase,
     OpenOnHost(PullRequestUrl),
     CopyPrLink(PullRequestUrl),
+    FetchLatest,
     OpenChecksOnHost(PullRequestUrl),
     OpenIssue(IssueLink),
     /// The review is about several issues: the window lists them to pick one.
@@ -316,6 +321,7 @@ impl Intent {
             | Self::ToggleBoxRead
             | Self::MarkDone
             | Self::MarkFixed
+            | Self::FetchLatest
             | Self::ToggleWrapLines
             | Self::ToggleDiffLayout
             | Self::ToggleRenderedView
@@ -503,6 +509,7 @@ impl ReviewCore {
                 .map_or(Effect::Nothing, |issue| {
                     Effect::OpenIssue(issue.link.clone())
                 }),
+            Intent::FetchLatest => Effect::FetchLatest,
             Intent::ToggleDraft => Effect::ChangeReadiness,
             Intent::ToggleAutoMerge => Effect::ChangeMerging,
             Intent::CheckForUpdates => Effect::CheckForUpdates,

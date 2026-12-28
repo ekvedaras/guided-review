@@ -16,9 +16,9 @@ use crate::local_change_sets::find_local_rows;
 use crate::opened_subject::OpenedChangeSet;
 use crate::review_subject::ReviewSubject;
 use crate::viewer::{
-    ActivePr, LineAnchor, ListLine, LocalRow, Pick, PrSwitcher, Presence, PullsOfBranchPort,
-    RelevantPullRequestsPort, RowKind, ScrolledLine, ScrolledList, SwitcherRow, TourAgentPort,
-    TourFact, WhyListed, WritingFact,
+    ActivePr, LineAnchor, ListLine, LocalRow, Pick, PrState, PrSwitcher, Presence,
+    PullsOfBranchPort, RelevantPullRequestsPort, RowKind, ScrolledLine, ScrolledList, SwitcherRow,
+    TourAgentPort, TourFact, WhyListed, WritingFact,
 };
 
 use super::avatar::avatar_circle;
@@ -180,6 +180,7 @@ struct RowWords {
     /// Likewise for the facts: only the author's login there is searched.
     facts_marks: Vec<usize>,
     is_draft: bool,
+    state: PrState,
 }
 
 /// What leads a row: the PR author's picture, or a folder for a local review.
@@ -239,6 +240,7 @@ impl ShownRow {
                     )
                     .into(),
                     is_draft: pull_request.is_draft,
+                    state: pull_request.state,
                 }
             }
             RowKind::Local(local) => RowWords {
@@ -255,6 +257,7 @@ impl ShownRow {
                     .join(" · ")
                     .into(),
                 is_draft: false,
+                state: PrState::Open,
             },
         };
         Self {
@@ -743,8 +746,13 @@ impl PrSwitcherView {
             .flex()
             .items_center()
             .gap(colors.sizes.space.s1p5)
-            .when(shown.words.is_draft, |states| {
-                states.child(chip(colors, Tone::Neutral).child("draft"))
+            .children(match shown.words.state {
+                PrState::Open if shown.words.is_draft => {
+                    Some(chip(colors, Tone::Neutral).child("draft"))
+                }
+                PrState::Open => None,
+                PrState::Merged => Some(chip(colors, Tone::Accent).child("merged")),
+                PrState::Closed => Some(chip(colors, Tone::Danger).child("closed")),
             })
             .children(
                 shown

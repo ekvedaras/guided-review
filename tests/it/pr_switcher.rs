@@ -30,6 +30,7 @@ fn relevant(url: &str, title: &str, author: &str, why: WhyListed) -> RelevantPul
             avatar_url: None,
         },
         is_draft: false,
+        state: guided_review::viewer::PrState::Open,
         updated_at: "2026-11-06T07:00:00Z".to_owned(),
         why_listed: why,
     }
@@ -98,6 +99,30 @@ fn words_none_of_your_rows_match_turn_on_the_search_of_everyones_prs() {
     switcher.filter("payments");
     assert!(switcher.searches_everyone());
     assert_eq!(switcher.search_wanted().as_deref(), Some("payments"));
+}
+
+#[test]
+fn a_pr_number_that_only_starts_one_of_yours_turns_on_the_search_of_everyones_prs() {
+    let home = TempDir::new().unwrap();
+    let mut switcher = loaded(&three_pull_requests(), home.path());
+
+    switcher.filter("#31");
+    assert!(!switcher.searches_everyone());
+
+    switcher.filter("#3");
+    assert!(switcher.searches_everyone());
+    assert_eq!(switcher.search_wanted().as_deref(), Some("#3"));
+}
+
+#[test]
+fn the_link_of_a_pr_of_yours_shows_it() {
+    let home = TempDir::new().unwrap();
+    let mut switcher = loaded(&three_pull_requests(), home.path());
+
+    switcher.filter(SHOP_7);
+
+    assert_eq!(visible_urls(&switcher), [SHOP_7]);
+    assert!(!switcher.searches_everyone());
 }
 
 #[test]

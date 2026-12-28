@@ -123,6 +123,7 @@ Main keys, shown in the app with `?`:
 | `V` | side by side or unified |
 | `Cmd+K` (`Ctrl+K` on Linux) | jump to a step, file or action |
 | `Cmd+,` (`Ctrl+,` on Linux) | Settings |
+| `Cmd+R` (`Ctrl+R` on Linux) | fetch the latest from the code host |
 
 ## More
 

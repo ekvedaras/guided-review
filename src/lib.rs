@@ -57,6 +57,7 @@ pub mod piece_id;
 pub mod piece_kind;
 pub mod pieces;
 pub mod platform;
+pub mod pr_reference;
 pub mod prompt_safety;
 pub mod pull_request;
 pub mod repin;

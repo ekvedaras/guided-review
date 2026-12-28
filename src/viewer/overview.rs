@@ -1,6 +1,7 @@
 //! The overview: a basic tour's first screen, in place of the guided summary.
 
 use super::markdown::Markdown;
+use crate::code_source::FileStatus;
 use crate::file_path::FilePath;
 use crate::local_facts::{LocalChange, LocalFacts};
 
@@ -29,6 +30,7 @@ pub struct OverviewStats {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OverviewFile {
     pub path: FilePath,
+    pub status: FileStatus,
     pub added_lines: usize,
     pub removed_lines: usize,
     pub is_read: bool,

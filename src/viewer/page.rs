@@ -15,7 +15,7 @@ pub use rows::{
     BinaryFileRow, BoxEdges, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl,
     FullDiffControl, HunkGapRow, PageRow, PieceHeading, PieceLabel, PieceMarks, ReviewerSummaryRow,
     RouteStopRow, ScreenFooter, ShownLine, ShownPair, StepHeading, StepIntro, StepNotes,
-    SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, line_count, pluralised,
+    SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, line_count, pluralised, signed_count,
 };
 
 use super::comments::CommentPlace;

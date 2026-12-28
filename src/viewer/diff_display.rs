@@ -555,6 +555,8 @@ fn mark_changed_words(removed: &mut [DiffLine], added: &mut [DiffLine]) {
         if let Some(changed) = changed_words(&old.text, &new.text) {
             old.changed = changed.old;
             new.changed = changed.new;
+            old.is_updated = true;
+            new.is_updated = true;
         }
     }
 }
@@ -659,6 +661,7 @@ impl FileLines<'_> {
                 .to_vec(),
             view: RowView::PrDiff,
             changed: Vec::new(),
+            is_updated: false,
         }
     }
 }

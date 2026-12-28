@@ -6,6 +6,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::file_kind::FileKind;
+use crate::code_source::FileStatus;
 use crate::file_path::FilePath;
 use crate::repin::RepinStatus;
 
@@ -53,6 +54,8 @@ pub enum TreeRowKind {
         is_current: bool,
         is_read: bool,
         kind: FileKind,
+        /// What the change did to the file.
+        status: FileStatus,
         /// What the last re-pin did to the file: `New` or `Changed`; nothing when it stayed as it was.
         repin: Option<RepinStatus>,
     },
@@ -66,7 +69,13 @@ pub struct FileTree {
 #[derive(Debug, Default, Clone)]
 struct Folder {
     folders: BTreeMap<Name, Self>,
-    files: BTreeMap<Name, FilePath>,
+    files: BTreeMap<Name, TreeFile>,
+}
+
+#[derive(Debug, Clone)]
+struct TreeFile {
+    path: FilePath,
+    status: FileStatus,
 }
 
 /// A file or folder name, ordered as an IDE lists them: by its lowercase form first, so `a.txt`
@@ -91,16 +100,19 @@ impl Name {
 }
 
 impl FileTree {
-    pub fn of<'a>(paths: impl IntoIterator<Item = &'a FilePath>) -> Self {
+    pub fn of<'a>(files: impl IntoIterator<Item = (&'a FilePath, FileStatus)>) -> Self {
         let mut root = Folder::default();
-        for path in paths {
+        for (path, status) in files {
             let mut folder = &mut root;
             let mut names = path.as_str().split('/').peekable();
             while let Some(name) = names.next() {
                 if names.peek().is_some() {
                     folder = folder.folders.entry(Name::of(name)).or_default();
                 } else {
-                    folder.files.insert(Name::of(name), path.clone());
+                    let path = path.clone();
+                    folder
+                        .files
+                        .insert(Name::of(name), TreeFile { path, status });
                 }
             }
         }
@@ -147,7 +159,7 @@ impl Folder {
         for folder in self.folders.values() {
             folder.read_into(order);
         }
-        order.extend(self.files.values().cloned());
+        order.extend(self.files.values().map(|file| file.path.clone()));
     }
 
     fn rows_into(
@@ -173,7 +185,7 @@ impl Folder {
                 folder.rows_into(Some(&path), depth + 1, look, rows);
             }
         }
-        for (name, path) in &self.files {
+        for (name, TreeFile { path, status }) in &self.files {
             rows.push(TreeRow {
                 depth,
                 kind: TreeRowKind::File {
@@ -182,6 +194,7 @@ impl Folder {
                     is_current: look.current == Some(path),
                     is_read: (look.is_read)(path),
                     kind: FileKind::of(path),
+                    status: *status,
                     repin: (look.repin_of)(path),
                 },
             });
@@ -190,7 +203,7 @@ impl Folder {
 
     /// Every file under the folder, however deep, is read.
     fn is_read(&self, is_read: &dyn Fn(&FilePath) -> bool) -> bool {
-        self.files.values().all(is_read)
+        self.files.values().all(|file| is_read(&file.path))
             && self.folders.values().all(|inner| inner.is_read(is_read))
     }
 

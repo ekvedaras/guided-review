@@ -6,7 +6,7 @@ use crate::app_folders::AppFolders;
 use serde::{Deserialize, Serialize};
 
 use super::pr_origin::PrAuthor;
-use super::relevant_prs::{RelevantPullRequest, WhyListed};
+use super::relevant_prs::{PrState, RelevantPullRequest, WhyListed};
 
 /// `pull-requests.json` in the state files folder: the switcher's last list from the hosts, shown at once
 /// on the next start while the hosts are read again.
@@ -84,6 +84,7 @@ impl RememberedPullRequestsFile {
                         avatar_url: pull_request.author_avatar_url.map(Into::into),
                     },
                     is_draft: pull_request.is_draft,
+                    state: PrState::Open,
                     updated_at: pull_request.updated_at,
                     why_listed: match pull_request.why_listed {
                         RememberedWhy::Mine => WhyListed::Mine,

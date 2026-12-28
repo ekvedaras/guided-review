@@ -176,6 +176,26 @@ fn a_pr_review_copies_its_link_and_a_local_review_has_none_to_copy() {
 }
 
 #[test]
+fn a_key_and_the_palette_fetch_the_latest_of_a_pr_and_of_a_local_review() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    let local = Feature::with_work_in_progress().open();
+
+    for review in [&pr_review(&repo), &local.review] {
+        assert!(offered(review, PaletteAction::FetchLatest));
+        assert_eq!(
+            review.decide(Intent::FetchLatest, WindowMoment::default()),
+            Effect::FetchLatest
+        );
+    }
+    assert_eq!(
+        PaletteAction::FetchLatest.command(),
+        Some(Command::FetchLatest)
+    );
+    assert_eq!(Command::FetchLatest.config_name(), "fetch_latest");
+    assert!(Command::ALL.contains(&Command::FetchLatest));
+}
+
+#[test]
 fn a_pr_review_offers_open_on_github_and_not_open_pr() {
     let repo = FixtureRepo::cloned_from("acme/shop");
     let review = pr_review(&repo);

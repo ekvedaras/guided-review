@@ -579,21 +579,16 @@ fn run_open_with_a_fake_app(repo: &FixtureRepo, github: &FakeGitHub) -> crate::s
     run
 }
 
+/// The app shows the window at once and makes the tour there: reading the PR takes seconds.
 #[test]
-fn open_of_a_pr_without_a_tour_makes_its_basic_tour_and_says_it_opened_in_basic_mode() {
+fn open_of_a_pr_without_a_tour_hands_it_to_the_app_without_reading_it_first() {
     let (repo, github) = shop_with_a_pull_of_one_changed_file();
 
     let run = run_open_with_a_fake_app(&repo, &github);
 
     assert!(run.success, "stderr: {}", run.stderr);
     assert!(run.stdout.contains("Basic mode"), "stdout: {}", run.stdout);
-    let tour: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(basic_tour_file(&repo)).unwrap()).unwrap();
-    assert_eq!(tour["kind"], "basic");
-    assert_eq!(tour["pr_title"], "Add the cart");
-    assert_eq!(tour["pr"], PR);
-    assert!(tour["base"].as_str().is_some_and(|sha| !sha.is_empty()));
-    assert!(tour["head"].as_str().is_some_and(|sha| !sha.is_empty()));
+    assert!(!basic_tour_file(&repo).exists());
 }
 
 #[test]
@@ -608,22 +603,37 @@ fn open_of_a_pr_with_a_guided_tour_makes_no_basic_tour_and_does_not_say_basic_mo
 }
 
 #[test]
-fn open_of_a_pr_github_does_not_have_fails_in_the_terminal_and_makes_no_tour() {
+fn open_of_a_pr_the_app_could_not_read_fails_in_the_terminal_with_the_app_s_reason() {
     let (repo, github) = shop_with_a_pull_of_one_changed_file();
-    let other = "https://github.com/acme/shop/pull/8";
+    let cli_ended = CliEnded::default();
+    let app = fake_app(
+        repo.home(),
+        &cli_ended,
+        None,
+        vec![answer_line(
+            BUILD,
+            r#"{"refused":{"reason":"could not read acme/shop#7"}}"#,
+        )],
+        Seen::default(),
+    );
 
-    let run = GuidedReview::new(&repo, &github).run(&["open", other]);
+    let run = GuidedReview::new(&repo, &github)
+        .with_env("GUIDED_REVIEW_BUILD", Path::new(BUILD))
+        .run(&["open", PR]);
 
+    cli_ended.mark();
+    app.join().unwrap();
     assert!(!run.success);
-    assert!(run.stderr.contains("pull/8"), "stderr: {}", run.stderr);
+    assert!(run.stderr.contains("acme/shop#7"), "stderr: {}", run.stderr);
     assert!(!run.stdout.contains("Basic mode"));
 }
 
 #[test]
 fn restart_at_a_step_of_a_basic_tour_is_refused_because_it_has_no_steps() {
     let (repo, github) = shop_with_a_pull_of_one_changed_file();
-    let made = run_open_with_a_fake_app(&repo, &github);
-    assert!(made.success, "stderr: {}", made.stderr);
+    let tour = basic_tour_file(&repo);
+    std::fs::create_dir_all(tour.parent().unwrap()).unwrap();
+    std::fs::write(tour, "{}").unwrap();
 
     let run = GuidedReview::new(&repo, &github).run(&["restart", PR, "--at", "readme"]);
 

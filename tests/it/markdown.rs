@@ -1,4 +1,6 @@
-use guided_review::viewer::{Block, CellPart, ColumnAlignment, Markdown, Run, Table, TableCell};
+use guided_review::viewer::{
+    AlertKind, Block, CellPart, ColumnAlignment, Markdown, Run, Table, TableCell,
+};
 
 fn plain(text: &str) -> Run {
     Run {
@@ -238,7 +240,7 @@ fn all_text(blocks: &[Block]) -> String {
                 text.push('\n');
             }
             Block::List { items, .. } => items.iter().for_each(|item| text += &all_text(item)),
-            Block::Quote(blocks) => text += &all_text(blocks),
+            Block::Quote(blocks) | Block::Alert { body: blocks, .. } => text += &all_text(blocks),
             Block::Details { summary, body } => {
                 text.extend(summary.iter().map(|run| run.text.as_str()));
                 text += &all_text(body);
@@ -540,4 +542,31 @@ fn pipes_without_a_separator_line_stay_a_paragraph() {
     let markdown = Markdown::parse("| a | b |\n| 1 | 2 |");
 
     assert!(matches!(markdown.blocks.as_slice(), [Block::Paragraph(_)]));
+}
+
+#[test]
+fn a_quote_that_opens_with_a_github_alert_marker_is_that_alert_without_the_marker() {
+    for (marker, kind) in [
+        ("NOTE", AlertKind::Note),
+        ("TIP", AlertKind::Tip),
+        ("IMPORTANT", AlertKind::Important),
+        ("WARNING", AlertKind::Warning),
+        ("CAUTION", AlertKind::Caution),
+        ("note", AlertKind::Note),
+    ] {
+        let markdown = Markdown::parse(&format!("> [!{marker}]\n> Back up **first**."));
+
+        let [Block::Alert { kind: shown, body }] = &markdown.blocks[..] else {
+            panic!("{marker}: {:?}", markdown.blocks);
+        };
+        assert_eq!(*shown, kind);
+        assert_eq!(all_text(body), "Back up first.\n");
+    }
+}
+
+#[test]
+fn a_quote_with_an_unknown_marker_stays_a_quote() {
+    let markdown = Markdown::parse("> [!OTHER]\n> text");
+
+    assert!(matches!(&markdown.blocks[..], [Block::Quote(_)]));
 }

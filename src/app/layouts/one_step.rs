@@ -131,6 +131,7 @@ actions!(
         ToggleFilesList,
         OpenPrOnHost,
         CopyPrLink,
+        FetchLatest,
         OpenIssue,
         AskToOpenPr,
         ShowTourAgent,
@@ -1236,6 +1237,10 @@ impl OneStepLayout {
                 cx.write_to_clipboard(ClipboardItem::new_string(pr.to_string()));
                 post_toast(cx, ToastTone::Neutral, format!("Copied {pr}"));
             }
+            Effect::FetchLatest => {
+                self.session.update(cx, ReviewSession::fetch_latest);
+                post_toast(cx, ToastTone::Neutral, "Fetching the latest…".to_owned());
+            }
             Effect::OpenChecksOnHost(pr) => open_link(&pr.checks_page(), cx),
             Effect::OpenCheck(url) => open_link(&url, cx),
             Effect::OpenIssue(link) => {
@@ -1710,6 +1715,9 @@ impl Render for OneStepLayout {
             }))
             .on_action(cx.listener(|this, _: &CopyPrLink, window, cx| {
                 this.act(Intent::CopyPrLink, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FetchLatest, window, cx| {
+                this.act(Intent::FetchLatest, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenIssue, window, cx| {
                 this.act(Intent::OpenIssue, window, cx);

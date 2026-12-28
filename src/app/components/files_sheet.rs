@@ -392,6 +392,7 @@ impl FilesSheet {
                 removed,
                 is_read,
                 kind,
+                status,
                 place_count,
                 matched,
                 ..
@@ -401,7 +402,9 @@ impl FilesSheet {
                 } else {
                     colors.text
                 })
-                .child(file_contents(colors, *kind, *is_read, label, matched))
+                .child(file_contents(
+                    colors, *kind, *status, *is_read, label, matched,
+                ))
                 .children((*place_count > 1).then(|| {
                     div()
                         .flex_none()

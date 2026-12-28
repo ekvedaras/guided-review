@@ -618,7 +618,7 @@ impl ReviewCore {
                 )
             }
             Tour::Basic(_) => {
-                let file_tree = FileTree::of(files.iter().map(|file| &file.path));
+                let file_tree = FileTree::of(files.iter().map(|file| (&file.path, file.status)));
                 let screens = file_tree.reading_order().into_iter().map(Screen::File);
                 (
                     file_tree,
@@ -1083,6 +1083,7 @@ impl ReviewCore {
                     removed_lines: file.removed,
                     is_read: self.is_file_ticked(&path),
                     change: self.local_change_of(&path),
+                    status: file.status,
                     path,
                 })
             })
@@ -1745,6 +1746,7 @@ impl ReviewCore {
                 ]
             }))
             .chain([
+                PaletteAction::FetchLatest,
                 PaletteAction::SwitchPr,
                 PaletteAction::Settings,
                 PaletteAction::Shortcuts,

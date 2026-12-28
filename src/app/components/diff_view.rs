@@ -253,6 +253,7 @@ impl RenderOnce for DiffRow {
         let link = line.code_link.clone();
         let gutter_background = match line.kind {
             _ if self.is_selected => colors.current_border,
+            LineKind::Removed | LineKind::Added if line.is_updated => colors.updated_gutter,
             LineKind::Removed => colors.removed_gutter,
             LineKind::Added => colors.added_gutter,
             LineKind::Context { .. } => colors.code_ground,
@@ -351,6 +352,7 @@ impl RenderOnce for DiffRow {
         let fill = round_inside(&colors, edges, div().flex_1().min_w_0().flex());
         let fill = match line.kind {
             _ if self.is_selected => fill.bg(colors.current),
+            LineKind::Removed | LineKind::Added if line.is_updated => fill.bg(colors.updated_line),
             LineKind::Removed => fill.bg(colors.removed_line),
             LineKind::Added => fill.bg(colors.added_line),
             LineKind::Context { .. } => fill.bg(colors.code_ground),
@@ -717,7 +719,7 @@ pub fn rendered_block_row(
 ) -> impl IntoElement {
     let bar: gpui::Hsla = match change {
         Some(BlockChange::Added) => colors.success.into(),
-        Some(BlockChange::Changed) => colors.warning.into(),
+        Some(BlockChange::Changed) => colors.updated.into(),
         Some(BlockChange::Removed) => colors.danger.into(),
         None => gpui::transparent_black(),
     };

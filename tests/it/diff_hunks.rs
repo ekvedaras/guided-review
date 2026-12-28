@@ -789,3 +789,33 @@ fn a_line_written_anew_marks_no_words_as_it_is_all_changed() {
 
     assert_eq!(marked_words(&review), ["- ", "+ "]);
 }
+
+fn updated_lines(review: &Review) -> Vec<String> {
+    shown_hunks(review)
+        .iter()
+        .flat_map(|hunk| &hunk.rows)
+        .filter(|row| row.is_updated)
+        .map(|row| row.text.clone())
+        .collect()
+}
+
+#[test]
+fn both_sides_of_a_rewritten_line_are_updated_and_a_line_with_no_like_partner_is_not() {
+    let rewritten = one_line_changing("the cart holds three items", "the cart holds four items");
+    assert_eq!(
+        updated_lines(&rewritten),
+        ["the cart holds three items", "the cart holds four items"]
+    );
+
+    let replaced = one_line_changing("alpha beta gamma", "one two three four");
+    assert_eq!(updated_lines(&replaced), Vec::<String>::new());
+
+    let extended = one_line_changing(
+        "the cart holds three items",
+        "the cart holds four items\na new line",
+    );
+    assert_eq!(
+        updated_lines(&extended),
+        ["the cart holds three items", "the cart holds four items"]
+    );
+}

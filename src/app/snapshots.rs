@@ -23,7 +23,7 @@ use crate::review_subject::ReviewSubject;
 use crate::viewer::HoveredName;
 use crate::viewer::{
     AgentLinkOff, AgentStatus, AppAgent, HostError, HostPicturePort, LiveTerminal, PrAuthor,
-    RelevantPullRequest, RelevantPullRequests, RelevantPullRequestsPort, ReviewAgentStart,
+    PrState, RelevantPullRequest, RelevantPullRequests, RelevantPullRequestsPort, ReviewAgentStart,
     SendOutcome, TerminalId, TourAgentPort, TourAgentStart, WhyListed,
 };
 
@@ -248,6 +248,7 @@ impl RelevantPullRequestsPort for SamplePullRequests {
                         avatar_url: None,
                     },
                     is_draft: false,
+                    state: PrState::Open,
                     updated_at: "2026-11-04T09:00:00Z".to_owned(),
                     why_listed: WhyListed::Found,
                 })
@@ -350,6 +351,7 @@ impl RelevantPullRequestsPort for SamplePullRequests {
                             }),
                         },
                         is_draft,
+                        state: PrState::Open,
                         updated_at: format!("2026-11-{:02}T12:00:00Z", 20 - nth),
                         why_listed,
                     })

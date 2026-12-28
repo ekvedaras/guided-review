@@ -69,9 +69,19 @@ pub struct RelevantPullRequest {
     pub title: String,
     pub author: PrAuthor,
     pub is_draft: bool,
+    pub state: PrState,
     /// As GitHub writes it, `2026-11-05T13:35:33Z`, which sorts as time does.
     pub updated_at: String,
     pub why_listed: WhyListed,
+}
+
+/// The reviewer's own list holds open PRs only; a search finds the others too.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PrState {
+    #[default]
+    Open,
+    Merged,
+    Closed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

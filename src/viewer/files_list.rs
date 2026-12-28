@@ -10,6 +10,7 @@ use super::fuzzy::SearchQuery;
 use super::jump::JumpTarget;
 use super::screen::Screen;
 use super::scrolled_list::ListCursor;
+use crate::code_source::FileStatus;
 use crate::file_path::FilePath;
 use crate::pull_request::Sha;
 
@@ -27,6 +28,7 @@ pub struct FilePlace {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedFile {
     pub path: FilePath,
+    pub status: FileStatus,
     pub added: usize,
     pub removed: usize,
     /// Every step that shows it is read; a basic tour's file is read by its own tick.
@@ -56,6 +58,7 @@ pub enum FilesListRowKind {
         removed: usize,
         is_read: bool,
         kind: FileKind,
+        status: FileStatus,
         place_count: usize,
         /// The chars of `label` the search matched.
         matched: Vec<usize>,
@@ -92,7 +95,7 @@ pub struct FilesList {
 impl FilesList {
     /// The cursor starts on the first file the screen on show shows, else on the first file.
     pub(super) fn of(files: Vec<ListedFile>, head: Sha) -> Self {
-        let tree = FileTree::of(files.iter().map(|file| &file.path));
+        let tree = FileTree::of(files.iter().map(|file| (&file.path, file.status)));
         let order = tree.reading_order();
         let mut files = files;
         files.sort_by_key(|file| order.iter().position(|path| *path == file.path));
@@ -313,7 +316,7 @@ impl FilesList {
                 self.files
                     .iter()
                     .filter(|file| self.is_shown(file))
-                    .map(|file| &file.path),
+                    .map(|file| (&file.path, file.status)),
             );
             (&searched, &BTreeSet::new())
         };
@@ -347,6 +350,7 @@ impl FilesList {
                                 removed: file.removed,
                                 is_read: file.is_read,
                                 kind: FileKind::of(&path),
+                                status: file.status,
                                 place_count: file.places.len(),
                                 matched: self.matched_in_label(path.as_str(), &label),
                                 path,

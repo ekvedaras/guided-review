@@ -24,7 +24,7 @@ use crate::app::components::key_cap::{KeyLabel, key_cap};
 use crate::app::components::markdown_view::{InlineMarkdown, PreparedMarkdown};
 use crate::app::components::motion::{glide_to, glide_to_share};
 use crate::app::components::overlay::popover;
-use crate::app::components::palette::{Colors, Tone, ToolbarLook, TrailStage};
+use crate::app::components::palette::{Colors, Tone, TrailStage};
 use crate::app::components::scrollbar::scrollbar;
 use crate::app::components::title_bar::{TitleBarArea, TitleBarEdge};
 use crate::app::components::tooltip::tooltip;
@@ -71,14 +71,10 @@ impl OneStepLayout {
         present.push((ActionKey::Jump, "Jump".into()));
         let window_width = window.viewport_size().width;
         let icon_width = colors.button_height(colors.sizes.toolbar);
-        let adapts = colors.toolbar_look() == ToolbarLook::Adapts;
-        let forms = if adapts {
-            self.title_bar_fit
-                .borrow()
-                .forms(window_width, &present, icon_width)
-        } else {
-            vec![ActionForm::Labelled; present.len()]
-        };
+        let forms = self
+            .title_bar_fit
+            .borrow()
+            .forms(window_width, &present, icon_width);
         let form_of = |key: ActionKey| {
             present
                 .iter()
@@ -307,11 +303,9 @@ impl OneStepLayout {
             .gap(colors.sizes.space.s2)
             .with_text_size(colors.sizes.text.body)
             .children(elements)
-            .when(adapts, |row| {
-                row.child(div().absolute().size_full())
-                    .on_children_prepainted(move |bounds, _, cx| {
-                        fit.borrow_mut().measure(&drawn, &bounds, cx);
-                    })
+            .child(div().absolute().size_full())
+            .on_children_prepainted(move |bounds, _, cx| {
+                fit.borrow_mut().measure(&drawn, &bounds, cx);
             });
         TitleBarArea::new("title-bar", gpui::transparent_black())
             .edge(TitleBarEdge::Open)

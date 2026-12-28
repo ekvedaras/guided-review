@@ -5,10 +5,11 @@ use serde::Deserialize;
 
 use super::GitHub;
 use crate::json::at;
+use crate::pr_reference::PrReference;
 use crate::pull_request::PullRequestUrl;
 use crate::viewer::{
-    HostError, PrAuthor, RelevantPullRequest, RelevantPullRequests, RelevantPullRequestsPort,
-    WhyListed,
+    HostError, PrAuthor, PrState, RelevantPullRequest, RelevantPullRequests,
+    RelevantPullRequestsPort, WhyListed,
 };
 
 const TEAM_SEARCH_LIMIT: usize = 10;
@@ -16,6 +17,7 @@ const SEARCH_SIZE: u32 = 100;
 /// A search of everyone's PRs is read a screen at a time; more words narrow it.
 const FOUND_SIZE: u32 = 30;
 const OPEN_PRS: &str = "is:open is:pr archived:false";
+const CLOSED_PRS: &str = "is:closed is:pr archived:false";
 
 const TEAMS_QUERY: &str = "query {
     viewer {
@@ -35,6 +37,7 @@ const PULL_REQUEST_FIELDS: &str = "fragment pr on PullRequest {
     url
     title
     isDraft
+    state
     updatedAt
     author { login avatarUrl(size: 64) }
     reviewRequests(first: 20) {
@@ -48,11 +51,22 @@ struct PullRequestJson {
     title: String,
     #[serde(rename = "isDraft")]
     is_draft: bool,
+    #[serde(default)]
+    state: StateJson,
     #[serde(rename = "updatedAt")]
     updated_at: String,
     author: Option<AuthorJson>,
     #[serde(rename = "reviewRequests")]
     review_requests: ReviewRequestsJson,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+enum StateJson {
+    #[default]
+    Open,
+    Closed,
+    Merged,
 }
 
 #[derive(Deserialize)]
@@ -146,30 +160,56 @@ impl RelevantPullRequestsPort for GitHub {
     fn search_pull_requests(&self, words: &str) -> Result<Vec<RelevantPullRequest>, HostError> {
         let owners = self.owners_of_viewer()?;
         let me = owners.first().cloned().unwrap_or_default();
-        let scope: Vec<String> = owners
-            .iter()
-            .enumerate()
-            .map(|(index, owner)| {
-                let qualifier = if index == 0 { "user" } else { "org" };
-                format!("{qualifier}:{owner}")
-            })
-            .collect();
-        let search = format!("{} {OPEN_PRS} {}", words.trim(), scope.join(" "));
+        let reference = PrReference::parse(words);
+        let wanted = match &reference {
+            Some(PrReference::InRepo { repo, number }) => format!("{number} repo:{repo}"),
+            Some(PrReference::Number(number)) => format!("{number} {}", scope_of(&owners)),
+            None => format!("{} {}", words.trim(), scope_of(&owners)),
+        };
+        // Two searches, so the many closed PRs never crowd out the open ones.
         let query = format!(
-            "query($q: String!) {{ search(query: $q, type: ISSUE, first: {FOUND_SIZE}) {{ nodes {{ ...pr }} }} }} {PULL_REQUEST_FIELDS}"
+            "query($open: String!, $closed: String!) {{
+                open: search(query: $open, type: ISSUE, first: {FOUND_SIZE}) {{ nodes {{ ...pr }} }}
+                closed: search(query: $closed, type: ISSUE, first: {FOUND_SIZE}) {{ nodes {{ ...pr }} }}
+            }} {PULL_REQUEST_FIELDS}"
         );
+        let variables = serde_json::json!({
+            "open": format!("{wanted} {OPEN_PRS}"),
+            "closed": format!("{wanted} {CLOSED_PRS}"),
+        });
         let data = self
-            .graphql(&query, &serde_json::json!({ "q": search }))
+            .graphql(&query, &variables)
             .map_err(|error| error.context("could not search the pull requests"))?;
         let mut found = Vec::new();
-        for node in at(&data, "/search/nodes").as_array().into_iter().flatten() {
+        for node in ["/open/nodes", "/closed/nodes"]
+            .into_iter()
+            .filter_map(|nodes| at(&data, nodes).as_array())
+            .flatten()
+        {
             let Ok(json) = PullRequestJson::deserialize(node) else {
                 continue;
             };
             found.push(json.found_by(&me)?);
         }
+        // GitHub also finds the number in titles and texts.
+        if let Some(reference) = reference {
+            found.sort_by_key(|pr| !reference.names(&pr.url));
+        }
         Ok(found)
     }
+}
+
+/// The viewer's own repos and those of their organisations.
+fn scope_of(owners: &[String]) -> String {
+    let scope: Vec<String> = owners
+        .iter()
+        .enumerate()
+        .map(|(index, owner)| {
+            let qualifier = if index == 0 { "user" } else { "org" };
+            format!("{qualifier}:{owner}")
+        })
+        .collect();
+    scope.join(" ")
 }
 
 impl PullRequestJson {
@@ -234,6 +274,11 @@ impl PullRequestJson {
                 },
             ),
             is_draft: self.is_draft,
+            state: match self.state {
+                StateJson::Open => PrState::Open,
+                StateJson::Closed => PrState::Closed,
+                StateJson::Merged => PrState::Merged,
+            },
             updated_at: self.updated_at,
             why_listed,
         })

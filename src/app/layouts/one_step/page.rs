@@ -41,6 +41,7 @@ use crate::app::components::selectable_text::SelectableText;
 use crate::app::components::sidebar_row::check_flag;
 use crate::app::components::step_notes::{StepNotesCard, list_heading, note_label};
 use crate::app::components::tooltip::tooltip;
+use crate::app::components::tree_row::status_letter;
 use crate::app::page_rows::DESCRIPTION_KEY;
 use crate::app::review_session::ReviewSession;
 use crate::local_facts::{LocalChange, LocalFacts};
@@ -543,6 +544,7 @@ impl OneStepLayout {
                         .justify_end()
                         .child(change_chip(&colors, change))
                 }))
+                .child(status_letter(&colors, file.status))
                 .child(line_counts_in_columns(
                     &colors,
                     file.added_lines,

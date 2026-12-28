@@ -57,16 +57,6 @@ pub enum OnOffLook {
     Switch,
 }
 
-/// How the title bar's action buttons choose between showing their name and key and showing only their icon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolbarLook {
-    /// Always the icon, the name and the key.
-    Labeled,
-    /// The name and key while the bar has room, then only the icon, in a circle with the name and key in a
-    /// tooltip, as a macOS toolbar's items collapse.
-    Adapts,
-}
-
 impl Colors {
     /// The outline a control is given: `outline` where the theme outlines its controls, none where a fill alone
     /// tells them apart.
@@ -109,13 +99,6 @@ impl Colors {
     /// The corner of a button, a chip or a group of buttons this tall: a capsule in a filled theme.
     pub fn control_corner(&self, height: Pixels) -> Pixels {
         self.capsule_or(self.radii.control, height)
-    }
-
-    pub fn toolbar_look(&self) -> ToolbarLook {
-        match self.control_style {
-            ControlStyle::Outlined => ToolbarLook::Labeled,
-            ControlStyle::Filled(_) => ToolbarLook::Adapts,
-        }
     }
 
     /// The corner of a shape this tall that macOS 26 draws as a capsule: a capsule in a filled theme, `own`

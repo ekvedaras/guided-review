@@ -85,6 +85,8 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
     let (danger, success) = red_and_green(palette).unwrap_or((own.danger, own.success));
     let warning = in_hues(palette.yellow.rgba(), AMBERS).unwrap_or(own.warning);
 
+    let blue = in_hues(palette.blue.rgba(), BLUES).unwrap_or(own.updated);
+
     let current = tinted(accent, 0.18);
     let page_wash = gradient(tinted(accent, 0.06), page);
     let icon_tile = gradient(tinted(accent, 0.18), tinted(cyan, 0.18));
@@ -93,6 +95,8 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
     let added_line = tinted(success, 0.2);
     let removed_gutter = tinted(danger, 0.3);
     let added_gutter = tinted(success, 0.3);
+    let updated_line = tinted(blue, 0.2);
+    let updated_gutter = tinted(blue, 0.3);
     let state_grounds = |color| [tinted(color, 0.1), tinted(color, 0.4)];
     let [success_background, success_border] = state_grounds(success);
     let [warning_background, warning_border] = state_grounds(warning);
@@ -101,7 +105,13 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
     let on_page = |more: &[Rgba]| [&grounds, more].concat();
     let muted_text = reading(
         mix(ink, page, 0.3),
-        &on_page(&[current, page_wash.start, removed_gutter, added_gutter]),
+        &on_page(&[
+            current,
+            page_wash.start,
+            removed_gutter,
+            added_gutter,
+            updated_gutter,
+        ]),
     );
     let accent = reading(
         accent,
@@ -109,14 +119,25 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
     );
     let success = reading(
         success,
-        &on_page(&[success_background, success_fill.start, success_fill.end]),
+        &on_page(&[
+            current,
+            success_background,
+            success_fill.start,
+            success_fill.end,
+        ]),
     );
-    let warning = reading(warning, &on_page(&[warning_background]));
-    let danger = reading(danger, &on_page(&[danger_background]));
+    let warning = reading(warning, &on_page(&[current, warning_background]));
+    let danger = reading(danger, &on_page(&[current, danger_background]));
+    let updated = reading(blue, &on_page(&[current]));
     // `near_end` is past the page, so what reads on the page reads under it too.
     let fill_moved = |amount| mix(accent, far_end, amount);
 
-    let code_text = |color: Rgba| reading(color, &[page, surface, added_line, removed_line]);
+    let code_text = |color: Rgba| {
+        reading(
+            color,
+            &[page, surface, added_line, removed_line, updated_line],
+        )
+    };
     let (function, property) = (code_text(palette.blue.rgba()), code_text(cyan));
     let (type_name, constant) = (
         code_text(palette.yellow.rgba()),
@@ -157,6 +178,9 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
         added_line,
         removed_gutter,
         added_gutter,
+        updated_line,
+        updated_gutter,
+        updated,
         removed_word: tinted(danger, 0.42),
         added_word: tinted(success, 0.42),
         accent,
@@ -200,6 +224,7 @@ pub(super) fn colors_of(palette: OmarchyPalette) -> Colors {
 
 const REDS: RangeInclusive<f32> = -30.0..=25.0;
 const AMBERS: RangeInclusive<f32> = 15.0..=75.0;
+const BLUES: RangeInclusive<f32> = 190.0..=250.0;
 const GREENS: RangeInclusive<f32> = 60.0..=165.0;
 
 /// A theme may call blue, amber or grey its red or green. Then neither is taken, since added must be told
