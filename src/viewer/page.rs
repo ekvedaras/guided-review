@@ -121,7 +121,9 @@ impl Page {
         for (index, row) in rows.iter().enumerate() {
             match row {
                 PageRow::Line(line) => {
-                    line_rows.entry(line.location.clone()).or_insert(index);
+                    for location in line.extends.iter().chain([&line.location]) {
+                        line_rows.entry(location.clone()).or_insert(index);
+                    }
                 }
                 PageRow::LinePair(pair) => {
                     for line in pair.lines() {

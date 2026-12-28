@@ -557,6 +557,7 @@ fn mark_changed_words(removed: &mut [DiffLine], added: &mut [DiffLine]) {
             new.changed = changed.new;
             old.is_updated = true;
             new.is_updated = true;
+            new.extends = changed.only_adds.then_some(old.location.line);
         }
     }
 }
@@ -662,6 +663,7 @@ impl FileLines<'_> {
             view: RowView::PrDiff,
             changed: Vec::new(),
             is_updated: false,
+            extends: None,
         }
     }
 }

@@ -31,12 +31,16 @@ fn numbered(change: impl Fn(usize) -> Option<&'static str>) -> String {
 
 /// Line 5 is replaced by "five" and a line "extra" is added after line 15, too far apart to share a hunk.
 fn open_on_the_code() -> Review {
-    let repo = FixtureRepo::cloned_from("acme/shop");
-    repo.write("notes.txt", &numbered(|_| None));
-    let base = repo.commit("base");
     let head_text = numbered(|number| (number == 5).then_some("five"))
         .replace("notes 15\n", "notes 15\nextra\n");
-    repo.write("notes.txt", &head_text);
+    open_changing(&numbered(|_| None), &head_text)
+}
+
+fn open_changing(base_text: &str, head_text: &str) -> Review {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    repo.write("notes.txt", base_text);
+    let base = repo.commit("base");
+    repo.write("notes.txt", head_text);
     let head = repo.commit("head");
     let tour: GuidedTour = serde_json::from_value(json!({
         "pr": PR, "base": base, "head": head, "title": "Notes", "summary": [],
@@ -290,4 +294,60 @@ fn the_palette_and_the_key_switch_between_unified_and_side_by_side() {
     act(&mut review, Intent::ToggleDiffLayout);
 
     assert_eq!(review.display_options().diff_layout(), DiffLayout::Unified);
+}
+
+#[test]
+fn in_one_column_a_line_that_only_gains_words_is_one_row_with_both_numbers() {
+    let mut review = open_changing(
+        "top\nThe cart holds items.\nend\n",
+        "new top\ntop\nThe cart holds items. They ship today.\nend\n",
+    );
+
+    let page = review.page();
+    assert_eq!(code_rows(page), ["+1", " 2", "+3", " 4"]);
+    let at = |side, number| LineLocation {
+        path: file_path("notes.txt"),
+        side,
+        line: line(number),
+    };
+    let row = page.row_of_line(&at(Side::Head, 3)).unwrap();
+    assert_eq!(page.row_of_line(&at(Side::Base, 2)), Some(row));
+    let shown = page.line(row).unwrap();
+    assert_eq!(&*shown.gutter, "    2     3 + ");
+    let marked: Vec<_> = shown
+        .changed_words
+        .iter()
+        .filter_map(|words| shown.code.get(words.clone()))
+        .collect();
+    assert_eq!(marked, ["They ship today."]);
+
+    review.display_options_mut().toggle_diff_layout();
+    assert!(code_rows(review.page()).contains(&"-2|+3".to_owned()));
+}
+
+#[test]
+fn in_one_column_a_line_that_loses_or_swaps_words_or_is_indented_keeps_both_rows() {
+    for (old, new) in [
+        ("The cart holds two items.", "The cart holds items."),
+        ("The cart holds two items.", "The cart holds ten items."),
+        ("the cart holds items", "    the cart holds items today"),
+    ] {
+        let review = open_changing(&format!("top\n{old}\nend\n"), &format!("top\n{new}\nend\n"));
+
+        assert_eq!(
+            code_rows(review.page()),
+            [" 1", "-2", "+2", " 3"],
+            "{new:?}"
+        );
+    }
+}
+
+#[test]
+fn the_rows_around_a_line_that_only_gains_words_stay_in_file_order() {
+    let review = open_changing(
+        "alpha beta\nThe cart holds items.\ngamma delta\n",
+        "one two\nThe cart holds items today.\nthree four\n",
+    );
+
+    assert_eq!(code_rows(review.page()), ["-1", "+1", "+2", "-3", "+3"]);
 }

@@ -515,6 +515,9 @@ impl<'a> Builder<'a> {
                     .collect();
                 self.rows.push(match unit {
                     RowUnit::Single(line) => PageRow::Line(Arc::new(ShownLine::of(line, wraps))),
+                    RowUnit::Extended { old, new } => {
+                        PageRow::Line(Arc::new(ShownLine::extending(old, new, wraps)))
+                    }
                     RowUnit::Pair { left, right } => PageRow::LinePair(Arc::new(ShownPair {
                         left: left
                             .map(|line| Arc::new(ShownLine::on_side(line, wraps, Side::Base))),

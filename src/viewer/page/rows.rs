@@ -430,6 +430,8 @@ pub struct ShownLine {
     pub changed_words: Vec<Range<usize>>,
     /// The old or new text of one line rewritten.
     pub is_updated: bool,
+    /// The removed line this row stands for too, as it only adds words to it.
+    pub extends: Option<LineLocation>,
     pub code_link: CodeLink,
     /// Rows outside the host's hunks show no button. Rows of the change since the read show one, to
     /// say why they take no comment.
@@ -477,6 +479,15 @@ impl ShownLine {
         Self::with_gutter(line, wraps, gutter)
     }
 
+    /// The added line for both, with the number of each side.
+    pub(super) fn extending(old: &DiffLine, new: &DiffLine, wraps: bool) -> Self {
+        let gutter = format!("{:>5} {:>5} + ", old.location.line, new.location.line);
+        Self {
+            extends: Some(old.location.clone()),
+            ..Self::with_gutter(new, wraps, gutter)
+        }
+    }
+
     /// One half of a side-by-side row, whose gutter has the number of its own side only.
     pub(super) fn on_side(line: &DiffLine, wraps: bool, side: Side) -> Self {
         let (number, sign) = match (line.kind, side) {
@@ -511,6 +522,7 @@ impl ShownLine {
                 .cloned()
                 .collect(),
             is_updated: line.is_updated,
+            extends: None,
             code_link: line.code_link.clone(),
             offers_comment_button: line.offers_comment_button(),
             wraps,

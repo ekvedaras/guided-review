@@ -5,6 +5,8 @@ use std::ops::Range;
 pub struct ChangedWords {
     pub old: Vec<Range<usize>>,
     pub new: Vec<Range<usize>>,
+    /// The new line is the old one with words added, every one of them marked in `new`.
+    pub only_adds: bool,
 }
 
 /// Below this share of their text in common, two lines are a rewrite, and marking words in them
@@ -39,10 +41,30 @@ pub fn changed_words(old: &str, new: &str) -> Option<ChangedWords> {
     if longer > 0 && (shared as f32) < LEAST_SHARED * longer as f32 {
         return None;
     }
+    let new_runs = runs(new, &new_tokens, &new_kept);
     Some(ChangedWords {
+        only_adds: !new_runs.is_empty()
+            && old_kept.iter().all(|kept| *kept)
+            && !adds_unmarked_blank(&new_words, &new_kept),
         old: runs(old, &old_tokens, &old_kept),
-        new: runs(new, &new_tokens, &new_kept),
+        new: new_runs,
     })
+}
+
+/// Blanks are never marked, so a new one with no new word beside it, as a deeper indent, would go unseen.
+fn adds_unmarked_blank(words: &[&str], kept: &[bool]) -> bool {
+    let is_blank = |word: &str| word.chars().all(char::is_whitespace);
+    let is_new_word = |index: Option<usize>| {
+        index.is_some_and(|index| {
+            kept.get(index) == Some(&false) && words.get(index).is_some_and(|word| !is_blank(word))
+        })
+    };
+    words
+        .iter()
+        .zip(kept)
+        .enumerate()
+        .filter(|(_, (word, kept))| !**kept && is_blank(word))
+        .any(|(index, _)| !is_new_word(index.checked_sub(1)) && !is_new_word(index.checked_add(1)))
 }
 
 fn non_blank_len(text: &str) -> usize {
