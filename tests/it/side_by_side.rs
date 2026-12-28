@@ -351,3 +351,25 @@ fn the_rows_around_a_line_that_only_gains_words_stay_in_file_order() {
 
     assert_eq!(code_rows(review.page()), ["-1", "+1", "+2", "-3", "+3"]);
 }
+
+#[test]
+fn in_one_column_an_addition_longer_than_the_line_it_joins_is_still_one_row() {
+    let long =
+        "Then it is packed, weighed, labelled, handed to the courier and tracked to the door.";
+    for (old, new) in [
+        ("The cart ships.", format!("The cart ships. {long}")),
+        ("The cart ships.", format!("{long} The cart ships.")),
+        ("The cart ships.", format!("The cart, {long} ships.")),
+    ] {
+        let review = open_changing(&format!("top\n{old}\nend\n"), &format!("top\n{new}\nend\n"));
+
+        assert_eq!(code_rows(review.page()), [" 1", "+2", " 3"], "{new:?}");
+    }
+}
+
+#[test]
+fn in_one_column_a_lone_bracket_is_not_the_same_line_as_a_long_one_that_holds_it() {
+    let review = open_changing("top\n}\nend\n", "top\n} else if cart.is_empty() {\nend\n");
+
+    assert_eq!(code_rows(review.page()), [" 1", "-2", "+2", " 3"]);
+}
