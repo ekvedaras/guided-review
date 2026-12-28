@@ -25,6 +25,7 @@ use super::code_pane::{
 };
 use super::overlay::{overlay_panel, picker_row_at};
 use super::palette::{Colors, Tone};
+use super::path_text::name_text;
 use super::scrollbar::TRACK_WIDTH;
 use super::sidebar_row::RowPlace;
 
@@ -382,12 +383,10 @@ fn usage_file(
                 .aria_label(format!("Open {}", file.name))
                 .on_click(move |_, window, cx| open_file(&target, window, cx))
                 .child(
-                    div()
+                    name_text(SharedString::from(Arc::clone(&file.name)))
                         .flex_none()
                         .max_w(px(280.))
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(SharedString::from(Arc::clone(&file.name))),
+                        .font_weight(FontWeight::SEMIBOLD),
                 )
                 .child(
                     div()

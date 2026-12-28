@@ -24,6 +24,7 @@ use super::overlay::{
     touching_places,
 };
 use super::palette::Colors;
+use super::path_text::path_text;
 use super::scrolled_list::ScrolledRows;
 use super::search_row::search_row;
 use super::sidebar_row::RowPlace;
@@ -449,27 +450,15 @@ fn piece_label(colors: &Colors, label: PieceLabel, marks: &PieceMarks) -> impl I
                 .child(matched_text(colors, name, &marks.symbol_name))
         }))
         .child(
-            div()
-                .flex()
-                .min_w_0()
-                .overflow_hidden()
-                .when(symbol.is_some(), |line| {
-                    line.with_text_size(colors.sizes.text.caption)
-                })
-                .child(
-                    div()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .text_ellipsis_start()
-                        .text_color(colors.muted_text)
-                        .child(matched_text(colors, folder, &marks.folder)),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .when(symbol.is_some(), |file| file.text_color(colors.muted_text))
-                        .child(matched_text(colors, file, &marks.file_name)),
-                ),
+            path_text(
+                matched_text(colors, folder, &marks.folder),
+                matched_text(colors, file, &marks.file_name),
+                |folder| folder.text_color(colors.muted_text),
+                |file| file.when(symbol.is_some(), |file| file.text_color(colors.muted_text)),
+            )
+            .when(symbol.is_some(), |line| {
+                line.with_text_size(colors.sizes.text.caption)
+            }),
         )
 }
 

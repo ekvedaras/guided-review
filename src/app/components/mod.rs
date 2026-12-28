@@ -31,6 +31,7 @@ pub mod new_commits_banner;
 pub mod outdated_lines;
 pub mod overlay;
 pub mod palette;
+pub mod path_text;
 pub mod picture_zoom;
 pub mod pr_switcher;
 pub mod refresh_banner;

@@ -9,6 +9,7 @@ use super::icon::{Icon, sized_icon};
 use super::matched_text::matched_text;
 use super::motion::turn_to;
 use super::palette::{Colors, WithTextSize};
+use super::path_text::name_text;
 use crate::code_source::FileStatus;
 use crate::viewer::FileKind;
 
@@ -52,16 +53,13 @@ pub fn folder_contents(
             px(ICON_SIZE),
         ))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(matched_text(
-                    colors,
-                    SharedString::from(label.to_owned()),
-                    matched,
-                )),
+            name_text(matched_text(
+                colors,
+                SharedString::from(label.to_owned()),
+                matched,
+            ))
+            .flex_1()
+            .font_weight(FontWeight::SEMIBOLD),
         )
 }
 
@@ -79,16 +77,13 @@ pub fn file_contents(
         .child(div().flex_none().w(px(CHEVRON_SIZE)))
         .child(file_icon(colors, kind, status, is_read))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .when(status == FileStatus::Deleted, Styled::line_through)
-                .child(matched_text(
-                    colors,
-                    SharedString::from(label.to_owned()),
-                    matched,
-                )),
+            name_text(matched_text(
+                colors,
+                SharedString::from(label.to_owned()),
+                matched,
+            ))
+            .flex_1()
+            .when(status == FileStatus::Deleted, Styled::line_through),
         )
         .child(status_letter(colors, status))
 }

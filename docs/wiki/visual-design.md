@@ -59,6 +59,10 @@ A Markdown table (`PreparedTable`, drawn by `table_view`) is one bordered box: `
 - The sidebar's foot is one row of four icon buttons (changed files, comment threads, Settings, shortcuts), each with its key cap (`sidebar.rs`), above the version line.
 - The sidebar's station minutes move only when the sidebar is drawn again (each sync try, each change), not on a timer (not checked since 2026-11-23).
 
+## File names that do not fit
+
+- A name is cut in the middle, so its start and its extension stay, as macOS does (2026-12-28, the maintainer's ask). Beside a folder, the folder gives way first, from its start. Both rules live in `components/path_text.rs`; draw a file name through it, not with `truncate()`.
+
 ## The title bar
 
 - Nothing in the title bar is clipped off the window. The PR's name and title give way; every control to their right is a `flex_none` button and keeps its width. Order of giving way: the head branch first, then the base branch down to `BASE_BRANCH_MIN_WIDTH` (120, never more than its chip, so `main` leaves no gap), then the PR's title down to an ellipsis. `PR_TITLE_MIN_WIDTH` (290: icon, repo#number which never truncates, chevron, switch keys and a few title characters) is what the name and title keep (`title_bar.rs`; 6df63985, bf835350).

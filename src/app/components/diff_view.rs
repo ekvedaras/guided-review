@@ -23,6 +23,7 @@ use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
 use super::palette::{Colors, Tone, inside_edge};
+use super::path_text::path_text;
 
 /// What a gap row asks for: a few more lines from one side, every hidden line, or the lines of the
 /// declaration the change below sits in.
@@ -586,26 +587,12 @@ impl RenderOnce for PieceHeader {
                     .whitespace_nowrap()
                     .font_family(colors.fonts.code)
                     .with_text_size(colors.sizes.text.code)
-                    .child(
-                        div()
-                            .flex()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .text_color(colors.muted_text)
-                                    .text_ellipsis_start()
-                                    .overflow_hidden()
-                                    .child(SharedString::from(piece.folder)),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(SharedString::from(piece.file_name)),
-                            ),
-                    )
+                    .child(path_text(
+                        SharedString::from(piece.folder),
+                        SharedString::from(piece.file_name),
+                        |folder| folder.text_color(colors.muted_text),
+                        |name| name.font_weight(FontWeight::SEMIBOLD),
+                    ))
                     .children(symbol),
             )
             .children(
