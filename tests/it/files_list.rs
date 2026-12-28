@@ -3,13 +3,14 @@
 use crate::support::FixtureRepo;
 use crate::support::file_path;
 use guided_review::build::Build;
+use guided_review::code_source::FileStatus;
 use guided_review::local_git::LocalGit;
 use guided_review::pull_request::Sha;
 use guided_review::review_subject::ReviewSubject;
 use guided_review::tour::{BasicTour, GuidedTour, TourPin};
 use guided_review::viewer::{
     Command, Effect, FileCode, FileKind, FilesList, FilesListRowKind, Intent, Overlay,
-    PaletteAction, Review, ReviewStateFile, Screen, StepId, WindowMoment,
+    PaletteAction, Review, ReviewStateFile, Screen, StepId, TreeRowKind, WindowMoment,
 };
 use serde_json::{Value, json};
 
@@ -477,4 +478,51 @@ fn a_file_with_no_grammar_shows_plain_lines_and_a_folder_has_no_code() {
     list.cursor_up();
     list.cursor_up();
     assert!(list.code_request().is_none());
+}
+
+#[test]
+fn a_file_row_says_whether_the_file_was_added_changed_renamed_or_removed() {
+    let repo = FixtureRepo::cloned_from("acme/shop");
+    let order = "<?php\n\nclass Order\n{\n    public int $total = 1;\n}\n";
+    repo.write("cart.txt", "one\n");
+    repo.write("gone.txt", "old\n");
+    repo.write("Order.php", order);
+    let base = repo.commit("base");
+    repo.write("cart.txt", "two\n");
+    repo.write("new.txt", "new\n");
+    repo.git(&["rm", "-q", "gone.txt"]);
+    repo.git(&["mv", "Order.php", "Purchase.php"]);
+    let head = repo.commit("head");
+    let review = Shop { repo, base, head }.basic();
+
+    let mut listed: Vec<(String, FileStatus)> = review
+        .files_list()
+        .rows()
+        .iter()
+        .filter_map(|row| match &row.kind {
+            FilesListRowKind::File { label, status, .. } => Some((label.clone(), *status)),
+            FilesListRowKind::Folder { .. } => None,
+        })
+        .collect();
+    let mut in_sidebar: Vec<(String, FileStatus)> = review
+        .basic_sidebar()
+        .iter()
+        .filter_map(|row| match &row.kind {
+            TreeRowKind::File { label, status, .. } => Some((label.clone(), *status)),
+            TreeRowKind::Folder { .. } => None,
+        })
+        .collect();
+
+    listed.sort_by(|a, b| a.0.cmp(&b.0));
+    in_sidebar.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(
+        listed,
+        [
+            ("Purchase.php".to_owned(), FileStatus::Renamed),
+            ("cart.txt".to_owned(), FileStatus::Modified),
+            ("gone.txt".to_owned(), FileStatus::Deleted),
+            ("new.txt".to_owned(), FileStatus::Added),
+        ]
+    );
+    assert_eq!(in_sidebar, listed);
 }

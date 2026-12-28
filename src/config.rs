@@ -185,6 +185,13 @@ impl Config {
             .collect()
     }
 
+    /// Every repo with a clone, and the clone's folder; an entry that names no repo is passed over.
+    pub fn clones_in(&self, home: &Path) -> impl Iterator<Item = (HostedRepo, PathBuf)> {
+        self.clones.iter().filter_map(move |(name, path)| {
+            Some((name.parse().ok()?, expand_home(Path::new(path), home)))
+        })
+    }
+
     pub fn clone_of(&self, repo: &HostedRepo) -> Option<PathBuf> {
         self.clones
             .iter()

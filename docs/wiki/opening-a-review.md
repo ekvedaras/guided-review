@@ -72,7 +72,7 @@ The last 4 reviews the window showed (`REVIEWS_KEPT`, `src/viewer/kept_reviews.r
 
 ## Open
 
-- A PR with no tour at all (first open) still fetches before the first screen: the basic tour is pinned to the host's tips, so there is nothing earlier to show.
+- A PR with no tour at all (first open) still fetches before the first screen: the basic tour is pinned to the host's tips, so there is nothing earlier to show. The window is up with its veil meanwhile: `guided-review open` hands the PR to the app before anything is read from the host (2026-12-28; it used to make the basic tour itself first, so a click showed nothing until GitHub had answered). For a local review the CLI still makes the tour, from git alone, so a folder with nothing to review is refused in the terminal.
 - Until the Reload lands, the state file may hold marks of the newer pin; the old screen can label a piece changed that is not.
 - A clone that lacks the tour's commits still fetches them before the first screen; no local source has them.
 - Every open cuts the diff again; nothing caches pieces between opens or across the CLI and the app.

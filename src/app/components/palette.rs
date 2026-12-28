@@ -4,7 +4,7 @@ mod mixing;
 mod omarchy;
 mod sizes;
 
-pub use controls::{ControlStyle, Fills, ListKind, OnOffLook, SelectedRow, ToolbarLook};
+pub use controls::{ControlStyle, Fills, ListKind, OnOffLook, SelectedRow};
 pub use mac::MacAccent;
 
 pub use sizes::{ButtonSize, Sizes, TextSize, WithTextSize};
@@ -590,6 +590,12 @@ pub struct Colors {
     pub added_line: Rgba,
     pub removed_gutter: Rgba,
     pub added_gutter: Rgba,
+    /// Both sides of a line rewritten, which the words that changed tell apart in red and green.
+    /// Blue, as amber is too near the olive green of a theme like Solarized.
+    pub updated_line: Rgba,
+    pub updated_gutter: Rgba,
+    /// What was changed in place, in text and marks: beside `success` for added and `danger` for removed.
+    pub updated: Rgba,
     /// Behind the words that changed inside a removed or added line, which are drawn in `text`.
     pub removed_word: Rgba,
     pub added_word: Rgba,
@@ -748,6 +754,9 @@ impl Colors {
             added_line: rgb(lch(0.9603, 0.04, 153.36)),
             removed_gutter: rgb(lch(0.901, 0.07, 25.56)),
             added_gutter: rgb(lch(0.9186, 0.078, 152.75)),
+            updated_line: rgb(lch(0.9553, 0.03, 240.)),
+            updated_gutter: rgb(lch(0.9086, 0.06, 240.)),
+            updated: rgb(azure::S700),
             removed_word: rgb(lch(0.8713, 0.09, 26.31)),
             added_word: rgb(lch(0.8913, 0.105, 152.4)),
             accent: rgb(iris::S700),
@@ -835,6 +844,9 @@ impl Colors {
             added_line: rgb(lch(0.258, 0.05, 152.)),
             removed_gutter: rgb(lch(0.3058, 0.09, 22.)),
             added_gutter: rgb(lch(0.3394, 0.085, 152.)),
+            updated_line: rgb(lch(0.256, 0.05, 240.)),
+            updated_gutter: rgb(lch(0.33, 0.08, 240.)),
+            updated: rgb(azure::S400),
             removed_word: rgb(lch(0.3414, 0.11, 22.)),
             added_word: rgb(lch(0.3763, 0.095, 152.)),
             accent: rgb(iris::S400),
@@ -917,7 +929,10 @@ impl Colors {
             Appearance::Dark => [0.08, 0.17, 0.25],
         };
         let (added_line, removed_line) = (tinted(scheme.added, line), tinted(scheme.removed, line));
-        let grounds = [ground, added_line, removed_line];
+        // The themes name no colour for a rewritten line.
+        let updated = azure::S500;
+        let updated_line = tinted(updated, line);
+        let grounds = [ground, added_line, removed_line, updated_line];
         let reading = |color: Oklch| {
             mixing::moved(rgb(color), self.text, |color| {
                 grounds
@@ -929,6 +944,7 @@ impl Colors {
             ground,
             tinted(scheme.added, gutter),
             tinted(scheme.removed, gutter),
+            tinted(updated, gutter),
         ];
         Self {
             code_ground: ground,
@@ -941,6 +957,8 @@ impl Colors {
             removed_line,
             added_gutter: tinted(scheme.added, gutter),
             removed_gutter: tinted(scheme.removed, gutter),
+            updated_line,
+            updated_gutter: tinted(updated, gutter),
             added_word: tinted(scheme.added, word),
             removed_word: tinted(scheme.removed, word),
             code: CodeColors {

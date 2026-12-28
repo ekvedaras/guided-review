@@ -446,6 +446,12 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
     let [removed_line, removed_gutter, removed_word] =
         removed_tints.map(|a| diff_tint(system.red, a));
     let [added_line, added_gutter, added_word] = added_tints.map(|a| diff_tint(system.green, a));
+    let blue = match appearance {
+        Appearance::Light => BLUE.0.base,
+        Appearance::Dark => BLUE.1.base,
+    };
+    let [updated_line, updated_gutter] =
+        [removed_tints[0], removed_tints[1]].map(|a| diff_tint(blue, a));
     // A state's ground is a clear tint of its colour, not a wash: the chip reads as the colour it names.
     let state_grounds = |color| {
         let (ground_amount, border_amount) = match appearance {
@@ -470,7 +476,7 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
 
     let muted_text = reading(
         label_at(system.secondary_label_alpha),
-        &on_page(&[current, removed_gutter, added_gutter]),
+        &on_page(&[current, removed_gutter, added_gutter, updated_gutter]),
     );
     // Graphite's selection in the dark is too light for the text over it.
     let text_selection = moved(rgb(tint.selection), page, |selection| {
@@ -490,9 +496,10 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         })
     };
     let accent_text = vivid(tint.link, &on_page(&[current]));
-    let success = vivid(system.green, &on_page(&[success_background]));
-    let warning = vivid(system.orange, &on_page(&[warning_background]));
-    let danger = vivid(system.red, &on_page(&[danger_background]));
+    let success = vivid(system.green, &on_page(&[current, success_background]));
+    let warning = vivid(system.orange, &on_page(&[current, warning_background]));
+    let danger = vivid(system.red, &on_page(&[current, danger_background]));
+    let updated = vivid(blue, &on_page(&[current]));
     let white = rgb(lch(1., 0., 0.));
     // A chip seen from afar: white reads on it, and it stands out from the page.
     let strong_fill = |color: Oklch| {
@@ -508,7 +515,12 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         contrast(white, fill) >= BODY_TEXT
     });
 
-    let code_text = |color: Oklch| reading(rgb(color), &[page, surface, added_line, removed_line]);
+    let code_text = |color: Oklch| {
+        reading(
+            rgb(color),
+            &[page, surface, added_line, removed_line, updated_line],
+        )
+    };
     let xcode = &system.xcode;
     let (function, property) = (code_text(xcode.function), code_text(xcode.property));
 
@@ -555,6 +567,9 @@ pub(super) fn colors_of(appearance: Appearance, accent: MacAccent) -> Colors {
         added_line,
         removed_gutter,
         added_gutter,
+        updated_line,
+        updated_gutter,
+        updated,
         removed_word,
         added_word,
         accent: accent_text,

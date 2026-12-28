@@ -410,6 +410,7 @@ impl OneStepLayout {
                         label,
                         is_read,
                         kind,
+                        status,
                         repin,
                         ..
                     } => {
@@ -439,7 +440,7 @@ impl OneStepLayout {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.change_review(cx, |review| review.go_to_file(&file));
                         }))
-                        .child(file_contents(&colors, *kind, *is_read, label, &[]))
+                        .child(file_contents(&colors, *kind, *status, *is_read, label, &[]))
                         .children(repin_note.map(|note| {
                             div()
                                 .with_text_size(colors.sizes.text.caption)

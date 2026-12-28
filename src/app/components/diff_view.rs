@@ -23,6 +23,7 @@ use super::button::{ButtonKind, ButtonSize, icon_button};
 use super::chip::chip;
 use super::icon::{Icon, sized_icon};
 use super::palette::{Colors, Tone, inside_edge};
+use super::path_text::path_text;
 
 /// What a gap row asks for: a few more lines from one side, every hidden line, or the lines of the
 /// declaration the change below sits in.
@@ -253,6 +254,7 @@ impl RenderOnce for DiffRow {
         let link = line.code_link.clone();
         let gutter_background = match line.kind {
             _ if self.is_selected => colors.current_border,
+            LineKind::Removed | LineKind::Added if line.is_updated => colors.updated_gutter,
             LineKind::Removed => colors.removed_gutter,
             LineKind::Added => colors.added_gutter,
             LineKind::Context { .. } => colors.code_ground,
@@ -351,6 +353,7 @@ impl RenderOnce for DiffRow {
         let fill = round_inside(&colors, edges, div().flex_1().min_w_0().flex());
         let fill = match line.kind {
             _ if self.is_selected => fill.bg(colors.current),
+            LineKind::Removed | LineKind::Added if line.is_updated => fill.bg(colors.updated_line),
             LineKind::Removed => fill.bg(colors.removed_line),
             LineKind::Added => fill.bg(colors.added_line),
             LineKind::Context { .. } => fill.bg(colors.code_ground),
@@ -584,26 +587,12 @@ impl RenderOnce for PieceHeader {
                     .whitespace_nowrap()
                     .font_family(colors.fonts.code)
                     .with_text_size(colors.sizes.text.code)
-                    .child(
-                        div()
-                            .flex()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .text_color(colors.muted_text)
-                                    .text_ellipsis_start()
-                                    .overflow_hidden()
-                                    .child(SharedString::from(piece.folder)),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(SharedString::from(piece.file_name)),
-                            ),
-                    )
+                    .child(path_text(
+                        SharedString::from(piece.folder),
+                        SharedString::from(piece.file_name),
+                        |folder| folder.text_color(colors.muted_text),
+                        |name| name.font_weight(FontWeight::SEMIBOLD),
+                    ))
                     .children(symbol),
             )
             .children(
@@ -717,7 +706,7 @@ pub fn rendered_block_row(
 ) -> impl IntoElement {
     let bar: gpui::Hsla = match change {
         Some(BlockChange::Added) => colors.success.into(),
-        Some(BlockChange::Changed) => colors.warning.into(),
+        Some(BlockChange::Changed) => colors.updated.into(),
         Some(BlockChange::Removed) => colors.danger.into(),
         None => gpui::transparent_black(),
     };

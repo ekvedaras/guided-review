@@ -113,6 +113,7 @@ fn relevant_of(pull: &PullOnHost) -> RelevantPullRequests {
             title: pull.title.to_owned(),
             author: author_of(pull),
             is_draft: open.readiness == guided_review::viewer::Readiness::Draft,
+            state: guided_review::viewer::PrState::Open,
             updated_at: UPDATED_AT.to_owned(),
             why_listed,
         }],

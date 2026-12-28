@@ -674,6 +674,7 @@ impl ReviewCore {
                         .collect();
                     ListedFile {
                         path: file.path.clone(),
+                        status: file.status,
                         added: file.added,
                         removed: file.removed,
                         is_read: !ticked.is_empty()

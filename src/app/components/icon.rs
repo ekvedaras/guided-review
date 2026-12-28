@@ -63,10 +63,13 @@ pub enum Icon {
     FileLock,
     FileImage,
     FileCheck,
+    Info,
+    Lightbulb,
+    TriangleAlert,
 }
 
 impl Icon {
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 63] = [
         Self::Search,
         Self::ExternalLink,
         Self::PullRequest,
@@ -127,6 +130,9 @@ impl Icon {
         Self::FileLock,
         Self::FileImage,
         Self::FileCheck,
+        Self::Info,
+        Self::Lightbulb,
+        Self::TriangleAlert,
     ];
 
     pub fn path(self) -> &'static str {
@@ -191,6 +197,9 @@ impl Icon {
             Self::FileLock => "icons/file-lock.svg",
             Self::FileImage => "icons/file-image.svg",
             Self::FileCheck => "icons/file-check.svg",
+            Self::Info => "icons/info.svg",
+            Self::Lightbulb => "icons/lightbulb.svg",
+            Self::TriangleAlert => "icons/triangle-alert.svg",
         }
     }
 }

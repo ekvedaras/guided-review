@@ -1,5 +1,6 @@
 use super::active_pr::WritingFact;
 use crate::app_folders::AppFolders;
+use crate::pr_reference::PrReference;
 use crate::pull_request::HostSite;
 use crate::review_subject::ReviewSubject;
 
@@ -285,8 +286,18 @@ impl PrSwitcher {
         SearchQuery::new(&self.filter).highlights_in(parts)
     }
 
+    /// What the own rows are matched with: a PR's link as the short form they show.
+    fn own_query(&self) -> SearchQuery {
+        match PrReference::parse(&self.filter) {
+            Some(PrReference::InRepo { repo, number }) => {
+                SearchQuery::new(&format!("{repo}#{number}"))
+            }
+            Some(PrReference::Number(_)) | None => SearchQuery::new(&self.filter),
+        }
+    }
+
     /// Words none of the reviewer's own rows hold turn the search of everyone's PRs on: their letters
-    /// scattered over a long title are no match the reviewer meant.
+    /// scattered over a long title are no match the reviewer meant. Nor is a PR's number inside a longer one.
     pub fn filter(&mut self, text: &str) {
         text.clone_into(&mut self.filter);
         if !text.trim().is_empty() && !self.own_rows_hold(text) {
@@ -297,6 +308,13 @@ impl PrSwitcher {
     }
 
     fn own_rows_hold(&self, words: &str) -> bool {
+        if let Some(reference) = PrReference::parse(words) {
+            return self
+                .pull_requests
+                .iter()
+                .filter_map(SwitcherRow::pull_request)
+                .any(|pr| reference.names(&pr.url));
+        }
         let own: Vec<&SwitcherRow> = self.pull_requests.iter().chain(&self.local).collect();
         SearchQuery::new(words)
             .scored(own, |row| row.searched.clone())
@@ -430,12 +448,13 @@ impl PrSwitcher {
     }
 
     /// The words to search everyone's PRs with now, when they are not searched or found yet. A
-    /// single letter finds too much to read.
+    /// single letter finds too much to read, a PR's number does not.
     pub fn search_wanted(&self) -> Option<String> {
         let words = self.filter.trim();
         let is_known = self.everyone.found_by == words
             || self.everyone.state == SearchState::Searching(words.to_owned());
-        (self.everyone.is_on && words.chars().count() > 1 && !is_known).then(|| words.to_owned())
+        let is_precise = words.chars().count() > 1 || PrReference::parse(words).is_some();
+        (self.everyone.is_on && is_precise && !is_known).then(|| words.to_owned())
     }
 
     pub fn searching(&mut self, words: &str) {
@@ -554,7 +573,8 @@ impl PrSwitcher {
             .chain(&self.local)
             .enumerate()
             .collect();
-        self.visible = SearchQuery::new(&self.filter)
+        self.visible = self
+            .own_query()
             .ranked(rows, |(_, row)| row.searched.clone())
             .into_iter()
             .map(|(index, _)| index)

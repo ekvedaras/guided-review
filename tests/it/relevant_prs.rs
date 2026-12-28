@@ -1,6 +1,6 @@
 use crate::support::graphql::serve_graphql;
 use guided_review::github::GitHub;
-use guided_review::viewer::{HostError, RelevantPullRequestsPort, WhyListed};
+use guided_review::viewer::{HostError, PrState, RelevantPullRequestsPort, WhyListed};
 
 const TEAMS: &str = include_str!("../fixtures/github/viewer_teams.json");
 const RELEVANT: &str = include_str!("../fixtures/github/relevant_pull_requests.json");
@@ -133,11 +133,13 @@ fn found_node(url: &str, author: &str) -> String {
 }
 
 #[test]
-fn a_search_of_everyones_prs_reads_the_open_prs_of_the_viewers_repos_and_organisations() {
+fn a_search_of_everyones_prs_reads_the_open_then_the_closed_prs_of_the_viewers_repos_and_organisations()
+ {
     let found = format!(
-        r#"{{"data":{{"search":{{"nodes":[{},{},{{}}]}}}}}}"#,
+        r#"{{"data":{{"open":{{"nodes":[{},{{}}]}},"closed":{{"nodes":[{}]}}}}}}"#,
         found_node("https://github.com/acme/shop/pull/9", "bob"),
-        found_node("https://github.com/ana/notes/pull/2", "ana"),
+        found_node("https://github.com/ana/notes/pull/2", "ana")
+            .replace(r#""isDraft""#, r#""state":"MERGED","isDraft""#),
     );
     let (url, asked) = serve_graphql(vec![OWNERS.into(), found]);
 
@@ -145,24 +147,66 @@ fn a_search_of_everyones_prs_reads_the_open_prs_of_the_viewers_repos_and_organis
 
     assert_eq!(
         searches_asked(&asked.lock().unwrap()[1]),
-        ["cart is:open is:pr archived:false user:ana org:acme org:umbrella"]
+        [
+            "cart user:ana org:acme org:umbrella is:closed is:pr archived:false",
+            "cart user:ana org:acme org:umbrella is:open is:pr archived:false",
+        ]
     );
     let listed: Vec<_> = found
         .iter()
-        .map(|pr| (pr.url.to_string(), pr.why_listed))
+        .map(|pr| (pr.url.to_string(), pr.why_listed, pr.state))
         .collect();
     assert_eq!(
         listed,
         [
             (
                 "https://github.com/acme/shop/pull/9".to_owned(),
-                WhyListed::Found
+                WhyListed::Found,
+                PrState::Open
             ),
             (
                 "https://github.com/ana/notes/pull/2".to_owned(),
-                WhyListed::Mine
+                WhyListed::Mine,
+                PrState::Merged
             ),
         ]
+    );
+}
+
+#[test]
+fn a_pr_named_by_its_link_is_searched_in_its_repo_and_comes_before_what_only_mentions_its_number() {
+    let answer = format!(
+        r#"{{"data":{{"open":{{"nodes":[{}]}},"closed":{{"nodes":[{}]}}}}}}"#,
+        found_node("https://github.com/acme/shop/pull/90", "bob"),
+        found_node("https://github.com/acme/shop/pull/9", "bob"),
+    );
+    let (url, asked) = serve_graphql(vec![OWNERS.into(), answer]);
+
+    let found = GitHub::at(&url)
+        .search_pull_requests("https://github.com/acme/shop/pull/9")
+        .unwrap();
+
+    assert_eq!(
+        searches_asked(&asked.lock().unwrap()[1]),
+        [
+            "9 repo:acme/shop is:closed is:pr archived:false",
+            "9 repo:acme/shop is:open is:pr archived:false",
+        ]
+    );
+    let numbers: Vec<_> = found.iter().map(|pr| pr.url.number).collect();
+    assert_eq!(numbers, [9, 90]);
+}
+
+#[test]
+fn a_number_typed_with_its_hash_is_searched_without_it() {
+    let empty = r#"{"data":{"open":{"nodes":[]},"closed":{"nodes":[]}}}"#;
+    let (url, asked) = serve_graphql(vec![OWNERS.into(), empty.into()]);
+
+    GitHub::at(&url).search_pull_requests("#9").unwrap();
+
+    assert_eq!(
+        searches_asked(&asked.lock().unwrap()[1])[0],
+        "9 user:ana org:acme org:umbrella is:closed is:pr archived:false"
     );
 }
 
@@ -187,6 +231,7 @@ mod merged_from_every_host {
                 avatar_url: None,
             },
             is_draft: false,
+            state: guided_review::viewer::PrState::Open,
             updated_at: updated_at.to_owned(),
             why_listed: WhyListed::Mine,
         }

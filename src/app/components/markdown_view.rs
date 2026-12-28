@@ -21,13 +21,13 @@ use crate::app::prose_selection::ProseSelections;
 use crate::app::web_pictures::{WebPicture, WebPictures};
 use crate::image_facts::{PixelSize, is_svg_path};
 use crate::viewer::{
-    Block, Capture, CellPart, ColumnAlignment, FenceLine, Markdown, Run, Span, Table, TableCell,
-    byte_runs, fence_lines,
+    AlertKind, Block, Capture, CellPart, ColumnAlignment, FenceLine, Markdown, Run, Span, Table,
+    TableCell, byte_runs, fence_lines,
 };
 
 use super::diagram::{DiagramSet, DiagramView};
 use super::diff_view::{laid_over, with_selection};
-use super::icon::{Icon, sized_icon};
+use super::icon::{Icon, icon, sized_icon};
 use super::matched_text::match_style;
 use super::motion::turn_to;
 use super::palette::{Colors, Tone, inside_edge};
@@ -187,6 +187,10 @@ enum PreparedBlock {
         lines: Vec<CodeLine>,
     },
     Quote(Vec<Self>),
+    Alert {
+        kind: AlertKind,
+        body: Vec<Self>,
+    },
     Details {
         summary: Rc<InlineText>,
         body: Vec<Self>,
@@ -444,6 +448,10 @@ fn prepare_block(block: &Block) -> PreparedBlock {
             }
         }
         Block::Quote(inner) => PreparedBlock::Quote(prepare(inner)),
+        Block::Alert { kind, body } => PreparedBlock::Alert {
+            kind: *kind,
+            body: prepare(body),
+        },
         Block::Details { summary, body } => PreparedBlock::Details {
             summary: Rc::new(InlineText::of(&details_title(summary))),
             body: prepare(body),
@@ -746,6 +754,29 @@ fn block_element(
             .text_color(colors.muted_text)
             .child(blocks(inner, key, &[], embeds, window, cx))
             .into_any_element(),
+        PreparedBlock::Alert { kind, body } => {
+            let (sign, tone) = alert_look(*kind);
+            let mark = colors.mark(tone);
+            div()
+                .pl(colors.sizes.space.s3)
+                .border_l_2()
+                .border_color(mark)
+                .flex()
+                .flex_col()
+                .gap(colors.sizes.space.s1p5)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(colors.sizes.space.s2)
+                        .text_color(colors.tone(tone).text)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(icon(sign, mark))
+                        .child(kind.title()),
+                )
+                .child(blocks(body, key, &[], embeds, window, cx))
+                .into_any_element()
+        }
         PreparedBlock::Details { summary, body } => details(summary, body, key, embeds, window, cx),
         PreparedBlock::Rule => div().h(px(1.)).bg(colors.subtle_border).into_any_element(),
         PreparedBlock::WebPicture { url, alt } => web_picture(&colors, url, alt, key, embeds, cx),
@@ -1024,6 +1055,16 @@ trait WhenOpen: ParentElement + Sized {
 
 impl<E: ParentElement> WhenOpen for E {}
 
+fn alert_look(kind: AlertKind) -> (Icon, Tone) {
+    match kind {
+        AlertKind::Note => (Icon::Info, Tone::Accent),
+        AlertKind::Tip => (Icon::Lightbulb, Tone::Success),
+        AlertKind::Important => (Icon::MessageSquare, Tone::Accent),
+        AlertKind::Warning => (Icon::TriangleAlert, Tone::Warning),
+        AlertKind::Caution => (Icon::CircleAlert, Tone::Danger),
+    }
+}
+
 /// Long lines scroll sideways, as on GitHub; the "Wrap lines" setting does not reach markdown.
 fn code_block(colors: &Colors, key: &str, lines: &[CodeLine]) -> AnyElement {
     div()
@@ -1037,6 +1078,8 @@ fn code_block(colors: &Colors, key: &str, lines: &[CodeLine]) -> AnyElement {
         .font_family(colors.fonts.code)
         .with_text_size(colors.sizes.text.code)
         .overflow_x_scroll()
+        // Without it gpui turns a plain vertical wheel into a sideways scroll of the block.
+        .restrict_scroll_to_axis()
         .child(
             div()
                 .flex()
@@ -1141,7 +1184,7 @@ fn runs_of(blocks: &[Block]) -> Vec<Run> {
         let block_runs = match block {
             Block::Paragraph(runs) | Block::Heading { text: runs, .. } => runs.clone(),
             Block::Details { summary, .. } => summary.clone(),
-            Block::Quote(inner) => runs_of(inner),
+            Block::Quote(inner) | Block::Alert { body: inner, .. } => runs_of(inner),
             Block::List { items, .. } => items.iter().flat_map(|item| runs_of(item)).collect(),
             Block::Code { text, .. } => vec![Run {
                 text: text.clone(),

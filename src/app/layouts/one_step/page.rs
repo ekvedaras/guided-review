@@ -1,6 +1,7 @@
 //! The rows of the page: steps, files, the summary, the overview, the toolbar and the screen's footer.
 
 use crate::app::components::palette::WithTextSize;
+use crate::app::components::path_text::{name_text, path_text};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -41,6 +42,7 @@ use crate::app::components::selectable_text::SelectableText;
 use crate::app::components::sidebar_row::check_flag;
 use crate::app::components::step_notes::{StepNotesCard, list_heading, note_label};
 use crate::app::components::tooltip::tooltip;
+use crate::app::components::tree_row::status_letter;
 use crate::app::page_rows::DESCRIPTION_KEY;
 use crate::app::review_session::ReviewSession;
 use crate::local_facts::{LocalChange, LocalFacts};
@@ -484,8 +486,8 @@ impl OneStepLayout {
         let files = overview.files.iter().map(|file| {
             let path = file.path.clone();
             let (folder, name) = match file.path.as_str().rsplit_once('/') {
-                Some((folder, name)) => (Some(format!("{folder}/")), name),
-                None => (None, file.path.as_str()),
+                Some((folder, name)) => (format!("{folder}/"), name),
+                None => (String::new(), file.path.as_str()),
             };
             div()
                 .id(SharedString::from(format!("overview-file-{}", file.path)))
@@ -517,21 +519,15 @@ impl OneStepLayout {
                     },
                 ))
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .font_family(colors.fonts.code)
-                        .with_text_size(colors.sizes.text.body)
-                        .children(folder.map(|folder| {
-                            div()
-                                .flex_none()
-                                .text_color(colors.muted_text)
-                                .child(folder)
-                        }))
-                        .child(div().min_w_0().truncate().child(name.to_owned())),
+                    path_text(
+                        folder,
+                        name.to_owned(),
+                        |folder| folder.text_color(colors.muted_text),
+                        |name| name,
+                    )
+                    .flex_1()
+                    .font_family(colors.fonts.code)
+                    .with_text_size(colors.sizes.text.body),
                 )
                 .children(file.change.map(|change| {
                     div()
@@ -543,6 +539,7 @@ impl OneStepLayout {
                         .justify_end()
                         .child(change_chip(&colors, change))
                 }))
+                .child(status_letter(&colors, file.status))
                 .child(line_counts_in_columns(
                     &colors,
                     file.added_lines,
@@ -1608,7 +1605,7 @@ pub(super) fn lead_button(
                 .min_w_0()
                 .gap(colors.sizes.space.s1)
                 .child(div().flex_none().child("Continue at"))
-                .child(div().min_w_0().truncate().child(next.path.to_string()))
+                .child(name_text(next.path.to_string()))
                 .into_any_element(),
             Command::NextUnreadStep,
         ),

@@ -522,7 +522,9 @@ fn open(target: &OpenTarget, launch: &Launch) -> anyhow::Result<()> {
             "{subject} opens in Basic mode, which has no steps, so there is no step `{step}` to restart at"
         );
     }
-    if tours == ToursOnDisk::None {
+    // A folder with nothing to review is refused here, in the terminal. A PR's tour is the app's to make:
+    // reading the PR from its host takes seconds, and the window must answer a click before that.
+    if tours == ToursOnDisk::None && subject.local().is_some() {
         opened(&subject)?.make_basic_tour_if_no_tour()?;
     }
     let folder = AppFolder::of(folders);

@@ -65,6 +65,7 @@ const PRIMARY_ALT_S: Chord = primary('s').with(Modifier::Alt);
 const PRIMARY_ALT_G: Chord = primary('g').with(Modifier::Alt);
 const PRIMARY_ALT_P: Chord = primary('p').with(Modifier::Alt);
 const ESCAPE: Chord = Chord::key(Key::Escape);
+const PRIMARY_R: Chord = primary('r');
 const PRIMARY_K: Chord = primary('k');
 const PRIMARY_OPEN_BRACKET: Chord = primary('[');
 const PRIMARY_CLOSE_BRACKET: Chord = primary(']');
@@ -185,6 +186,8 @@ pub enum Command {
     Shortcuts,
     OpenOnHost,
     CopyPrLink,
+    /// What a window coming to the front reads, without leaving it.
+    FetchLatest,
     OpenIssue,
     OpenPr,
     ShowTourAgent,
@@ -247,7 +250,7 @@ impl Command {
         }
     }
 
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 56] = [
         Self::NextScreen,
         Self::PreviousScreen,
         Self::NextInSidebar,
@@ -291,6 +294,7 @@ impl Command {
         Self::Shortcuts,
         Self::OpenOnHost,
         Self::CopyPrLink,
+        Self::FetchLatest,
         Self::OpenIssue,
         Self::OpenPr,
         Self::ShowTourAgent,
@@ -351,6 +355,7 @@ impl Command {
             Self::Shortcuts => &[QUESTION],
             Self::OpenOnHost => &[G],
             Self::CopyPrLink => &[SHIFT_G],
+            Self::FetchLatest => &[PRIMARY_R],
             Self::OpenIssue => &[I],
             Self::OpenPr => &[P],
             Self::ShowTourAgent => &[A],
@@ -412,6 +417,7 @@ impl Command {
             Self::Shortcuts => "shortcuts",
             Self::OpenOnHost => "open_on_host",
             Self::CopyPrLink => "copy_pr_link",
+            Self::FetchLatest => "fetch_latest",
             Self::OpenIssue => "open_issue",
             Self::OpenPr => "open_pr",
             Self::ShowTourAgent => "show_tour_agent",
@@ -489,6 +495,7 @@ impl Command {
             | Self::HistoryForward
             | Self::SwitchPr
             | Self::Settings
+            | Self::FetchLatest
             | Self::CloseWindow => KeyScope::Window,
             Self::Quit => KeyScope::App,
             Self::AddToReview
@@ -549,6 +556,7 @@ impl Command {
             | Self::Shortcuts
             | Self::OpenOnHost
             | Self::CopyPrLink
+            | Self::FetchLatest
             | Self::OpenIssue
             | Self::OpenPr
             | Self::ShowTourAgent
@@ -620,6 +628,7 @@ impl Command {
             Self::Shortcuts => "This list of shortcuts",
             Self::OpenOnHost => "Open the pull request on its code host",
             Self::CopyPrLink => "Copy the pull request's link",
+            Self::FetchLatest => "Fetch the latest from the code host",
             Self::OpenIssue => "Open the related issue, or list them when there are several",
             Self::SwitchPr => "Switch to another pull request or local review",
             Self::OpenPr => "Ask your agent to open a pull request for the branch",

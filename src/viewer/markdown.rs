@@ -2,7 +2,8 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use pulldown_cmark::{
-    Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd, TextMergeStream,
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
+    TextMergeStream,
 };
 
 use super::highlight::{Span, highlight_snippet};
@@ -10,7 +11,9 @@ use crate::image_facts;
 
 pub(super) const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
     .union(Options::ENABLE_TASKLISTS)
-    .union(Options::ENABLE_TABLES);
+    .union(Options::ENABLE_TABLES)
+    // Only the kind of a quote that opens with `[!NOTE]`.
+    .union(Options::ENABLE_GFM);
 
 /// A file of the tour's `folder` that `url` names by a plain relative path.
 fn file_in(folder: &Path, url: &str) -> Option<PathBuf> {
@@ -100,6 +103,11 @@ pub enum Block {
         spans: Vec<Vec<Span>>,
     },
     Quote(Vec<Self>),
+    /// A quote GitHub draws as a callout, from its first line, as `[!NOTE]`.
+    Alert {
+        kind: AlertKind,
+        body: Vec<Self>,
+    },
     /// A `<details>` fold: shown closed, the reader opens it.
     Details {
         summary: Vec<Run>,
@@ -120,6 +128,40 @@ pub enum Block {
         url: String,
         alt: String,
     },
+}
+
+/// The five callouts GitHub knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AlertKind {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+impl AlertKind {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Note => "Note",
+            Self::Tip => "Tip",
+            Self::Important => "Important",
+            Self::Warning => "Warning",
+            Self::Caution => "Caution",
+        }
+    }
+}
+
+impl From<BlockQuoteKind> for AlertKind {
+    fn from(kind: BlockQuoteKind) -> Self {
+        match kind {
+            BlockQuoteKind::Note => Self::Note,
+            BlockQuoteKind::Tip => Self::Tip,
+            BlockQuoteKind::Important => Self::Important,
+            BlockQuoteKind::Warning => Self::Warning,
+            BlockQuoteKind::Caution => Self::Caution,
+        }
+    }
 }
 
 /// A GitHub table: a header row and body rows of cells.
@@ -257,7 +299,9 @@ impl Block {
         };
         match self {
             Self::List { items, .. } => items.iter().for_each(|item| collect(item)),
-            Self::Quote(blocks) | Self::Details { body: blocks, .. } => collect(blocks),
+            Self::Quote(blocks)
+            | Self::Alert { body: blocks, .. }
+            | Self::Details { body: blocks, .. } => collect(blocks),
             block => diagrams.extend(block.diagram()),
         }
     }
@@ -270,7 +314,9 @@ impl Block {
         };
         match self {
             Self::List { items, .. } => items.iter().for_each(|item| collect(item)),
-            Self::Quote(blocks) | Self::Details { body: blocks, .. } => collect(blocks),
+            Self::Quote(blocks)
+            | Self::Alert { body: blocks, .. }
+            | Self::Details { body: blocks, .. } => collect(blocks),
             Self::Picture { path, alt, .. } => pictures.push((path, alt)),
             _ => {}
         }
@@ -291,6 +337,10 @@ impl Block {
                 items: items.into_iter().map(nested).collect(),
             },
             Self::Quote(blocks) => Self::Quote(nested(blocks)),
+            Self::Alert { kind, body } => Self::Alert {
+                kind,
+                body: nested(body),
+            },
             Self::Details { summary, body } => Self::Details {
                 summary,
                 body: nested(body),
@@ -364,7 +414,7 @@ fn bare_url_length(candidate: &str) -> usize {
 
 enum Frame {
     Root,
-    Quote,
+    Quote(Option<AlertKind>),
     Item,
     Details {
         summary: Vec<Run>,
@@ -378,6 +428,18 @@ enum Frame {
 struct Open {
     frame: Frame,
     blocks: Vec<Block>,
+}
+
+impl Open {
+    fn into_quote(self) -> Block {
+        match self.frame {
+            Frame::Quote(Some(kind)) => Block::Alert {
+                kind,
+                body: self.blocks,
+            },
+            _ => Block::Quote(self.blocks),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -458,7 +520,7 @@ impl Builder {
                 self.flush_runs();
                 self.heading = Some(heading_number(level));
             }
-            Tag::BlockQuote(_) => self.open(Frame::Quote),
+            Tag::BlockQuote(kind) => self.open(Frame::Quote(kind.map(AlertKind::from))),
             Tag::CodeBlock(kind) => {
                 self.flush_runs();
                 let language = match kind {
@@ -517,8 +579,8 @@ impl Builder {
             }
             TagEnd::BlockQuote(_) => {
                 self.flush_runs();
-                if let Some(open) = self.close_frame(|frame| matches!(frame, Frame::Quote)) {
-                    self.push_block(Block::Quote(open.blocks));
+                if let Some(open) = self.close_frame(|frame| matches!(frame, Frame::Quote(_))) {
+                    self.push_block(open.into_quote());
                 }
                 self.close_waiting_details();
             }
@@ -766,16 +828,13 @@ impl Builder {
         let Some(open) = self.stack.pop() else {
             return;
         };
-        let block = match open.frame {
+        self.push_block(match open.frame {
             Frame::Details { summary } => Block::Details {
                 summary,
                 body: open.blocks,
             },
-            Frame::Root | Frame::Quote | Frame::Item | Frame::List { .. } => {
-                Block::Quote(open.blocks)
-            }
-        };
-        self.push_block(block);
+            _ => open.into_quote(),
+        });
     }
 
     fn open(&mut self, frame: Frame) {

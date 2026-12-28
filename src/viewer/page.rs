@@ -15,7 +15,7 @@ pub use rows::{
     BinaryFileRow, BoxEdges, BoxFold, DiagramRow, FindingRow, FixesOffer, FoldControl,
     FullDiffControl, HunkGapRow, PageRow, PieceHeading, PieceLabel, PieceMarks, ReviewerSummaryRow,
     RouteStopRow, ScreenFooter, ShownLine, ShownPair, StepHeading, StepIntro, StepNotes,
-    SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, line_count, pluralised,
+    SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar, line_count, pluralised, signed_count,
 };
 
 use super::comments::CommentPlace;
@@ -121,7 +121,9 @@ impl Page {
         for (index, row) in rows.iter().enumerate() {
             match row {
                 PageRow::Line(line) => {
-                    line_rows.entry(line.location.clone()).or_insert(index);
+                    for location in line.extends.iter().chain([&line.location]) {
+                        line_rows.entry(location.clone()).or_insert(index);
+                    }
                 }
                 PageRow::LinePair(pair) => {
                     for line in pair.lines() {

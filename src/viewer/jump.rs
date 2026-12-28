@@ -208,6 +208,8 @@ pub enum PaletteAction {
     DisableAutoMerge,
     /// Offered only where nothing blocks the merge and the viewer may merge.
     MergeNow,
+    /// Reads the PR again from its host, or a local review's folder.
+    FetchLatest,
     SwitchPr,
     Settings,
     Shortcuts,
@@ -258,6 +260,7 @@ impl PaletteAction {
             Self::EnableAutoMerge => "Enable auto-merge",
             Self::DisableAutoMerge => "Disable auto-merge",
             Self::MergeNow => "Merge now",
+            Self::FetchLatest => "Fetch the latest",
             Self::SwitchPr => "Switch pull request",
             Self::Settings => "Settings",
             Self::Shortcuts => "Keyboard shortcuts",
@@ -292,6 +295,7 @@ impl PaletteAction {
             Self::OpenIssue => Some(Command::OpenIssue),
             Self::CopyPrLink => Some(Command::CopyPrLink),
             Self::OpenPr => Some(Command::OpenPr),
+            Self::FetchLatest => Some(Command::FetchLatest),
             Self::SwitchPr => Some(Command::SwitchPr),
             Self::Shortcuts => Some(Command::Shortcuts),
             Self::HideWhitespace | Self::ShowWhitespace => Some(Command::HideWhitespace),

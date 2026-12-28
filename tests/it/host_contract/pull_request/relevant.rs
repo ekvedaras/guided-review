@@ -27,6 +27,7 @@ pub fn the_pr_is_listed_as_the_viewers_own_as_asked_of_them_or_as_involving_them
             title: pull.title.to_owned(),
             author: author_of(&pull),
             is_draft: false,
+            state: guided_review::viewer::PrState::Open,
             updated_at: UPDATED_AT.to_owned(),
             why_listed,
         };

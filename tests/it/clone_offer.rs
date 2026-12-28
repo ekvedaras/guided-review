@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use crate::support::FixtureRepo;
 use crate::support::folders_in;
 use guided_review::config::Config;
+use guided_review::local_git::LocalGit;
 use guided_review::pull_request::{HostedRepo, RepoName};
 use guided_review::viewer::{CloneOffer, CloneOfferState, ClonePort};
 use tempfile::TempDir;
@@ -108,6 +109,59 @@ fn the_folder_is_suggested_beside_the_clones_the_config_names() {
     let offer = CloneOffer::new(shop(), &folders_in(home.path()));
 
     assert_eq!(offer.folder(), home.path().join("Code/shop"));
+}
+
+/// Two clones of `umbrella` in `~/Projects`, one of `acme` in `~/repos`.
+fn clones_of_two_owners(home: &Path) {
+    let folder = |path: &str| home.join(path).display().to_string();
+    write_config(
+        home,
+        &format!(
+            "[clones]\n\"umbrella/app\" = \"{}\"\n\"umbrella/web\" = \"{}\"\n\"acme/web\" = \"{}\"\n",
+            folder("Projects/app"),
+            folder("Projects/web"),
+            folder("repos/web"),
+        ),
+    );
+}
+
+#[test]
+fn the_folder_is_suggested_where_the_clones_of_the_same_owner_lie() {
+    let home = TempDir::new().unwrap();
+    clones_of_two_owners(home.path());
+
+    let offer = CloneOffer::new(shop(), &folders_in(home.path()));
+
+    assert_eq!(offer.folder(), home.path().join("repos/shop"));
+}
+
+#[test]
+fn a_clone_beside_those_the_config_names_is_found_without_being_named() {
+    let home = TempDir::new().unwrap();
+    clones_of_two_owners(home.path());
+    let config = Config::load_from(&folders_in(home.path())).unwrap();
+    let found = || {
+        LocalGit::where_code_is_kept(&shop(), &config, home.path())
+            .map(|clone| clone.root().to_path_buf())
+    };
+
+    let fork = home.path().join("repos/shop");
+    make_clone_of(&RepoName::new("other", "shop"), &fork);
+    assert_eq!(found(), None);
+
+    let clone = home.path().join("Projects/shop");
+    make_clone_of(&RepoName::new("acme", "shop"), &clone);
+    assert_eq!(found(), Some(clone));
+}
+
+#[test]
+fn a_clone_under_way_is_told_and_not_asked_again() {
+    let home = TempDir::new().unwrap();
+    let mut offer = CloneOffer::new(shop(), &folders_in(home.path()));
+
+    offer.start().unwrap();
+
+    assert_eq!(offer.line(), "Cloning acme/shop to ~/shop");
 }
 
 #[test]

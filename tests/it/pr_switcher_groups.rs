@@ -15,6 +15,7 @@ fn relevant(url: &str) -> RelevantPullRequest {
             avatar_url: None,
         },
         is_draft: false,
+        state: guided_review::viewer::PrState::Open,
         updated_at: "2026-11-06T07:00:00Z".to_owned(),
         why_listed: WhyListed::Involved,
     }

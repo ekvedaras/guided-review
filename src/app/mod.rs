@@ -78,11 +78,11 @@ use components::settings_panel::SettingsPanel;
 use components::shortcuts_sheet::ShortcutsSheet;
 use components::text_box;
 use layouts::one_step::{
-    AskToOpenPr, CloseWindow, Collaborators, CopyPrLink, CopySelection, FocusNextChange,
-    FocusPreviousChange, GoBack, GoDownSidebar, GoForward, GoToNextFinding, GoToNextUnread,
-    GoUpSidebar, HistoryBack, HistoryForward, KeptSession, MarkFindingFixed, OneStepLayout,
-    OpenIssue, OpenPrOnHost, ReadDown, ReadUp, RefreshTour, RunAiReview, ShowMoreAbove,
-    ShowMoreBelow, ShowTourAgent, ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead,
+    AskToOpenPr, CloseWindow, Collaborators, CopyPrLink, CopySelection, FetchLatest,
+    FocusNextChange, FocusPreviousChange, GoBack, GoDownSidebar, GoForward, GoToNextFinding,
+    GoToNextUnread, GoUpSidebar, HistoryBack, HistoryForward, KeptSession, MarkFindingFixed,
+    OneStepLayout, OpenIssue, OpenPrOnHost, ReadDown, ReadUp, RefreshTour, RunAiReview,
+    ShowMoreAbove, ShowMoreBelow, ShowTourAgent, ToggleAutoMerge, ToggleBoxFold, ToggleBoxRead,
     ToggleCommentsList, ToggleDiffLayout, ToggleDraft, ToggleFilesList, ToggleFindingsList,
     ToggleFold, ToggleJump, TogglePieceLabels, TogglePrSwitcher, ToggleRead, ToggleRenderedView,
     ToggleSettings, ToggleShortcuts, ToggleWhitespace, ToggleWrapLines, UpdateTour,
@@ -1289,6 +1289,7 @@ fn bind_keys(keymap: &Keymap, cx: &mut App) {
                 Command::FilesList => Box::new(ToggleFilesList),
                 Command::OpenOnHost => Box::new(OpenPrOnHost),
                 Command::CopyPrLink => Box::new(CopyPrLink),
+                Command::FetchLatest => Box::new(FetchLatest),
                 Command::OpenIssue => Box::new(OpenIssue),
                 Command::OpenPr => Box::new(AskToOpenPr),
                 Command::ShowTourAgent => Box::new(ShowTourAgent),

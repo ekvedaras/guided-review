@@ -228,7 +228,7 @@ pub use local_row::LocalRow;
 pub use local_task_staging::{stage_answered_task, stage_held_back_task, stage_queued_task};
 pub use local_thread_store::{LocalThreadStore, ThreadHome, ThreadHomes};
 pub use local_threads::{LocalAuthor, LocalThreads};
-pub use markdown::{Block, CellPart, ColumnAlignment, Markdown, Run, Table, TableCell};
+pub use markdown::{AlertKind, Block, CellPart, ColumnAlignment, Markdown, Run, Table, TableCell};
 pub use merging::{
     AutoMerge, MergeChange, MergeMethods, MergeOffer, MergeRefusal, Mergeability, Merging,
 };
@@ -252,7 +252,7 @@ pub use page::{
     FullDiffControl, HunkGapRow, Page, PageRow, PieceHeading, PieceLabel, PieceMarks, PinnedHeader,
     ReviewerSummaryRow, RouteStopRow, ScreenFooter, SelectedRows, ShownLine, ShownPair,
     StepHeading, StepIntro, StepNotes, SummaryColumns, SummaryStatsRow, ThreadRowPlace, Toolbar,
-    line_count, pluralised,
+    line_count, pluralised, signed_count,
 };
 pub use piece_diff::PieceDiff;
 pub use piece_labels::{LabelSwitch, PieceLabels, TINY_PIECE_LINES};
@@ -284,7 +284,7 @@ pub use reactions::{Reaction, ReactionChange, ReactionCount};
 pub use refresh::TourRefresher;
 pub use refresh_brief::{RefreshBrief, StaleStep};
 pub use related_issues::{IssueDetails, IssueState, PullRequestIssues, RelatedIssue};
-pub use relevant_prs::{RelevantPullRequest, RelevantPullRequests, WhyListed};
+pub use relevant_prs::{PrState, RelevantPullRequest, RelevantPullRequests, WhyListed};
 pub use remembered_prs::RememberedPullRequestsFile;
 pub use rendered_view::{BlockChange, FileView, RenderedBlock, Rendering, ViewSwitch};
 pub use reopen_after_save::{

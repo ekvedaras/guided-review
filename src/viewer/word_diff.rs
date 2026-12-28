@@ -5,6 +5,8 @@ use std::ops::Range;
 pub struct ChangedWords {
     pub old: Vec<Range<usize>>,
     pub new: Vec<Range<usize>>,
+    /// The new line is the old one with words added, every one of them marked in `new`.
+    pub only_adds: bool,
 }
 
 /// Below this share of their text in common, two lines are a rewrite, and marking words in them
@@ -13,13 +15,11 @@ const LEAST_SHARED: f32 = 0.4;
 /// The word matching takes time in the product of the two lines' word counts.
 const MOST_PAIRS: usize = 250_000;
 
-/// `None` when the two lines share too little for marked words to help: all of it changed.
+/// `None` when the two lines share too little for marked words to help: all of it changed. An old line
+/// kept whole around one addition is never that, however long the addition is.
 pub fn changed_words(old: &str, new: &str) -> Option<ChangedWords> {
     let old_tokens = tokens(old);
     let new_tokens = tokens(new);
-    if old_tokens.len().saturating_mul(new_tokens.len()) > MOST_PAIRS {
-        return None;
-    }
     let old_words: Vec<&str> = old_tokens
         .iter()
         .filter_map(|t| old.get(t.clone()))
@@ -28,7 +28,14 @@ pub fn changed_words(old: &str, new: &str) -> Option<ChangedWords> {
         .iter()
         .filter_map(|t| new.get(t.clone()))
         .collect();
-    let (old_kept, new_kept) = kept_tokens(&old_words, &new_words);
+    let around_addition = kept_around_one_addition(&old_words, &new_words);
+    // A lone bracket is found in most lines, so it does not make two lines the same one.
+    let is_kept_whole = around_addition.is_some() && old.chars().any(char::is_alphanumeric);
+    let (old_kept, new_kept) = match around_addition {
+        Some(kept) => kept,
+        None if old_words.len().saturating_mul(new_words.len()) > MOST_PAIRS => return None,
+        None => kept_tokens(&old_words, &new_words),
+    };
     let shared: usize = old_words
         .iter()
         .zip(&old_kept)
@@ -36,13 +43,33 @@ pub fn changed_words(old: &str, new: &str) -> Option<ChangedWords> {
         .map(|(word, _)| non_blank_len(word))
         .sum();
     let longer = non_blank_len(old).max(non_blank_len(new));
-    if longer > 0 && (shared as f32) < LEAST_SHARED * longer as f32 {
+    if !is_kept_whole && longer > 0 && (shared as f32) < LEAST_SHARED * longer as f32 {
         return None;
     }
+    let new_runs = runs(new, &new_tokens, &new_kept);
     Some(ChangedWords {
+        only_adds: !new_runs.is_empty()
+            && old_kept.iter().all(|kept| *kept)
+            && !adds_unmarked_blank(&new_words, &new_kept),
         old: runs(old, &old_tokens, &old_kept),
-        new: runs(new, &new_tokens, &new_kept),
+        new: new_runs,
     })
+}
+
+/// Blanks are never marked, so a new one with no new word beside it, as a deeper indent, would go unseen.
+fn adds_unmarked_blank(words: &[&str], kept: &[bool]) -> bool {
+    let is_blank = |word: &str| word.chars().all(char::is_whitespace);
+    let is_new_word = |index: Option<usize>| {
+        index.is_some_and(|index| {
+            kept.get(index) == Some(&false) && words.get(index).is_some_and(|word| !is_blank(word))
+        })
+    };
+    words
+        .iter()
+        .zip(kept)
+        .enumerate()
+        .filter(|(_, (word, kept))| !**kept && is_blank(word))
+        .any(|(index, _)| !is_new_word(index.checked_sub(1)) && !is_new_word(index.checked_add(1)))
 }
 
 fn non_blank_len(text: &str) -> usize {
@@ -83,6 +110,29 @@ fn tokens(text: &str) -> Vec<Range<usize>> {
         last_kind = Some(kind);
     }
     tokens
+}
+
+/// The kept tokens of each side when the new line is the old one with one run of tokens put in, at its
+/// start, its end or between two tokens.
+fn kept_around_one_addition(old: &[&str], new: &[&str]) -> Option<(Vec<bool>, Vec<bool>)> {
+    let same_start = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let same_end = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take(old.len() - same_start)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let is_one_addition = same_start + same_end == old.len() && new.len() > old.len();
+    is_one_addition.then(|| {
+        let added = same_start..new.len() - same_end;
+        (
+            vec![true; old.len()],
+            (0..new.len())
+                .map(|index| !added.contains(&index))
+                .collect(),
+        )
+    })
 }
 
 /// Which tokens of each side the longest common run of tokens keeps, taking the earliest match.

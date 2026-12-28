@@ -43,6 +43,10 @@ pub struct DiffLine {
     /// Byte ranges of the words that changed, on a removed or added line that has a partner on the
     /// other side; empty when the whole line changed.
     pub changed: Vec<Range<usize>>,
+    /// A removed or added line that is the old or new text of one line rewritten, not a line gone or new.
+    pub is_updated: bool,
+    /// On an added line that only adds words to a removed one: that line's number at base.
+    pub extends: Option<LineNumber>,
 }
 
 impl DiffLine {

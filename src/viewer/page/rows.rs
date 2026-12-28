@@ -209,13 +209,22 @@ pub struct SummaryStatsRow {
     pub started_read: Option<Arc<str>>,
 }
 
+/// A count of lines after its sign; nothing added or removed is a plain `0`.
+pub fn signed_count(sign: char, count: usize) -> String {
+    if count == 0 {
+        "0".to_owned()
+    } else {
+        format!("{sign}{count}")
+    }
+}
+
 impl SummaryStatsRow {
     pub(super) fn of(stats: SummaryStats, started_read: Option<usize>) -> Self {
         Self {
             steps: pluralised(stats.steps, "step", "steps").into(),
             files: pluralised(stats.files, "file changed", "files changed").into(),
-            added: format!("+{}", stats.added_lines).into(),
-            removed: format!("\u{2212}{}", stats.removed_lines).into(),
+            added: signed_count('+', stats.added_lines).into(),
+            removed: signed_count('\u{2212}', stats.removed_lines).into(),
             open_threads: (stats.open_threads > 0)
                 .then(|| pluralised(stats.open_threads, "open thread", "open threads").into()),
             started_read: started_read
@@ -419,6 +428,10 @@ pub struct ShownLine {
     pub highlights: Vec<(Range<usize>, Capture)>,
     /// The words that changed, cut to char boundaries already.
     pub changed_words: Vec<Range<usize>>,
+    /// The old or new text of one line rewritten.
+    pub is_updated: bool,
+    /// The removed line this row stands for too, as it only adds words to it.
+    pub extends: Option<LineLocation>,
     pub code_link: CodeLink,
     /// Rows outside the host's hunks show no button. Rows of the change since the read show one, to
     /// say why they take no comment.
@@ -466,6 +479,15 @@ impl ShownLine {
         Self::with_gutter(line, wraps, gutter)
     }
 
+    /// The added line for both, with the number of each side.
+    pub(super) fn extending(old: &DiffLine, new: &DiffLine, wraps: bool) -> Self {
+        let gutter = format!("{:>5} {:>5} + ", old.location.line, new.location.line);
+        Self {
+            extends: Some(old.location.clone()),
+            ..Self::with_gutter(new, wraps, gutter)
+        }
+    }
+
     /// One half of a side-by-side row, whose gutter has the number of its own side only.
     pub(super) fn on_side(line: &DiffLine, wraps: bool, side: Side) -> Self {
         let (number, sign) = match (line.kind, side) {
@@ -499,6 +521,8 @@ impl ShownLine {
                 .filter(|range| is_cut_on_chars(range))
                 .cloned()
                 .collect(),
+            is_updated: line.is_updated,
+            extends: None,
             code_link: line.code_link.clone(),
             offers_comment_button: line.offers_comment_button(),
             wraps,

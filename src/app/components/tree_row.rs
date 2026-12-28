@@ -2,12 +2,15 @@
 //! look, which the sidebar shares, so the two trees do not drift apart. The caller owns the row's
 //! box (its hover, click and counts).
 
-use gpui::{Div, ElementId, FontWeight, ParentElement, SharedString, Styled, div, px};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{Div, ElementId, FontWeight, ParentElement, Rgba, SharedString, Styled, div, px};
 
 use super::icon::{Icon, sized_icon};
 use super::matched_text::matched_text;
 use super::motion::turn_to;
-use super::palette::Colors;
+use super::palette::{Colors, WithTextSize};
+use super::path_text::name_text;
+use crate::code_source::FileStatus;
 use crate::viewer::FileKind;
 
 /// A folder's chevron: a file takes this room as well, so its icon sits under the icons of the
@@ -50,35 +53,68 @@ pub fn folder_contents(
             px(ICON_SIZE),
         ))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(matched_text(
-                    colors,
-                    SharedString::from(label.to_owned()),
-                    matched,
-                )),
+            name_text(matched_text(
+                colors,
+                SharedString::from(label.to_owned()),
+                matched,
+            ))
+            .flex_1()
+            .font_weight(FontWeight::SEMIBOLD),
         )
 }
 
-/// A file row's icon for its kind, with the read badge, and its name.
+/// A file row's icon for its kind, in the colour of what the change did to it, with the read badge,
+/// its name and its status letter.
 pub fn file_contents(
     colors: &Colors,
     kind: FileKind,
+    status: FileStatus,
     is_read: bool,
     label: &str,
     matched: &[usize],
 ) -> Div {
     row_contents(colors)
         .child(div().flex_none().w(px(CHEVRON_SIZE)))
-        .child(file_icon(colors, kind, is_read))
-        .child(div().flex_1().min_w_0().truncate().child(matched_text(
-            colors,
-            SharedString::from(label.to_owned()),
-            matched,
-        )))
+        .child(file_icon(colors, kind, status, is_read))
+        .child(
+            name_text(matched_text(
+                colors,
+                SharedString::from(label.to_owned()),
+                matched,
+            ))
+            .flex_1()
+            .when(status == FileStatus::Deleted, Styled::line_through),
+        )
+        .child(status_letter(colors, status))
+}
+
+/// The diff's own colours; amber for a rename, which the diff has no colour for.
+const fn status_color(colors: &Colors, status: FileStatus) -> Rgba {
+    match status {
+        FileStatus::Added => colors.success,
+        FileStatus::Modified => colors.updated,
+        FileStatus::Renamed => colors.warning,
+        FileStatus::Deleted => colors.danger,
+    }
+}
+
+/// The letter git gives the status, in a room of its own so the letters of a list stand in a column.
+pub fn status_letter(colors: &Colors, status: FileStatus) -> Div {
+    div()
+        .flex_none()
+        .w(px(12.))
+        .flex()
+        .justify_center()
+        .font_family(colors.fonts.code)
+        .with_text_size(colors.sizes.text.caption)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(status_color(colors, status))
+        .child(match status {
+            FileStatus::Added => "A",
+            FileStatus::Modified => "M",
+            FileStatus::Renamed => "R",
+            FileStatus::Deleted => "D",
+        })
 }
 
 fn icon_of(kind: FileKind) -> Icon {
@@ -95,7 +131,7 @@ fn icon_of(kind: FileKind) -> Icon {
 
 /// Read is a check in a green disc at the icon's corner; unread is an accent dot there, like the
 /// Dock's badge on an app that wants a look.
-fn file_icon(colors: &Colors, kind: FileKind, is_read: bool) -> Div {
+fn file_icon(colors: &Colors, kind: FileKind, status: FileStatus, is_read: bool) -> Div {
     let badge = div()
         .absolute()
         .right(px(-3.))
@@ -109,7 +145,11 @@ fn file_icon(colors: &Colors, kind: FileKind, is_read: bool) -> Div {
         .relative()
         .flex_none()
         .size(px(ICON_SIZE))
-        .child(sized_icon(icon_of(kind), colors.muted_text, px(ICON_SIZE)))
+        .child(sized_icon(
+            icon_of(kind),
+            status_color(colors, status),
+            px(ICON_SIZE),
+        ))
         .child(if is_read {
             badge
                 .bg(colors.success_background)

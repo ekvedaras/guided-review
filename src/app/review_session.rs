@@ -282,10 +282,15 @@ impl ReviewSession {
     fn follow_window_focus(window: &mut Window, cx: &mut Context<Self>) -> Subscription {
         cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
-                this.review.pull_from_host();
-                this.run_due_work(cx);
+                this.fetch_latest(cx);
             }
         })
+    }
+
+    /// Reads the host and the clone again now.
+    pub fn fetch_latest(&mut self, cx: &mut Context<Self>) {
+        self.review.pull_from_host();
+        self.run_due_work(cx);
     }
 
     /// The open the reviewer waits for, whose last phase is the code coloured. A kept session shown
@@ -870,11 +875,12 @@ impl ReviewSession {
         self.clone_offer.as_ref()
     }
 
+    /// Picking the folder is the answer to the offer, so the clone starts, or is used when it is there.
     pub fn pick_clone_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         if let Some(offer) = self.clone_offer.as_mut() {
             offer.pick_folder(folder);
         }
-        cx.notify();
+        self.start_clone(cx);
     }
 
     pub fn decline_clone(&mut self, cx: &mut Context<Self>) {
