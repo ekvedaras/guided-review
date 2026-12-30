@@ -3,3 +3,8 @@
 /.claude/*
 !/.claude/settings.json
 /prototype/
+
+/.native
+/spike/native
+/spike/spike-app
+/spike/frame.png

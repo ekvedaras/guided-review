@@ -1,0 +1,5 @@
+#!/bin/sh
+# The C compiler Blood runs: clang, which on Linux also finds the wgpu-native that scripts/fetch-native put in .native.
+root=$(cd "$(dirname "$0")/.." && pwd)
+[ "$(uname -s)" = Linux ] || exec clang "$@"
+exec clang -DUI_LINUX_HAS_WGPU=1 -I"$root/.native/wgpu/include" -L"$root/.native/wgpu/lib" "$@"

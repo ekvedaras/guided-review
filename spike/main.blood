@@ -1,0 +1,98 @@
+namespace spike
+
+pub extern service Ts {
+    fn spans(src: [u8], query: [u8], mut out: [u32]) -> u32 = "gr_spike_spans"
+}
+
+pub struct Tok { at: u64, end: u64, kind: u32 }
+
+pub struct State {
+    lines: Vec<str>
+    toks: Vec<Vec<Tok>>
+    note: str
+    rows: u64
+}
+
+pub enum Msg { Note(str) }
+
+/// Later captures win, as tree-sitter's highlighter has it for one node.
+pub fn tokens(src: str, query: str) -> Vec<Vec<Tok>> needs { Ts } {
+    let raw: Vec<u32> = Vec.filled(6000, 0)
+    let n = Ts.spans(std.bytes.of_str(src), std.bytes.of_str(query), mut raw)
+    let class: Vec<u32> = Vec.filled(src.len(), 0)
+    if n != std.u32.MAX {
+        for i in 0..n.to_u64() {
+            for b in raw[i * 3].to_u64()..raw[i * 3 + 1].to_u64() {
+                if raw[i * 3 + 2] != 0 { class[b] = raw[i * 3 + 2] }
+            }
+        }
+    }
+    let out: Vec<Vec<Tok>> = []
+    let from: u64 = 0
+    for line in src.lines() {
+        let toks: Vec<Tok> = []
+        let i: u64 = 0
+        while i < line.len() {
+            let j = i + 1
+            while j < line.len() && class[from + j] == class[from + i] { j += 1 }
+            toks.push(Tok { at: i, end: j, kind: class[from + i] })
+            i = j
+        }
+        out.push(move toks)
+        from += line.len() + 1
+    }
+    out
+}
+
+priv fn hex(rgb: u32) -> ui.Color { ui.Color.from_rgb(rgb, 1.0) }
+
+priv fn ink(kind: u32) -> ui.Color {
+    match kind {
+        1 => hex(0xff7b72)
+        2 => hex(0xa5d6ff)
+        3 => hex(0x8b949e)
+        4 => hex(0xd2a8ff)
+        5 => hex(0xffa657)
+        _ => hex(0xe6edf3)
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let mono = ui.Font.sized(13.0, ui.FACE_MONO)
+    let adv = v.measure_text("m", mono)
+    let root = v.style(ui.Style { bg: .Some(hex(0x0d1117)), pad: ui.Insets.all(16.0) })
+    let added = v.style(ui.Style { bg: .Some(hex(0x12261e)) })
+    let plain = v.style(ui.Style {})
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root }) { mut v =>
+        v.field("note", "Comment", s.note, ui.FieldSpec {}) { move t => Msg.Note(t) }
+        v.scroll("diff", ui.Box { h: .Fill }) { mut v =>
+            for r in 0..s.rows {
+                let ix = r % s.lines.len()
+                v.row_ix(r, ui.Box { h: .Fixed(20.0), style: if ix == 5 { added } else { plain } }) { mut v =>
+                    for t in s.toks[ix] {
+                        let part: view str = s.lines[ix][t.at..t.end]
+                        let _ = v.paint_text(part, ui.PaintText {
+                            at: ui.Rect { x: 8.0 + adv * t.at.to_f32(), y: 2.0, w: adv * (t.end - t.at).to_f32() + 2.0, h: 16.0 }
+                            color: ink(t.kind)
+                            font: mono
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg { .Note(t) => s.note = t }
+    move cmds
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.sys.Nonzero } {
+    provide { std.sys.Host, ui.WindowHost, Ts } {
+        let src = std.sys.Fs.read_text("sample.rs")?
+        let query = std.sys.Fs.read_text("rust-highlights.scm")?
+        let toks = tokens(src, query)
+        ui.run("Spike", 760.0, 420.0, State { lines: src.lines(), toks: move toks, note: "typed text", rows: 5000 }, draw, on)
+    }
+}

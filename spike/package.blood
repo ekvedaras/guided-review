@@ -1,0 +1,16 @@
+/// Proves the riskiest parts of the Blood port in one program: a `ui` window, tree-sitter's C
+/// library with a real grammar, and child processes. Goes once the app's own window is ported.
+Package {
+    name: "spike"
+    entry: "spike.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    deps: [Dep { name: "ui", allow_ffi: true }]
+    ffi: Ffi {
+        symbols: ["gr_spike_*"]
+        common: Link {
+            c_sources: ["shim.c", "native/tree-sitter/src/lib.c", "native/tree-sitter-rust/src/parser.c", "native/tree-sitter-rust/src/scanner.c"]
+            include_dirs: ["native/tree-sitter/include", "native/tree-sitter/src", "native/tree-sitter-rust/src"]
+            c_flags: ["-std=c11", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE", "-w"]
+        }
+    }
+}

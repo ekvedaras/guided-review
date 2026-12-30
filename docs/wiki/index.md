@@ -37,3 +37,5 @@ A page states each decision once, in its current form. When a decision changes, 
 - [OKLCH palettes](oklch-palettes.md): the palettes and code themes are written in OKLCH (`src/oklch.rs`), the same colours as before; code themes checked against upstream.
 - [Code themes](code-themes.md): the `code_theme` setting; GitHub, One, Solarized, Gruvbox, Catppuccin and Tokyo Night colour code and diff lines in light and dark over the app's own grounds.
 - [Blade highlighting](blade-highlighting.md): `*.blade.php` coloured from a scan of Blade parts plus the HTML and PHP grammars, since no Blade grammar exists for tree-sitter 0.27.
+- [Blood port](blood-port.md): the 2026-12-30 rewrite in Blood: what was proven first, why `ui` is vendored and wgpu linked in, and what Blood 0.0.28 lacks.
+- [Blood parity](blood-parity.md): what is ported, one row per test module.

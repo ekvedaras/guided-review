@@ -1,0 +1,16 @@
+Workspace {
+    toolchain: "0.0.28"
+    members: [
+        "spike",
+        "vendor/blood/abi",
+        "vendor/blood/color",
+        "vendor/blood/gpu",
+        "vendor/blood/motion",
+        "vendor/blood/ui",
+        "vendor/blood/ui/authority",
+        "vendor/blood/ui/doc",
+        "vendor/blood/ui/handoff",
+        "vendor/blood/ui/render_plan",
+        "vendor/blood/ui/tokens",
+    ]
+}

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs blood on this repo with the native code it needs in place, e.g. `scripts/blood test`.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+"$root/scripts/fetch-native"
+export PATH="$HOME/.blood/bin:$PATH" BLOOD_CC="$root/scripts/blood-cc"
+exec blood "$@"

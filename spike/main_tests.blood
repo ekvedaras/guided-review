@@ -1,0 +1,24 @@
+namespace spike
+
+test "typing reaches the field and the wheel scrolls the diff" {
+    provide { std.sys.Host, Ts } {
+        let src = "fn a() {}\nfn b() {}"
+        let s = State { lines: src.lines(), toks: tokens(src, "\"fn\" @keyword"), note: "", rows: 200 }
+        assert s.toks[1][0].kind == 1 && s.toks[1][0].end == 2
+        let w = ui.Scene.open<Msg>(1024, 760.0, 420.0)
+        let sh = ui.FakeShell {}
+        let text = ui.OutlineText {}
+        let _ = w.step_with(s, mut sh, text, draw)
+        let diff = ui.key("root").child("diff")
+        let .Some(before) = w.rect_of(diff.index(9)) else { assert false; return }
+        w.input_with(mut s, .Down { x: 40.0, y: 30.0 }, draw, on)
+        w.input_with(mut s, .Up { x: 40.0, y: 30.0 }, draw, on)
+        w.input_with(mut s, .Commit { text: "hé" }, draw, on)
+        assert s.note == "hé"
+        let _ = w.step_with(s, mut sh, text, draw)
+        w.input_with(mut s, .Wheel { x: 100.0, y: 200.0, dy: 100.0 }, draw, on)
+        let _ = w.step_with(s, mut sh, text, draw)
+        let .Some(after) = w.rect_of(diff.index(9)) else { assert false; return }
+        assert after.y < before.y - 50.0
+    }
+}
