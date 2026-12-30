@@ -1,0 +1,26 @@
+namespace review
+
+test "an empty or absolute path is refused" {
+    for refused in ["", "/etc/passwd"] { assert (try FilePath.of(refused)).is_err() }
+}
+
+test "a repo path is kept as written" {
+    let path = FilePath.of("app/../Order.php")?
+    assert path.as_str() == "app/../Order.php"
+    assert "$path" == "app/../Order.php"
+}
+
+test "it is written and read as a plain string and the reader refuses a bad one" {
+    let path = FilePath.of("app/Order.php")?
+    assert std.json.encode(path) == "\"app/Order.php\""
+    assert std.json.decode<FilePath>("\"app/Order.php\"")? == path
+    assert (try std.json.decode<FilePath>("\"/abs\"")).is_err()
+}
+
+test "it is joined onto a clone root by name" {
+    assert FilePath.of("app/Order.php")?.under("/code/shop") == "/code/shop/app/Order.php"
+}
+
+test "a backslash is a legal character in a file name" {
+    assert FilePath.of("app\\Order.php")?.as_str() == "app\\Order.php"
+}

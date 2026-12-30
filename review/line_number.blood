@@ -1,0 +1,71 @@
+namespace review
+
+/// A line of a file, counted from 1. It cannot be mixed up with a row index, an offset or a count.
+@derive(Copy, Eq, Ord, Hash)
+pub struct LineNumber { priv line: u32 }
+
+@derive(Copy, Eq)
+pub struct InvalidLineNumber { pub line: u64 }
+
+impl std.Show for InvalidLineNumber {
+    fn show(x: Self, mut s: str) { s.push("${x.line} is not a line number: lines count from 1 and fit 32 bits") }
+}
+
+pub const FIRST_LINE: LineNumber = LineNumber { line: 1 }
+
+pub fn LineNumber.of(line: u64) -> LineNumber fails { InvalidLineNumber } {
+    if line == 0 || line > std.u32.MAX.to_u64() { fail InvalidLineNumber { line } }
+    LineNumber { line: line.to_u32() }
+}
+
+/// The line a link's `#` part names: `L12` or `L12-L20` is line 12; anything else the first line.
+pub fn LineNumber.of_fragment(fragment: str) -> LineNumber {
+    if !fragment.starts_with("L") { return FIRST_LINE }
+    let end = fragment.find("-") ?? fragment.len()
+    let line = std.num.parse_u64(fragment[1..end]) ?? return FIRST_LINE
+    LineNumber.of(line) ?? FIRST_LINE
+}
+
+pub fn LineNumber.get(n: LineNumber) -> u32 { n.line }
+
+impl std.Show for LineNumber {
+    fn show(x: Self, mut s: str) { s.push_u64(x.line.to_u64()) }
+}
+
+impl std.Json for LineNumber {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.Json.to_json(x.line, mut out, mut at) }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let start = at
+        let line: u32 = std.Json.from_json_at(bytes, mut at, depth)?
+        LineNumber.of(line.to_u64()) catch { _ => fail json_refused(start, "a line number from 1") }
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail json_refused(0, "a line number") }
+}
+
+/// The lines from `start` to `end` of one side of a file, both included, written as `[start, end]`.
+@derive(Copy, Eq, Hash)
+pub struct LineRange { pub start: LineNumber, pub end: LineNumber }
+
+pub fn LineRange.is_single(r: LineRange) -> bool { r.start == r.end }
+
+impl std.Show for LineRange {
+    fn show(x: Self, mut s: str) {
+        if x.is_single() { s.push("line ${x.start}") } else { s.push("lines ${x.start} to ${x.end}") }
+    }
+}
+
+impl std.Json for LineRange {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { 
+        let pair: Vec<LineNumber> = [x.start, x.end]
+        std.Json.to_json(pair, mut out, mut at)
+    }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Self fails { std.json.Bad } {
+        let start = at
+        let pair: Vec<LineNumber> = std.Json.from_json_at(bytes, mut at, depth)?
+        if pair.len() != 2 { fail json_refused(start, "a pair of line numbers") }
+        LineRange { start: pair[0], end: pair[1] }
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail json_refused(0, "a pair of line numbers") }
+}

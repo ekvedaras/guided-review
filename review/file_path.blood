@@ -1,0 +1,38 @@
+namespace review
+
+/// A file's path in the repo, relative to its root, with `/` separators.
+@derive(Eq, Ord, Hash)
+pub struct FilePath { priv path: str }
+
+@derive(Eq)
+pub struct InvalidFilePath { pub path: str }
+
+impl std.Show for InvalidFilePath {
+    fn show(x: Self, mut s: str) { s.push("\"${x.path}\" is not a path relative to the repo root") }
+}
+
+/// Refuses what cannot be a repo-relative path. `..` is left alone: git never writes it.
+pub fn FilePath.of(path: str) -> FilePath fails { InvalidFilePath } {
+    if path.is_empty() || path.starts_with("/") { fail InvalidFilePath { path: path.clone() } }
+    FilePath { path: path.clone() }
+}
+
+pub fn FilePath.as_str(p: FilePath) -> view str { p.path }
+
+/// Where the file is in a clone rooted at `root`.
+pub fn FilePath.under(p: FilePath, root: str) -> str { std.path.join(root, p.path) }
+
+impl std.Show for FilePath {
+    fn show(x: Self, mut s: str) { s.push(x.path) }
+}
+
+impl std.Json for FilePath {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.Json.to_json(x.path, mut out, mut at) }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        let start = at
+        let text = std.json.get_str(bytes, mut at)?
+        FilePath.of(text) catch { _ => fail json_refused(start, "a path relative to the repo root") }
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Self fails { std.json.Bad } { std.Json.from_json(bytes, mut at)? }
+    fn absent() -> Self fails { std.json.Bad } { fail json_refused(0, "a file path") }
+}

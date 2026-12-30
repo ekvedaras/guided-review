@@ -1,0 +1,6 @@
+/// Domain values that are one piece of text in a file.
+namespace review
+
+priv fn json_refused(at: u64, expected: str) -> std.json.Bad {
+    std.json.Bad { at, field: .None, expected: expected.clone(), found: .Other }
+}

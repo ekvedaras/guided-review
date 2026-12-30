@@ -1,0 +1,75 @@
+namespace review
+
+priv fn path(text: str) -> FilePath fails { InvalidFilePath } { FilePath.of(text)? }
+
+test "ids survive show then parse" {
+    let ids: Vec<PieceId> = [
+        PieceId.whole_file(path("app/Order.php")?),
+        PieceId.symbol(path("app/Order.php")?, "Order::total")?,
+        PieceId.symbol(path("app/@scope/Order.php")?, "imports")?,
+        PieceId.symbol(path("README.md")?, "hunk-2")?,
+        PieceId.whole_file(path("docs/a#b/notes.md")?),
+    ]
+    for id in ids { assert PieceId.parse("$id")? == id }
+}
+
+test "a symbol that is empty or holds a hash, at or slash is refused" {
+    for symbol in ["", "a#b", "a@since-read", "a/b"] {
+        assert (try PieceId.symbol(path("a.php")?, symbol)).is_err()
+    }
+    for text in ["", "/abs.php#x"] { assert (try PieceId.parse(text)).is_err() }
+}
+
+test "an id splits where the eye looks" {
+    let id = PieceId.parse("app/Models/Order.php#Order::total")?
+    assert id.path().as_str() == "app/Models/Order.php"
+    assert id.symbol_path() is .Some(symbol) && symbol == "Order::total"
+    assert id.folder() == "app/Models/"
+    assert id.file_name() == "Order.php"
+    assert id.symbol_name() == .Some("total")
+    assert id.within_file() == "#Order::total"
+    assert !id.is_hunk()
+
+    let whole = PieceId.parse("Makefile")?
+    assert whole.folder() == ""
+    assert whole.file_name() == "Makefile"
+    assert whole.symbol_name() == .None
+    assert whole.within_file() == "Makefile"
+
+    assert PieceId.parse("ci.yml#hunk-1")?.is_hunk()
+    assert !PieceId.parse("ci.yml#hunk-+1")?.is_hunk()
+}
+
+test "an id is written and read as its text" {
+    let id = PieceId.parse("app/Order.php#Order::total")?
+    assert std.json.encode(id) == "\"app/Order.php#Order::total\""
+    assert std.json.decode<PieceId>("\"app/Order.php#Order::total\"")? == id
+}
+
+const HASH_NAMES: [str; 4] = ["docs/C#.md", "icons/a#1@2x.png", "#notes.md", "#autosave#"]
+
+test "a whole file id with a hash in its name is written and read back as itself" {
+    for name in HASH_NAMES {
+        let ids: Vec<PieceId> = [PieceId.whole_file(path(name)?), PieceId.symbol(path(name)?, "Intro")?]
+        for id in ids { assert std.json.decode<PieceId>(std.json.encode(id))? == id }
+    }
+}
+
+test "a whole file id without a hash is written as its path" {
+    assert std.json.encode(PieceId.whole_file(path("docs/a b.md")?)) == "\"docs/a b.md\""
+}
+
+test "text written before whole file ids were marked names the whole file" {
+    for name in HASH_NAMES {
+        let stored = std.json.decode<PieceId>("\"$name\"")?
+        let whole = PieceId.whole_file(path(name)?)
+        assert whole.may_be(stored)
+        assert stored.may_be(whole)
+    }
+}
+
+test "a symbol id is not taken for another piece" {
+    let total = PieceId.symbol(path("app/Order.php")?, "total")?
+    assert !total.may_be(PieceId.whole_file(path("app/Order.php")?))
+    assert !total.may_be(PieceId.symbol(path("app/Order.php")?, "tax")?)
+}

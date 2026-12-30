@@ -1,0 +1,33 @@
+namespace review
+
+test "lines count from one and fit 32 bits" {
+    assert (try LineNumber.of(0)).is_err()
+    assert LineNumber.of(1)? == FIRST_LINE
+    assert LineNumber.of(40)?.get() == 40
+    assert (try LineNumber.of(std.u64.MAX)).is_err()
+}
+
+test "a line is a plain number in a state file and zero is refused" {
+    let line = LineNumber.of(12)?
+    assert std.json.encode(line) == "12"
+    assert std.json.decode<LineNumber>("12")? == line
+    assert (try std.json.decode<LineNumber>("0")).is_err()
+}
+
+test "a line is four bytes" {
+    assert std.mem.size_of<LineNumber>() == 4
+}
+
+test "a link's fragment names its first line" {
+    assert LineNumber.of_fragment("L12-L20").get() == 12
+    assert LineNumber.of_fragment("L7").get() == 7
+    assert LineNumber.of_fragment("readme") == FIRST_LINE
+    assert LineNumber.of_fragment("L0") == FIRST_LINE
+}
+
+test "a range is a pair in a state file" {
+    let range = LineRange { start: LineNumber.of(3)?, end: LineNumber.of(9)? }
+    assert std.json.encode(range) == "[3,9]"
+    assert std.json.decode<LineRange>("[3, 9]")? == range
+    assert "$range" == "lines 3 to 9"
+}

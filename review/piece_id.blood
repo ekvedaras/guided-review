@@ -1,0 +1,138 @@
+namespace review
+
+/// `app/Foo.php#Foo::handle`, or just `app/Foo.php` for a whole-file piece.
+/// Symbol paths never hold `#`, `@` or `/`, so a sub-part can later be appended
+/// after one of them without changing the ids old tour files point at.
+/// `hunk-N` symbols stand for files that could not be cut into symbols.
+///
+/// A state file holds the id as text. A whole file whose name holds a `#` is written with a
+/// trailing `#` (`docs/C#.md#`), so it cannot be read as the symbol `.md` of `docs/C`.
+/// Ids order by that text, so a saved state lists them as files written before did.
+@derive(Eq, Hash)
+pub struct PieceId { priv path: FilePath, priv symbol: Option<str> }
+
+@derive(Eq)
+pub struct InvalidPieceId { pub text: str }
+
+impl std.Show for InvalidPieceId {
+    fn show(x: Self, mut s: str) { s.push("\"${x.text}\" is not a piece id") }
+}
+
+priv const HUNK_PREFIX: str = "hunk-"
+
+pub fn PieceId.whole_file(move path: FilePath) -> PieceId { PieceId { path: move path, symbol: .None } }
+
+pub fn PieceId.symbol(move path: FilePath, symbol: str) -> PieceId fails { InvalidPieceId } {
+    if symbol.is_empty() || symbol.contains("#") || symbol.contains("@") || symbol.contains("/") {
+        fail InvalidPieceId { text: "$path#$symbol" }
+    }
+    PieceId { path: move path, symbol: .Some(symbol.clone()) }
+}
+
+/// The `number`th change of a file that could not be cut into symbols, counting from 1.
+pub fn PieceId.hunk(move path: FilePath, number: u64) -> PieceId {
+    PieceId { path: move path, symbol: .Some("$HUNK_PREFIX$number") }
+}
+
+/// Reads the text a state file holds. A trailing `#` marks a whole file; otherwise the text
+/// splits at its last `#` when both sides are valid, so a folder may hold a `#`. What is
+/// left is a whole file, as text written before the mark was: `icons/a#1@2x.png`, `#notes.md`.
+pub fn PieceId.parse(text: str) -> PieceId fails { InvalidPieceId } {
+    if split_at_hash(text) is .Some(id) { return id.clone() }
+    PieceId.whole_file(FilePath.of(text) catch { _ => fail InvalidPieceId { text: text.clone() } })
+}
+
+priv fn split_at_hash(text: str) -> Option<PieceId> {
+    let hash = text.rfind("#") ?? return .None
+    let path = FilePath.of(text[0..hash].clone()) ?? return .None
+    if hash + 1 == text.len() { return .Some(PieceId.whole_file(move path)) }
+    let id = PieceId.symbol(move path, text[hash + 1..].clone()) ?? return .None
+    .Some(move id)
+}
+
+pub fn PieceId.path(id: PieceId) -> view FilePath { id.path }
+
+pub fn PieceId.symbol_path(id: PieceId) -> Option<view str> {
+    match id.symbol { .Some(symbol) => .Some(symbol), .None => .None }
+}
+
+/// The folder with its trailing slash, or empty at the repo root.
+pub fn PieceId.folder(id: PieceId) -> str {
+    let path = id.path.as_str()
+    let slash = path.rfind("/") ?? return ""
+    path[0..slash + 1].clone()
+}
+
+pub fn PieceId.file_name(id: PieceId) -> str {
+    let path = id.path.as_str()
+    let slash = path.rfind("/") ?? return path.to_owned()
+    path[slash + 1..].clone()
+}
+
+/// The last part of the symbol path: `total` of `Order::total`.
+pub fn PieceId.symbol_name(id: PieceId) -> Option<str> {
+    let .Some(symbol) = id.symbol_path() else { return .None }
+    let at = symbol.rfind("::") ?? return .Some(symbol.to_owned())
+    .Some(symbol[at + 2..].clone())
+}
+
+/// `#Foo::handle` under its file header in the outline; a whole-file piece keeps its path.
+pub fn PieceId.within_file(id: PieceId) -> str {
+    match id.symbol { .Some(symbol) => "#$symbol", .None => "${id.path}" }
+}
+
+/// Whether `other` may name this piece: it is this id, or one of the two was read from a
+/// state file written before whole-file ids were marked, where the whole file `docs/C#.md`
+/// had the same text as the symbol `.md` of `docs/C`.
+pub fn PieceId.may_be(id: PieceId, other: PieceId) -> bool {
+    id == other || read_from_plain_text_of(id, other) || read_from_plain_text_of(other, id)
+}
+
+priv fn read_from_plain_text_of(id: PieceId, whole: PieceId) -> bool {
+    if whole.symbol.is_some() || !whole.path.as_str().contains("#") { return false }
+    let read = PieceId.parse(whole.path.path) ?? return false
+    read == id
+}
+
+/// The id's text in a state file.
+pub fn PieceId.written(id: PieceId) -> str {
+    match id.symbol {
+        .Some(symbol) => "${id.path}#$symbol"
+        .None => if id.path.as_str().contains("#") { "${id.path}#" } else { "${id.path}" }
+    }
+}
+
+pub fn PieceId.is_hunk(id: PieceId) -> bool {
+    let .Some(symbol) = id.symbol_path() else { return false }
+    if !symbol.starts_with(HUNK_PREFIX) || symbol.len() == HUNK_PREFIX.len() { return false }
+    is_digits(symbol[HUNK_PREFIX.len()..])
+}
+
+/// ASCII digits only, so no sign either, which `parse_u64` takes.
+priv fn is_digits(text: str) -> bool {
+    for i in 0..text.len() { if text.byte(i) < '0' || text.byte(i) > '9' { return false } }
+    !text.is_empty()
+}
+
+impl std.Show for PieceId {
+    fn show(x: Self, mut s: str) {
+        std.Show.show(x.path, mut s)
+        if x.symbol is .Some(symbol) { s.push("#"); s.push(symbol) }
+    }
+}
+
+impl std.Ord for PieceId {
+    fn cmp(a: Self, b: Self) -> Ordering { a.written().cmp(b.written()) }
+    fn unordered(_v: Self) -> bool { false }
+}
+
+impl std.Json for PieceId {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.Json.to_json(x.written(), mut out, mut at) }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } {
+        let start = at
+        let text = std.json.get_str(bytes, mut at)?
+        PieceId.parse(text) catch { _ => fail json_refused(start, "a piece id") }
+    }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Self fails { std.json.Bad } { std.Json.from_json(bytes, mut at)? }
+    fn absent() -> Self fails { std.json.Bad } { fail json_refused(0, "a piece id") }
+}

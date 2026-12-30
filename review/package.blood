@@ -1,0 +1,5 @@
+/// The domain of a review and nothing else: no files, processes or windows.
+Package {
+    name: "review"
+    caps: []
+}

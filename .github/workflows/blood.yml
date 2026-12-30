@@ -6,6 +6,7 @@ on:
     branches: [blood-rewrite]
     paths:
       - "**.blood"
+      - "review/**"
       - "spike/**"
       - "vendor/**"
       - "scripts/blood*"
@@ -42,7 +43,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-19 libwayland-dev libxcb1-dev libxcb-randr0-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libvulkan-dev mesa-vulkan-drivers fonts-dejavu
           sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
-      - run: scripts/blood test spike
+      - run: scripts/blood test review spike
       - run: scripts/blood build spike.main -o spike/spike-app
       - name: Draw a frame
         working-directory: spike

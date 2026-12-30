@@ -54,7 +54,7 @@ What is ported to Blood, one row per test module of the Rust app, since the test
 | eval_adapters | 4 | 0 | |
 | fake_app | 2 | 0 | |
 | file_kinds | 4 | 0 | |
-| file_path | 8 | 0 | |
+| file_path | 8 | 5 | The two tests that read a unified diff. A clone copies the text: Blood shares only through linear handles, so the shared-text test has no counterpart. |
 | file_reads | 9 | 0 | |
 | files_list | 19 | 0 | |
 | finding_actions | 18 | 0 | |
@@ -97,7 +97,7 @@ What is ported to Blood, one row per test module of the Rust app, since the test
 | language_server | 48 | 0 | |
 | language_server_downloads | 25 | 0 | |
 | language_server_gopls | 6 | 0 | |
-| line_number | 4 | 0 | |
+| line_number | 4 | 3 | The size of a diff line, once there is one. |
 | local_guided_tour | 18 | 0 | |
 | local_key_commands | 1 | 0 | |
 | local_language_servers | 4 | 0 | |
@@ -127,7 +127,7 @@ What is ported to Blood, one row per test module of the Rust app, since the test
 | outline_symbols | 6 | 0 | |
 | page | 20 | 0 | |
 | pick_code_source | 4 | 0 | |
-| piece_id | 12 | 0 | |
+| piece_id | 12 | 8 | Piece labels and their search marks. The shared-text test has no counterpart, as in file_path. |
 | piece_labels | 22 | 0 | |
 | pr_controls | 7 | 0 | |
 | pr_description | 8 | 0 | |
